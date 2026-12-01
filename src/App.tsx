@@ -24,8 +24,8 @@ import {
 
 const BookStudioShell: React.FC = () => {
   const { screen, activeModal, setActiveModal, toastMessage } = useBookStudio();
-  const [showLeftMobile, setShowLeftMobile] = useState(true);
-  const [showRightMobile, setShowRightMobile] = useState(true);
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(true);
 
   const closeModal = () => setActiveModal('none');
 
@@ -35,29 +35,34 @@ const BookStudioShell: React.FC = () => {
         <Dashboard />
       ) : (
         <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bs-bg)] text-[var(--bs-text)]">
-          <TopBar />
+          <TopBar
+            showLeftPanel={showLeftPanel}
+            onToggleLeftPanel={() => setShowLeftPanel((v) => !v)}
+            showRightPanel={showRightPanel}
+            onToggleRightPanel={() => setShowRightPanel((v) => !v)}
+          />
           <Ribbon />
 
-          {/* Boutons responsive d'ouverture/fermeture des panneaux latéraux sur petits écrans */}
-          <div className="no-print md:hidden flex items-center justify-between px-3 py-1 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs">
+          {/* Raccourcis panneaux mobiles */}
+          <div className="no-print md:hidden flex items-center justify-between px-4 py-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs">
             <button
-              onClick={() => setShowLeftMobile((v) => !v)}
-              className="flex items-center gap-1 px-2 py-1 rounded border border-[var(--bs-border)]"
+              onClick={() => setShowLeftPanel((v) => !v)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <PanelLeft className="w-3.5 h-3.5" /> Navigation
             </button>
             <button
-              onClick={() => setShowRightMobile((v) => !v)}
-              className="flex items-center gap-1 px-2 py-1 rounded border border-[var(--bs-border)]"
+              onClick={() => setShowRightPanel((v) => !v)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               Propriétés <PanelRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {showLeftMobile && <LeftSidebar />}
+            {showLeftPanel && <LeftSidebar />}
             <PageViewport />
-            {showRightMobile && <RightInspector />}
+            {showRightPanel && <RightInspector />}
           </div>
 
           {activeModal === 'cover-studio' && <CoverStudio onClose={closeModal} />}
@@ -76,7 +81,7 @@ const BookStudioShell: React.FC = () => {
       )}
 
       {toastMessage && (
-        <div className="no-print fixed bottom-9 right-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl border border-slate-700 animate-pulse">
+        <div className="no-print fixed bottom-11 right-6 z-[60] px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-medium shadow-2xl border border-slate-700/70 backdrop-blur-sm">
           {toastMessage}
         </div>
       )}

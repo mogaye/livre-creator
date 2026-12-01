@@ -66,16 +66,16 @@ export const PageViewport: React.FC = () => {
     <main className="flex-1 flex flex-col min-w-0 bg-[var(--bs-canvas)] relative overflow-hidden">
       {/* Règle horizontale graduée (en mm ou cm) */}
       {preferences.showRulers && preferences.viewMode !== 'flow' && activePage && (
-        <div className="no-print h-6 border-b border-[var(--bs-border)] bg-[var(--bs-surface)] flex items-center justify-center px-6 overflow-hidden shrink-0 select-none">
+        <div className="no-print h-7 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none">
           <div
             style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
-            className="relative h-full border-x border-[var(--bs-border)] text-[9px] text-[var(--bs-muted)]"
+            className="relative h-full border-x border-[var(--bs-border)] text-[9px] text-[var(--bs-muted)]/80"
           >
             {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) => (
               <div
                 key={cm}
                 style={{ left: mmToPx(cm * 10, preferences.zoom) }}
-                className="absolute bottom-0 h-2.5 border-l border-slate-400 pl-0.5 leading-none"
+                className="absolute bottom-0 h-2.5 border-l border-slate-300 dark:border-slate-600 pl-1 leading-none"
               >
                 {preferences.unit === 'cm' ? cm : cm * 10}
               </div>
@@ -88,7 +88,7 @@ export const PageViewport: React.FC = () => {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="print-only-container flex-1 overflow-auto p-6 sm:p-8 flex flex-col items-center gap-7"
+        className="print-only-container flex-1 overflow-auto p-10 sm:p-14 flex flex-col items-center gap-10"
       >
         {preferences.viewMode === 'flow' ? (
           /* Mode Flux Continu (style Word brouillon/plan pour frappe longue) */
@@ -170,22 +170,24 @@ export const PageViewport: React.FC = () => {
       </div>
 
       {/* Barre d'état inférieure */}
-      <footer className="no-print h-7 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-4 flex items-center justify-between text-[11px] text-[var(--bs-muted)] shrink-0">
-        <div className="flex items-center gap-3">
+      <footer className="no-print h-9 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-6 flex items-center justify-between text-xs text-[var(--bs-muted)] shrink-0">
+        <div className="flex items-center gap-4">
           <span>
-            Page <strong>{activePageIndex + 1}</strong> / {layout.pages.length}
+            Page <strong className="text-[var(--bs-text)]">{activePageIndex + 1}</strong> / {layout.pages.length}
           </span>
           {activePage && (
-            <span>
+            <span className="hidden sm:inline">
               {activePage.widthMm} × {activePage.heightMm} mm · {activePage.columns} col.
             </span>
           )}
-          <span className="hidden sm:inline">{activePage?.activeChapterTitle}</span>
+          <span className="hidden md:inline truncate max-w-[260px]">{activePage?.activeChapterTitle}</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <span>{layout.wordCount} mots</span>
-          <span>{layout.characterCount} caractères</span>
-          <span>Zoom {Math.round(preferences.zoom * 100)}%</span>
+          <span className="hidden sm:inline">{layout.characterCount} caractères</span>
+          <span className="px-2 py-0.5 rounded-md bg-[var(--bs-surface-alt)] font-medium text-[var(--bs-text)]">
+            {Math.round(preferences.zoom * 100)}%
+          </span>
         </div>
       </footer>
     </main>

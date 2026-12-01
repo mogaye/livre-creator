@@ -180,9 +180,9 @@ export const LeftSidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="no-print w-64 lg:w-72 border-r border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden">
+    <aside className="no-print w-72 xl:w-76 border-r border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden">
       {/* Sélecteur de mode */}
-      <div className="grid grid-cols-4 gap-0.5 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+      <div className="grid grid-cols-4 gap-1 p-2.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60">
         {SIDEBAR_TABS.map((t) => {
           const Icon = t.icon;
           const active = leftTab === t.id;
@@ -190,10 +190,10 @@ export const LeftSidebar: React.FC = () => {
             <button
               key={t.id}
               onClick={() => setLeftTab(t.id)}
-              className={`py-1.5 px-1 rounded-md flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+              className={`py-2 px-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition ${
                 active
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-[var(--bs-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-[var(--bs-surface)] text-blue-600 font-semibold shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)]/60 hover:text-[var(--bs-text)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -204,23 +204,23 @@ export const LeftSidebar: React.FC = () => {
       </div>
 
       {/* Contenu du panneau gauche */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
         {/* 1. MINIATURES DES PAGES */}
         {leftTab === 'thumbnails' && (
           <>
             <div className="flex items-center justify-between px-1 pb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--bs-muted)]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--bs-muted)]">
                 {layout.pages.length} Page{layout.pages.length > 1 ? 's' : ''}
               </span>
               <button
                 onClick={handleAddStandalonePage}
-                className="px-2 py-1 rounded bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1 hover:bg-blue-600 hover:text-white transition"
+                className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1 hover:bg-blue-600 hover:text-white transition"
               >
                 <FilePlus className="w-3 h-3" /> Page
               </button>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3.5">
               {layout.pages.map((page) => {
                 const isActive = page.pageIndex === activePageIndex;
                 const isSelected = selectedPageSet.includes(page.pageIndex);
@@ -250,16 +250,16 @@ export const LeftSidebar: React.FC = () => {
                         jumpToPage(page.pageIndex);
                       }
                     }}
-                    className={`group rounded-xl border p-2 cursor-pointer transition ${
+                    className={`group rounded-2xl border p-3 cursor-pointer transition ${
                       isActive
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20'
+                        ? 'border-blue-500/70 bg-blue-50/50 dark:bg-blue-950/30 shadow-xs'
                         : isSelected
                         ? 'border-indigo-400 bg-indigo-50/40'
-                        : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                        : 'border-transparent bg-[var(--bs-surface-alt)]/65 hover:bg-[var(--bs-surface-alt)] hover:border-[var(--bs-border)]'
                     } ${hidden ? 'opacity-50' : ''}`}
                   >
-                    {/* Miniature réelle miniature */}
-                    <div className="mx-auto w-28 aspect-[210/297] bg-white rounded shadow-xs border border-slate-200 p-2 overflow-hidden flex flex-col gap-1 relative text-[5px] text-slate-700 leading-tight">
+                    {/* Miniature réelle */}
+                    <div className="mx-auto w-28 aspect-[210/297] bg-white rounded-md shadow-sm border border-slate-200/80 p-2 overflow-hidden flex flex-col gap-1 relative text-[5px] text-slate-700 leading-tight">
                       {page.isParityBlank ? (
                         <div className="m-auto text-center text-[7px] text-slate-400 italic">Page paire/impaire blanche</div>
                       ) : (
@@ -295,13 +295,13 @@ export const LeftSidebar: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                      <span className="font-bold">
+                    <div className="mt-2.5 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-[var(--bs-text)]">
                         p. {page.displayNumber || page.pageNumber}
                         {page.meta?.groupName ? ` · ${page.meta.groupName}` : ''}
                       </span>
                       <div
-                        className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100"
+                        className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button

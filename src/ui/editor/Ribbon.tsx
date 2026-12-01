@@ -132,9 +132,9 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 const RibbonGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="flex flex-col justify-between px-2.5 border-r border-[var(--bs-border)] last:border-r-0 shrink-0">
-    <div className="flex items-center gap-1 flex-wrap">{children}</div>
-    <div className="text-[10px] text-[var(--bs-muted)] text-center mt-1 tracking-tight">{title}</div>
+  <div className="flex flex-col justify-between px-4 border-r border-[var(--bs-border)]/70 last:border-r-0 shrink-0">
+    <div className="flex items-center gap-1.5 flex-wrap">{children}</div>
+    <div className="text-[10px] font-medium text-[var(--bs-muted)]/85 text-center mt-1.5 tracking-wide">{title}</div>
   </div>
 );
 
@@ -150,10 +150,10 @@ const RibBtn: React.FC<{
     onClick={onClick}
     disabled={disabled}
     title={title}
-    className={`px-2 py-1 rounded-md text-xs flex items-center gap-1 transition disabled:opacity-40 ${
+    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-35 ${
       active
         ? 'bg-blue-600 text-white shadow-xs'
-        : 'hover:bg-slate-200/70 dark:hover:bg-slate-700/60 text-[var(--bs-text)]'
+        : 'hover:bg-[var(--bs-surface-alt)] text-[var(--bs-text)]'
     }`}
   >
     {children}
@@ -547,8 +547,8 @@ export const Ribbon: React.FC = () => {
       <input ref={csvUploadRef} type="file" accept=".csv,.txt" onChange={handleCsvTableImport} className="hidden" />
 
       {/* Onglets du ruban (14 obligatoires) */}
-      <div className="flex items-center justify-between px-3 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] overflow-x-auto">
-        <div className="flex items-center gap-0.5">
+      <div className="flex items-center justify-between px-5 pt-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/70 overflow-x-auto">
+        <div className="flex items-center gap-1">
           {TABS.map((tab) => {
             const active = activeRibbonTab === tab.id;
             return (
@@ -558,10 +558,10 @@ export const Ribbon: React.FC = () => {
                   setActiveRibbonTab(tab.id);
                   if (ribbonCollapsed) setRibbonCollapsed(false);
                 }}
-                className={`px-2.5 py-1.5 text-[11.5px] font-semibold whitespace-nowrap border-b-2 transition ${
+                className={`px-3 py-2 text-xs font-semibold whitespace-nowrap rounded-t-xl border-b-2 transition ${
                   active
-                    ? 'border-blue-600 text-blue-600 bg-[var(--bs-surface)]'
-                    : 'border-transparent text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                    ? 'border-blue-600 text-blue-600 bg-[var(--bs-surface)] shadow-2xs'
+                    : 'border-transparent text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)]/50'
                 }`}
               >
                 {tab.label}
@@ -573,7 +573,7 @@ export const Ribbon: React.FC = () => {
         <button
           onClick={() => setRibbonCollapsed(!ribbonCollapsed)}
           title={ribbonCollapsed ? 'Déplier le ruban' : 'Réduire le ruban'}
-          className="p-1 text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0 ml-2"
+          className="p-1.5 rounded-lg text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] shrink-0 ml-3 transition"
         >
           {ribbonCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
         </button>
@@ -581,7 +581,7 @@ export const Ribbon: React.FC = () => {
 
       {/* Corps du ruban */}
       {!ribbonCollapsed && (
-        <div className="px-2 py-2 flex items-stretch gap-1 overflow-x-auto min-h-[76px]">
+        <div className="px-3 py-3 flex items-stretch gap-1 overflow-x-auto min-h-[88px]">
           {/* 1. ACCUEIL */}
           {activeRibbonTab === 'accueil' && (
             <>

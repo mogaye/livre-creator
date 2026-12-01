@@ -128,14 +128,14 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl max-h-[90vh] rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--bs-border)] flex items-center justify-between">
-          <div className="flex items-center gap-2">
+    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
+      <div className="w-full max-w-3xl max-h-[90vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-7 py-4.5 border-b border-[var(--bs-border)] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-violet-600" />
             <div>
               <h2 className="text-base font-bold">Assistant Intelligent Éditorial &amp; Graphique</h2>
-              <p className="text-xs text-[var(--bs-muted)]">
+              <p className="text-xs text-[var(--bs-muted)] mt-0.5">
                 L’IA propose et prévisualise toujours ses suggestions : aucune modification silencieuse du livre.
               </p>
             </div>

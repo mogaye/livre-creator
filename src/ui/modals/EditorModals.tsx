@@ -37,18 +37,18 @@ const ModalShell: React.FC<{ title: string; subtitle?: string; onClose: () => vo
   maxW = 'max-w-3xl',
   children,
 }) => (
-  <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div className={`w-full ${maxW} max-h-[88vh] rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden`}>
-      <div className="px-5 py-3.5 border-b border-[var(--bs-border)] flex items-center justify-between">
+  <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
+    <div className={`w-full ${maxW} max-h-[88vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden`}>
+      <div className="px-7 py-4.5 border-b border-[var(--bs-border)] flex items-center justify-between">
         <div>
           <h2 className="text-base font-bold">{title}</h2>
-          {subtitle && <p className="text-xs text-[var(--bs-muted)]">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-[var(--bs-muted)] mt-0.5">{subtitle}</p>}
         </div>
-        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+        <button onClick={onClose} className="p-2 rounded-xl hover:bg-[var(--bs-surface-alt)] transition">
           <X className="w-4 h-4" />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto p-5 text-xs">{children}</div>
+      <div className="flex-1 overflow-y-auto p-6 text-xs">{children}</div>
     </div>
   </div>
 );

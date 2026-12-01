@@ -2,25 +2,25 @@
 @import "katex/dist/katex.min.css";
 
 :root {
-  --bs-bg: #eef2f6;
+  --bs-bg: #f8fafc;
   --bs-surface: #ffffff;
-  --bs-surface-alt: #f8fafc;
-  --bs-border: #dbe2ea;
+  --bs-surface-alt: #f1f5f9;
+  --bs-border: #e5e9f0;
   --bs-text: #0f172a;
-  --bs-muted: #475569;
+  --bs-muted: #64748b;
   --bs-accent: #2563eb;
-  --bs-canvas: #d9e0e8;
+  --bs-canvas: #eef1f6;
 }
 
 .dark {
-  --bs-bg: #0b1120;
+  --bs-bg: #0b0f17;
   --bs-surface: #111827;
-  --bs-surface-alt: #1e293b;
-  --bs-border: #334155;
+  --bs-surface-alt: #1b2434;
+  --bs-border: #232f42;
   --bs-text: #f1f5f9;
   --bs-muted: #94a3b8;
   --bs-accent: #3b82f6;
-  --bs-canvas: #0f172a;
+  --bs-canvas: #080c14;
 }
 
 html,
@@ -32,22 +32,35 @@ body,
   background-color: var(--bs-bg);
   color: var(--bs-text);
   font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Scrollbar sobre et précise */
+.bs-page-shadow {
+  box-shadow:
+    0 20px 44px -14px rgba(15, 23, 42, 0.14),
+    0 4px 14px -4px rgba(15, 23, 42, 0.06);
+}
+
+.dark .bs-page-shadow {
+  box-shadow:
+    0 24px 50px -12px rgba(0, 0, 0, 0.55),
+    0 4px 16px -4px rgba(0, 0, 0, 0.35);
+}
+
+/* Scrollbar fine et discrète */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: rgba(100, 116, 139, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+  background: rgba(100, 116, 139, 0.45);
 }
 
 /* Animations de présentation uniquement */

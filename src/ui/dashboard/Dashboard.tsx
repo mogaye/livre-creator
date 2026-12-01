@@ -166,41 +166,41 @@ export const Dashboard: React.FC = () => {
         className="hidden"
       />
 
-      {/* En-tête Tableau de bord */}
-      <header className="sticky top-0 z-30 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/95 backdrop-blur px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+      {/* En-tête Tableau de bord épuré */}
+      <header className="sticky top-0 z-30 h-16 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/90 backdrop-blur-md px-6 lg:px-10 flex items-center justify-between gap-6">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
             B
           </div>
           <div>
-            <h1 className="text-lg font-bold tracking-tight leading-none">BookStudio</h1>
-            <p className="text-xs text-[var(--bs-muted)] mt-0.5">
-              Atelier professionnel de création de livres, manuels &amp; PAO
+            <h1 className="text-base font-bold tracking-tight leading-none">BookStudio</h1>
+            <p className="text-xs text-[var(--bs-muted)] mt-1">
+              Studio d’édition &amp; PAO professionnel
             </p>
           </div>
         </div>
 
-        <div className="flex-1 max-w-md relative">
-          <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex-1 max-w-lg relative">
+          <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher un projet, un auteur ou un type…"
-            className="w-full pl-9 pr-4 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-sm outline-none focus:ring-2 focus:ring-blue-500/40"
+            placeholder="Rechercher un livre, un auteur ou une catégorie…"
+            className="w-full pl-11 pr-4 py-2.5 rounded-full border border-transparent bg-[var(--bs-surface-alt)] text-sm outline-none focus:bg-[var(--bs-surface)] focus:border-blue-500/40 focus:ring-4 focus:ring-blue-500/10 transition"
           />
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}
-            className="px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs font-medium hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition"
+            className="px-3.5 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium hover:bg-[var(--bs-surface-alt)] transition"
           >
             {preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="px-3.5 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs font-semibold flex items-center gap-1.5 hover:border-blue-500 transition"
+            className="px-4 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-semibold flex items-center gap-2 hover:border-blue-500/50 hover:bg-[var(--bs-surface-alt)] transition"
           >
             <Upload className="w-3.5 h-3.5" />
             Importer
@@ -210,7 +210,7 @@ export const Dashboard: React.FC = () => {
               setInitialCategory('all');
               setShowNewModal(true);
             }}
-            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
+            className="px-4.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition"
           >
             <Plus className="w-4 h-4" />
             Nouveau projet
@@ -218,34 +218,37 @@ export const Dashboard: React.FC = () => {
         </div>
       </header>
 
-      <div className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 space-y-8">
+      <div className="flex-1 max-w-[1360px] w-full mx-auto px-6 lg:px-10 py-10 space-y-12">
         {/* Actions rapides de création */}
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--bs-muted)]">
-              Démarrer une création
-            </h2>
-            <span className="text-xs text-[var(--bs-muted)]">
+        <section className="space-y-4">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight">Démarrer une création</h2>
+              <p className="text-xs text-[var(--bs-muted)] mt-1">
+                Choisissez un format d’ouvrage prêt à composer ou partez d’une page blanche.
+              </p>
+            </div>
+            <span className="text-xs text-[var(--bs-muted)] px-3 py-1 rounded-full bg-[var(--bs-surface)] border border-[var(--bs-border)]">
               Bibliothèque personnelle : {libraryAssets.length} élément(s)
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {quickActions.map((act) => {
               const Icon = act.icon;
               return (
                 <button
                   key={act.label}
                   onClick={act.onClick}
-                  className="group text-left p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500/60 hover:shadow-md transition flex flex-col gap-2"
+                  className="group text-left p-4 rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500/50 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5"
                 >
                   <div
-                    className={`w-9 h-9 rounded-lg bg-gradient-to-br ${act.color} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition`}
+                    className={`w-11 h-11 rounded-xl bg-gradient-to-br ${act.color} text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition`}
                   >
-                    <Icon className="w-4.5 h-4.5" />
+                    <Icon className="w-5 h-5" />
                   </div>
-                  <div>
-                    <div className="text-xs font-bold leading-tight">{act.label}</div>
-                    <div className="text-[11px] text-[var(--bs-muted)] mt-0.5 truncate">{act.sub}</div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold leading-tight truncate">{act.label}</div>
+                    <div className="text-xs text-[var(--bs-muted)] mt-1 truncate">{act.sub}</div>
                   </div>
                 </button>
               );
@@ -254,37 +257,33 @@ export const Dashboard: React.FC = () => {
         </section>
 
         {/* Modèles recommandés */}
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--bs-muted)]">
-              Modèles recommandés
-            </h2>
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold tracking-tight">Modèles recommandés</h2>
             <button
               onClick={() => {
                 setInitialCategory('all');
                 setShowNewModal(true);
               }}
-              className="text-xs font-semibold text-blue-600 hover:underline"
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 transition"
             >
               Explorer les 12 catégories →
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {PROJECT_TEMPLATES.slice(1, 5).map((tpl) => (
               <div
                 key={tpl.id}
                 onClick={() => void handleQuickTemplate(tpl.id)}
-                className="cursor-pointer rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] p-4 hover:border-blue-500 hover:shadow-md transition flex flex-col justify-between gap-3"
+                className="cursor-pointer rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] p-5 hover:border-blue-500/50 hover:-translate-y-0.5 hover:shadow-md transition-all flex flex-col justify-between gap-4"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 mb-1.5">
-                      {tpl.badge}
-                    </span>
-                    <h3 className="text-sm font-bold leading-snug">{tpl.name}</h3>
-                  </div>
+                <div>
+                  <span className="inline-block text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 mb-2.5">
+                    {tpl.badge}
+                  </span>
+                  <h3 className="text-sm font-bold leading-snug">{tpl.name}</h3>
+                  <p className="text-xs text-[var(--bs-muted)] mt-1.5 line-clamp-2 leading-relaxed">{tpl.description}</p>
                 </div>
-                <p className="text-xs text-[var(--bs-muted)] line-clamp-2">{tpl.description}</p>
                 <div className="text-xs font-semibold text-blue-600">Utiliser ce modèle →</div>
               </div>
             ))}
@@ -292,9 +291,9 @@ export const Dashboard: React.FC = () => {
         </section>
 
         {/* Projets & Bibliothèque */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 bg-[var(--bs-surface)] p-1 rounded-xl border border-[var(--bs-border)]">
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-1 bg-[var(--bs-surface)] p-1.5 rounded-2xl border border-[var(--bs-border)]">
               {(
                 [
                   ['all', 'Tous les projets'],
@@ -307,10 +306,10 @@ export const Dashboard: React.FC = () => {
                 <button
                   key={id}
                   onClick={() => setFilterTab(id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
                     filterTab === id
                       ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                      : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface-alt)]'
                   }`}
                 >
                   {lbl}
@@ -320,7 +319,7 @@ export const Dashboard: React.FC = () => {
 
             <div className="flex items-center gap-3">
               {/* Espace de stockage */}
-              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs">
+              <div className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs">
                 <HardDrive className="w-3.5 h-3.5 text-blue-600" />
                 <span className="text-[var(--bs-muted)]">Stockage :</span>
                 <span className="font-semibold">{formatBytes(storageInfo.usedBytes)}</span>
@@ -332,25 +331,25 @@ export const Dashboard: React.FC = () => {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'date' | 'name' | 'type')}
-                className="px-3 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium outline-none"
+                className="px-3.5 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium outline-none"
               >
                 <option value="date">Trier : Dernière modification</option>
                 <option value="name">Trier : Titre (A-Z)</option>
                 <option value="type">Trier : Type de document</option>
               </select>
 
-              <div className="flex items-center border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface)] p-0.5">
+              <div className="flex items-center border border-[var(--bs-border)] rounded-xl bg-[var(--bs-surface)] p-1">
                 <button
                   onClick={() => setViewMode('grid')}
                   title="Vue grille"
-                  className={`p-1.5 rounded ${viewMode === 'grid' ? 'bg-blue-600 text-white' : 'text-[var(--bs-muted)]'}`}
+                  className={`p-1.5 rounded-lg ${viewMode === 'grid' ? 'bg-blue-600 text-white' : 'text-[var(--bs-muted)]'}`}
                 >
                   <Grid className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => setViewMode('list')}
                   title="Vue liste"
-                  className={`p-1.5 rounded ${viewMode === 'list' ? 'bg-blue-600 text-white' : 'text-[var(--bs-muted)]'}`}
+                  className={`p-1.5 rounded-lg ${viewMode === 'list' ? 'bg-blue-600 text-white' : 'text-[var(--bs-muted)]'}`}
                 >
                   <List className="w-3.5 h-3.5" />
                 </button>
@@ -359,15 +358,15 @@ export const Dashboard: React.FC = () => {
           </div>
 
           {filteredProjects.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--bs-border)] bg-[var(--bs-surface)] p-12 text-center">
-              <FileText className="w-10 h-10 text-[var(--bs-muted)] mx-auto mb-3 opacity-60" />
+            <div className="rounded-3xl border border-dashed border-[var(--bs-border)] bg-[var(--bs-surface)] p-16 text-center">
+              <FileText className="w-10 h-10 text-[var(--bs-muted)] mx-auto mb-3 opacity-50" />
               <p className="text-sm font-semibold">Aucun projet dans cette vue</p>
-              <p className="text-xs text-[var(--bs-muted)] mt-1">
+              <p className="text-xs text-[var(--bs-muted)] mt-1.5">
                 Créez un nouveau livre, utilisez un modèle ou importez un document Word/PDF.
               </p>
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {filteredProjects.map((p) => {
                 const statusInfo = STATUS_LABELS[p.status];
                 const catName = PROJECT_CATEGORIES.find((c) => c.id === p.category)?.label ?? p.category;
@@ -375,24 +374,24 @@ export const Dashboard: React.FC = () => {
                 return (
                   <div
                     key={p.id}
-                    className="group relative rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] overflow-hidden hover:border-blue-500/70 hover:shadow-lg transition flex flex-col"
+                    className="group relative rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] overflow-hidden hover:border-blue-500/50 hover:-translate-y-0.5 hover:shadow-lg transition-all flex flex-col"
                   >
                     {/* Miniature couverture dynamique */}
                     <div
                       onClick={() => openProject(p)}
-                      className="cursor-pointer h-44 p-4 flex items-center justify-center bg-slate-100 dark:bg-slate-800/60 relative"
+                      className="cursor-pointer h-52 p-6 flex items-center justify-center bg-[var(--bs-surface-alt)]/75 relative"
                     >
                       <div
                         style={{ backgroundColor: p.cover.bgColor || '#1E3A5F', color: p.cover.textColor || '#FFFFFF' }}
-                        className="w-28 h-38 rounded-r-md rounded-l-xs shadow-lg p-2.5 flex flex-col justify-between relative overflow-hidden border-l-4 border-black/20 group-hover:scale-[1.03] transition"
+                        className="w-32 h-42 rounded-r-lg rounded-l-xs shadow-xl p-3 flex flex-col justify-between relative overflow-hidden border-l-4 border-black/20 group-hover:scale-[1.04] transition-transform"
                       >
                         <div
                           style={{ backgroundColor: p.cover.accentColor || '#F59E0B' }}
                           className="h-1 w-full rounded-full opacity-90"
                         />
                         <div className="my-auto">
-                          <div className="text-[10px] font-bold leading-tight line-clamp-3">{p.title}</div>
-                          <div className="text-[8px] opacity-75 mt-1 truncate">{p.author}</div>
+                          <div className="text-[11px] font-bold leading-snug line-clamp-3">{p.title}</div>
+                          <div className="text-[8.5px] opacity-75 mt-1.5 truncate">{p.author}</div>
                         </div>
                         <div className="text-[7px] uppercase tracking-wider opacity-70 truncate">
                           {p.cover.publisher}
@@ -405,7 +404,9 @@ export const Dashboard: React.FC = () => {
                           void toggleProjectFavorite(p.id);
                         }}
                         title="Ajouter aux favoris"
-                        className="absolute top-2.5 left-2.5 p-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 shadow-xs hover:scale-110 transition"
+                        className={`absolute top-3 left-3 p-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 shadow-xs hover:scale-110 transition ${
+                          p.isFavorite ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
                       >
                         <Star
                           className={`w-3.5 h-3.5 ${
@@ -414,13 +415,13 @@ export const Dashboard: React.FC = () => {
                         />
                       </button>
 
-                      <span className={`absolute top-2.5 right-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusInfo.cls}`}>
+                      <span className={`absolute top-3 right-3 text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${statusInfo.cls}`}>
                         {statusInfo.label}
                       </span>
                     </div>
 
                     {/* Détails projet */}
-                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                    <div className="p-4.5 flex-1 flex flex-col justify-between gap-3">
                       <div>
                         {renamingId === p.id ? (
                           <input
@@ -432,28 +433,28 @@ export const Dashboard: React.FC = () => {
                               if (e.key === 'Enter') void commitRename(p);
                               if (e.key === 'Escape') setRenamingId(null);
                             }}
-                            className="w-full px-2 py-1 text-sm font-bold border border-blue-500 rounded bg-[var(--bs-surface-alt)] outline-none"
+                            className="w-full px-2.5 py-1 text-sm font-bold border border-blue-500 rounded-lg bg-[var(--bs-surface-alt)] outline-none"
                           />
                         ) : (
                           <h3
                             onClick={() => openProject(p)}
-                            className="text-sm font-bold truncate cursor-pointer hover:text-blue-600"
+                            className="text-sm font-bold truncate cursor-pointer hover:text-blue-600 transition"
                           >
                             {p.title}
                           </h3>
                         )}
-                        <div className="text-[11px] text-[var(--bs-muted)] mt-0.5 flex items-center justify-between">
+                        <div className="text-xs text-[var(--bs-muted)] mt-1 flex items-center justify-between">
                           <span className="truncate">{catName}</span>
-                          <span className="font-semibold shrink-0 ml-2">{pages} page{pages > 1 ? 's' : ''}</span>
+                          <span className="font-medium shrink-0 ml-2">{pages} page{pages > 1 ? 's' : ''}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[var(--bs-border)] text-[11px] text-[var(--bs-muted)]">
+                      <div className="flex items-center justify-between pt-3 border-t border-[var(--bs-border)] text-[11px] text-[var(--bs-muted)]">
                         <span>Modifié {new Date(p.updatedAt).toLocaleDateString('fr-FR')}</span>
-                        <div className="relative flex items-center gap-1">
+                        <div className="relative flex items-center gap-1.5">
                           <button
                             onClick={() => openProject(p)}
-                            className="px-2 py-1 rounded bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 font-semibold hover:bg-blue-600 hover:text-white transition"
+                            className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold hover:bg-blue-600 hover:text-white transition"
                           >
                             Ouvrir
                           </button>

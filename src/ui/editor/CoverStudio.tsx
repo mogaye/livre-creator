@@ -36,28 +36,28 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-6">
       <input ref={imgRef} type="file" accept="image/*" onChange={handleUploadImage} className="hidden" />
 
-      <div className="w-full max-w-6xl max-h-[92vh] rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-6 py-3.5 border-b border-[var(--bs-border)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      <div className="w-full max-w-6xl max-h-[92vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-7 py-4.5 border-b border-[var(--bs-border)] flex items-center justify-between">
+          <div className="flex items-center gap-3">
             <BookOpen className="w-5 h-5 text-indigo-600" />
             <div>
               <h2 className="text-base font-bold">Studio de Couverture à plat</h2>
-              <p className="text-xs text-[var(--bs-muted)]">
+              <p className="text-xs text-[var(--bs-muted)] mt-0.5">
                 4e de couverture + Dos calculé ({spineMm} mm pour {layout.pages.length} p.) + 1re de couverture · Total avec fonds perdus : {totalFlatW} × {pageH + 6} mm
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-[var(--bs-surface-alt)] transition">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
           {/* Aperçu à plat : 4e + Dos + 1re */}
-          <div className="lg:col-span-8 bg-slate-200 dark:bg-slate-900 p-6 flex items-center justify-center overflow-auto">
+          <div className="lg:col-span-8 bg-[var(--bs-canvas)] p-8 flex items-center justify-center overflow-auto">
             <div className="relative p-3 border border-dashed border-rose-500/70 bg-white/30">
               <span className="absolute -top-4 left-2 text-[10px] font-semibold text-rose-600">
                 Zone fond perdu 3 mm + traits de coupe

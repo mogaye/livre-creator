@@ -60,26 +60,26 @@ export const NewProjectModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl max-h-[90vh] rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--bs-border)] flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
+      <div className="w-full max-w-5xl max-h-[90vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-7 py-5 border-b border-[var(--bs-border)] flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
+            <h2 className="text-lg font-bold flex items-center gap-2.5">
               <BookPlus className="w-5 h-5 text-blue-600" />
               Nouveau projet éditorial
             </h2>
-            <p className="text-xs text-[var(--bs-muted)]">
+            <p className="text-xs text-[var(--bs-muted)] mt-0.5">
               Choisissez une catégorie, un modèle prêt à l’emploi, une structure générée ou importez un fichier.
             </p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-[var(--bs-surface-alt)] transition">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
           {/* Colonne des 12 catégories */}
-          <aside className="md:col-span-4 border-r border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-3 overflow-y-auto space-y-1">
+          <aside className="md:col-span-4 border-r border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 p-4 overflow-y-auto space-y-1.5">
             <button
               onClick={() => setSelectedCategory('all')}
               className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition ${

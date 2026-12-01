@@ -61,9 +61,9 @@ export const RightInspector: React.FC = () => {
   const editingStyle = doc.styles[editingStyleId] ?? doc.styles.body;
 
   return (
-    <aside className="no-print w-68 lg:w-76 border-l border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden">
+    <aside className="no-print w-72 xl:w-80 border-l border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden">
       {/* Onglets inspecteur */}
-      <div className="grid grid-cols-3 gap-1 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+      <div className="grid grid-cols-3 gap-1.5 p-2.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60">
         {(
           [
             { id: 'properties', label: 'Propriétés', icon: Sliders },
@@ -77,10 +77,10 @@ export const RightInspector: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setRightTab(tab.id)}
-              className={`py-1.5 px-2 rounded-md text-xs font-semibold flex items-center justify-center gap-1 transition ${
+              className={`py-2 px-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition ${
                 active
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-[var(--bs-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
+                  ? 'bg-[var(--bs-surface)] text-blue-600 font-semibold shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)]/60 hover:text-[var(--bs-text)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -90,7 +90,7 @@ export const RightInspector: React.FC = () => {
         })}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4 text-xs">
+      <div className="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
         {/* 1. ONGLET PROPRIÉTÉS CONTEXTUELLES */}
         {rightTab === 'properties' && (
           <>

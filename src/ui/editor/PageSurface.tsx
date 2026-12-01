@@ -509,14 +509,14 @@ export const PageSurface: React.FC<{
           ...bgPatternCss,
           cursor: isDrawingMode ? 'crosshair' : activeTool === 'text' ? 'text' : 'default',
         }}
-        className={`bs-page-sheet relative overflow-hidden shadow-xl transition-shadow select-text ${
-          isActivePage && interactive ? 'ring-2 ring-blue-500/60' : 'ring-1 ring-slate-300 dark:ring-slate-700'
+        className={`bs-page-sheet relative overflow-hidden bs-page-shadow transition-shadow select-text ${
+          isActivePage && interactive ? 'ring-1 ring-blue-500/45' : 'ring-1 ring-black/5 dark:ring-white/10'
         }`}
       >
         {/* Grille magnétique visuelle */}
         {interactive && preferences.showGrid && (
           <div
-            className="no-print absolute inset-0 pointer-events-none opacity-35"
+            className="no-print absolute inset-0 pointer-events-none opacity-25"
             style={{
               backgroundImage:
                 'linear-gradient(to right, rgba(59,130,246,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(59,130,246,0.22) 1px, transparent 1px)',
@@ -528,7 +528,7 @@ export const PageSurface: React.FC<{
         {/* Repères de marges */}
         {interactive && preferences.showMargins && (
           <div
-            className="no-print absolute border border-dashed border-sky-400/50 pointer-events-none"
+            className="no-print absolute border border-dashed border-sky-400/25 pointer-events-none"
             style={{
               left: mmToPx(page.leftMarginMm, zoom),
               right: mmToPx(page.rightMarginMm, zoom),
