@@ -1149,13 +1149,20 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <span className="font-semibold">Délai sauvegarde auto (ms)</span>
             <input
               type="number"
-              min={500}
-              max={10000}
+              min={400}
+              max={15000}
               step={200}
               value={preferences.autoSaveIntervalMs}
-              onChange={(e) => updatePreferences({ autoSaveIntervalMs: Number(e.target.value) })}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                updatePreferences({ autoSaveIntervalMs: Math.max(400, Math.min(15000, raw)) });
+              }}
               className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
             />
+            <span className="block text-[10.5px] text-[var(--bs-muted)] mt-1">
+              Sauvegarde auto toutes les {(Math.max(400, preferences.autoSaveIntervalMs) / 1000).toFixed(1)} s + secours instantané local
+            </span>
           </label>
         </div>
 

@@ -13,16 +13,27 @@ import { createDefaultPreferences, createId, createPureBlankDocument } from '../
 import { HistoryManager } from '../core/history/historyManager';
 import { paginateDocument, type DocumentLayoutResult } from '../core/layout/paginator';
 import {
+  clearActiveSessionMeta,
+  clearDraftBackup,
   deleteLibraryAsset,
   deleteProject,
   estimateStorageBytes,
   listLibraryAssets,
   listProjects,
+  loadActiveSessionMeta,
+  loadDraftBackup,
   loadPreferences,
+  saveActiveSessionMeta,
+  saveDraftBackupSync,
   saveLibraryAsset,
   savePreferences,
   saveProject,
 } from '../core/storage/indexedDbStorage';
+import {
+  clampPageIndex,
+  pickNewerDocument,
+  type ActiveSessionMeta,
+} from '../core/storage/draftRecovery';
 import { PROJECT_TEMPLATES } from '../core/templates/templates';
 import { createSnapshot } from '../core/editorial/editorialTools';
 
@@ -94,6 +105,9 @@ interface BookStudioContextValue {
   doc: BookDocument;
   layout: DocumentLayoutResult;
   autoSaveStatus: 'saved' | 'saving' | 'dirty';
+  lastSavedAt: string | null;
+  activeSessionMeta: ActiveSessionMeta | null;
+  recoveredDraftProjectId: string | null;
 
   // Navigation & sélections
   activePageIndex: number;
@@ -139,7 +153,10 @@ interface BookStudioContextValue {
   createManualSnapshot: (label: string) => void;
 
   // Actions Projets
-  openProject: (project: BookDocument) => void;
+  openProject: (project: BookDocument, initialPageIndex?: number) => void;
+  resumeProject: (project: BookDocument, pageIndex?: number) => void;
+  returnToDashboard: () => Promise<void>;
+  dismissResumeBanner: () => void;
   createNewProject: (project: BookDocument) => Promise<void>;
   duplicateProject: (project: BookDocument) => Promise<void>;
   renameProject: (id: string, newTitle: string) => Promise<void>;
@@ -163,6 +180,7 @@ interface BookStudioContextValue {
   copySelectedElements: () => void;
   cutSelectedElements: () => void;
   pasteElements: () => void;
+  canPaste: boolean;
   duplicateSelectedElements: () => void;
   groupSelectedElements: () => void;
   ungroupSelectedElements: () => void;
@@ -189,6 +207,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const historyRef = useRef(new HistoryManager(80));
   const [historyTick, setHistoryTick] = useState(0);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [activeSessionMeta, setActiveSessionMeta] = useState<ActiveSessionMeta | null>(() => loadActiveSessionMeta());
+  const [recoveredDraftProjectId, setRecoveredDraftProjectId] = useState<string | null>(null);
 
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
@@ -233,17 +254,58 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const refreshProjects = useCallback(async () => {
-    const list = await listProjects();
-    if (list.length === 0) {
+    const draft = loadDraftBackup();
+    const existingSession = loadActiveSessionMeta();
+    let list = await listProjects();
+
+    if (list.length === 0 && !draft) {
       // Pré-remplir 2 exemples éditoriaux riches à la première ouverture
       const mathSample = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
       const novelSample = PROJECT_TEMPLATES.find((t) => t.id === 'classic-novel')!.build();
       await saveProject(mathSample);
       await saveProject(novelSample);
-      setProjects([mathSample, novelSample]);
-    } else {
-      setProjects(list);
+      list = [mathSample, novelSample];
     }
+
+    if (draft) {
+      const storedMatch = list.find((p) => p.id === draft.doc.id);
+      const decision = pickNewerDocument(storedMatch, draft);
+      if (decision?.wasRecoveredFromUnsavedDraft) {
+        const saved = await saveProject(decision.doc);
+        const idx = list.findIndex((p) => p.id === saved.id);
+        if (idx === -1) {
+          list = [saved, ...list];
+        } else {
+          list = list.map((p) => (p.id === saved.id ? saved : p));
+        }
+        list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+        const nextSession: ActiveSessionMeta = {
+          projectId: saved.id,
+          title: saved.title,
+          pageIndex: decision.pageIndex,
+          screen: existingSession?.screen ?? 'editor',
+          dirty: false,
+          lastModifiedAt: saved.updatedAt,
+          lastSavedAt: saved.updatedAt,
+          wordCount: draft.wordCount,
+          pageCount: draft.pageCount,
+          dismissedAt: null,
+        };
+        saveActiveSessionMeta(nextSession);
+        saveDraftBackupSync({
+          ...draft,
+          doc: saved,
+          dirty: false,
+          capturedAt: saved.updatedAt,
+        });
+        setActiveSessionMeta(nextSession);
+        setRecoveredDraftProjectId(saved.id);
+        setLastSavedAt(saved.updatedAt);
+      }
+    }
+
+    setProjects(list);
     const assets = await listLibraryAssets();
     setLibraryAssets(assets);
     const est = await estimateStorageBytes();
@@ -263,71 +325,215 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, [layout.pages.length, activePageIndex]);
 
-  // Auto-save asynchrone dans IndexedDB
+  // Auto-save asynchrone dans IndexedDB + secours synchrone localStorage
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const maxWaitIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const latestDocRef = useRef(doc);
   latestDocRef.current = doc;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const activePageIndexRef = useRef(activePageIndex);
+  activePageIndexRef.current = activePageIndex;
+  const autoSaveStatusRef = useRef(autoSaveStatus);
+  autoSaveStatusRef.current = autoSaveStatus;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const lastSavedAtRef = useRef(lastSavedAt);
+  lastSavedAtRef.current = lastSavedAt;
 
-  const saveNow = useCallback(async () => {
-    if (screen !== 'editor') return;
-    setAutoSaveStatus('saving');
-    await saveProject(latestDocRef.current);
-    setProjects((prev) => {
-      const idx = prev.findIndex((p) => p.id === latestDocRef.current.id);
-      if (idx === -1) return [latestDocRef.current, ...prev];
-      const next = [...prev];
-      next[idx] = latestDocRef.current;
-      return next;
-    });
-    const est = await estimateStorageBytes();
-    setStorageInfo(est);
-    setAutoSaveStatus('saved');
-  }, [screen]);
+  const persistLocalDraftSnapshot = useCallback(
+    (dirty: boolean, savedAtOverride?: string | null, nextScreen?: 'dashboard' | 'editor') => {
+      if (screenRef.current !== 'editor' && nextScreen !== 'dashboard') return;
+      const currentDoc = latestDocRef.current;
+      const currentPageIdx = clampPageIndex(activePageIndexRef.current, layoutRef.current.pages.length);
+      const effectiveSavedAt = savedAtOverride !== undefined ? savedAtOverride : lastSavedAtRef.current;
+      const nowIso = new Date().toISOString();
 
-  const mutateDoc = useCallback(
-    (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory = false) => {
-      setDoc((prev) => {
-        const next = updater(prev);
-        if (next === prev) return prev;
-        if (!skipHistory) {
-          historyRef.current.push(prev, label);
-          setHistoryTick((t) => t + 1);
-        }
-        return { ...next, updatedAt: new Date().toISOString() };
+      saveDraftBackupSync({
+        doc: currentDoc,
+        pageIndex: currentPageIdx,
+        dirty,
+        capturedAt: nowIso,
+        wordCount: layoutRef.current.wordCount,
+        pageCount: layoutRef.current.pages.length,
       });
-      setAutoSaveStatus('dirty');
+
+      const meta: ActiveSessionMeta = {
+        projectId: currentDoc.id,
+        title: currentDoc.title,
+        pageIndex: currentPageIdx,
+        screen: nextScreen ?? screenRef.current,
+        dirty,
+        lastModifiedAt: currentDoc.updatedAt || nowIso,
+        lastSavedAt: effectiveSavedAt,
+        wordCount: layoutRef.current.wordCount,
+        pageCount: layoutRef.current.pages.length,
+        dismissedAt: null,
+      };
+      saveActiveSessionMeta(meta);
+      setActiveSessionMeta(meta);
     },
     []
   );
 
+  const saveNow = useCallback(async () => {
+    if (screenRef.current !== 'editor') return;
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    setAutoSaveStatus('saving');
+    const savedDoc = await saveProject(latestDocRef.current);
+    latestDocRef.current = savedDoc;
+    lastSavedAtRef.current = savedDoc.updatedAt;
+    setLastSavedAt(savedDoc.updatedAt);
+    persistLocalDraftSnapshot(false, savedDoc.updatedAt);
+    setProjects((prev) => {
+      const idx = prev.findIndex((p) => p.id === savedDoc.id);
+      const next = idx === -1 ? [savedDoc, ...prev] : prev.map((p, i) => (i === idx ? savedDoc : p));
+      return next.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    });
+    const est = await estimateStorageBytes();
+    setStorageInfo(est);
+    setAutoSaveStatus('saved');
+  }, [persistLocalDraftSnapshot]);
+
+  const mutateDoc = useCallback(
+    (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory = false) => {
+      const prev = latestDocRef.current;
+      const rawNext = updater(prev);
+      if (rawNext === prev) return;
+      const next: BookDocument = { ...rawNext, updatedAt: new Date().toISOString() };
+      if (!skipHistory) {
+        historyRef.current.push(prev, label);
+        setHistoryTick((t) => t + 1);
+      }
+      latestDocRef.current = next;
+      setDoc(next);
+      setAutoSaveStatus('dirty');
+      if (!skipHistory && screenRef.current === 'editor') {
+        const pageCount = layoutRef.current.pages.length;
+        const pageIdx = clampPageIndex(activePageIndexRef.current, pageCount);
+        const nowIso = next.updatedAt;
+        saveDraftBackupSync({
+          doc: next,
+          pageIndex: pageIdx,
+          dirty: true,
+          capturedAt: nowIso,
+          wordCount: layoutRef.current.wordCount,
+          pageCount,
+        });
+        const meta: ActiveSessionMeta = {
+          projectId: next.id,
+          title: next.title,
+          pageIndex: pageIdx,
+          screen: 'editor',
+          dirty: true,
+          lastModifiedAt: nowIso,
+          lastSavedAt: lastSavedAtRef.current,
+          wordCount: layoutRef.current.wordCount,
+          pageCount,
+          dismissedAt: null,
+        };
+        saveActiveSessionMeta(meta);
+        setActiveSessionMeta(meta);
+      }
+    },
+    []
+  );
+
+  // Déclenchement auto-save après délai configurable
   useEffect(() => {
     if (screen !== 'editor' || autoSaveStatus !== 'dirty') return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    const delayMs = Math.max(400, Math.min(15000, Number(preferences.autoSaveIntervalMs) || 1200));
     saveTimeoutRef.current = setTimeout(() => {
       void saveNow();
-    }, preferences.autoSaveIntervalMs);
+    }, delayMs);
     return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
     };
   }, [doc, screen, autoSaveStatus, preferences.autoSaveIntervalMs, saveNow]);
+
+  // Garde-fou : sauvegarde périodique même pendant la saisie continue
+  useEffect(() => {
+    if (screen !== 'editor') return;
+    const intervalMs = Math.max(4000, Math.min(20000, (Number(preferences.autoSaveIntervalMs) || 1200) * 3));
+    maxWaitIntervalRef.current = setInterval(() => {
+      if (autoSaveStatusRef.current === 'dirty') {
+        void saveNow();
+      }
+    }, intervalMs);
+    return () => {
+      if (maxWaitIntervalRef.current) {
+        clearInterval(maxWaitIntervalRef.current);
+        maxWaitIntervalRef.current = null;
+      }
+    };
+  }, [screen, preferences.autoSaveIntervalMs, saveNow]);
+
+  // Synchroniser la page active dans les métadonnées de session pour la reprise
+  useEffect(() => {
+    if (screen !== 'editor') return;
+    persistLocalDraftSnapshot(autoSaveStatusRef.current === 'dirty');
+  }, [activePageIndex, screen, persistLocalDraftSnapshot]);
+
+  // Sauvegarde d'urgence synchrone avant fermeture/rechargement d'onglet ou changement d'onglet
+  useEffect(() => {
+    const flushOnLeave = () => {
+      if (screenRef.current !== 'editor') return;
+      const isDirty = autoSaveStatusRef.current === 'dirty';
+      persistLocalDraftSnapshot(isDirty);
+      if (isDirty) {
+        void saveProject(latestDocRef.current);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnLeave();
+      }
+    };
+    window.addEventListener('pagehide', flushOnLeave);
+    window.addEventListener('beforeunload', flushOnLeave);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushOnLeave);
+      window.removeEventListener('beforeunload', flushOnLeave);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [persistLocalDraftSnapshot]);
+
+  const syncSelectionAfterDocumentRestore = useCallback((restored: BookDocument) => {
+    const elIds = new Set(restored.elements.map((e) => e.id));
+    setSelectedElementIds((prev) => prev.filter((id) => elIds.has(id)));
+    const blkIds = new Set(restored.flow.map((b) => b.id));
+    setSelectedBlockId((prev) => (prev && blkIds.has(prev) ? prev : null));
+  }, []);
 
   const undo = useCallback(() => {
     const res = historyRef.current.undo(latestDocRef.current);
     if (!res) return;
+    latestDocRef.current = res.document;
     setDoc(res.document);
+    syncSelectionAfterDocumentRestore(res.document);
     setHistoryTick((t) => t + 1);
     setAutoSaveStatus('dirty');
     showToast(`Annulé : ${res.label}`);
-  }, [showToast]);
+  }, [showToast, syncSelectionAfterDocumentRestore]);
 
   const redo = useCallback(() => {
     const res = historyRef.current.redo(latestDocRef.current);
     if (!res) return;
+    latestDocRef.current = res.document;
     setDoc(res.document);
+    syncSelectionAfterDocumentRestore(res.document);
     setHistoryTick((t) => t + 1);
     setAutoSaveStatus('dirty');
     showToast(`Rétabli : ${res.label}`);
-  }, [showToast]);
+  }, [showToast, syncSelectionAfterDocumentRestore]);
 
   const createManualSnapshot = useCallback(
     (label: string) => {
@@ -344,22 +550,82 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [mutateDoc, showToast]
   );
 
-  const openProject = useCallback((project: BookDocument) => {
+  const openProject = useCallback((project: BookDocument, initialPageIndex = 0) => {
     historyRef.current.clear();
     setHistoryTick((t) => t + 1);
-    setDoc(structuredClone(project));
-    setActivePageIndex(0);
-    setSelectedBlockId(project.flow[0]?.id ?? null);
+    const cloned = structuredClone(project);
+    latestDocRef.current = cloned;
+    const computedLayout = paginateDocument(cloned);
+    const safePageIdx = clampPageIndex(initialPageIndex, computedLayout.pages.length);
+    setDoc(cloned);
+    setActivePageIndex(safePageIdx);
+    setSelectedBlockId(cloned.flow[0]?.id ?? null);
     setSelectedElementIds([]);
     setAutoSaveStatus('saved');
+    setLastSavedAt(cloned.updatedAt);
+    lastSavedAtRef.current = cloned.updatedAt;
+    setRecoveredDraftProjectId(null);
+
+    const meta: ActiveSessionMeta = {
+      projectId: cloned.id,
+      title: cloned.title,
+      pageIndex: safePageIdx,
+      screen: 'editor',
+      dirty: false,
+      lastModifiedAt: cloned.updatedAt,
+      lastSavedAt: cloned.updatedAt,
+      wordCount: computedLayout.wordCount,
+      pageCount: computedLayout.pages.length,
+      dismissedAt: null,
+    };
+    saveDraftBackupSync({
+      doc: cloned,
+      pageIndex: safePageIdx,
+      dirty: false,
+      capturedAt: new Date().toISOString(),
+      wordCount: computedLayout.wordCount,
+      pageCount: computedLayout.pages.length,
+    });
+    saveActiveSessionMeta(meta);
+    setActiveSessionMeta(meta);
     setScreen('editor');
+
+    if (safePageIdx > 0) {
+      setTimeout(() => {
+        document.getElementById(`bs-page-${safePageIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    }
+  }, []);
+
+  const resumeProject = useCallback(
+    (project: BookDocument, pageIndex = 0) => {
+      openProject(project, pageIndex);
+      showToast(`Reprise de « ${project.title} » (page ${pageIndex + 1})`);
+    },
+    [openProject, showToast]
+  );
+
+  const returnToDashboard = useCallback(async () => {
+    await saveNow();
+    persistLocalDraftSnapshot(false, lastSavedAtRef.current, 'dashboard');
+    setScreen('dashboard');
+  }, [persistLocalDraftSnapshot, saveNow]);
+
+  const dismissResumeBanner = useCallback(() => {
+    setRecoveredDraftProjectId(null);
+    const cur = loadActiveSessionMeta();
+    if (cur) {
+      const next: ActiveSessionMeta = { ...cur, dismissedAt: new Date().toISOString() };
+      saveActiveSessionMeta(next);
+      setActiveSessionMeta(next);
+    }
   }, []);
 
   const createNewProject = useCallback(
     async (project: BookDocument) => {
       await saveProject(project);
       await refreshProjects();
-      openProject(project);
+      openProject(project, 0);
     },
     [openProject, refreshProjects]
   );
@@ -384,20 +650,26 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     async (id: string, newTitle: string) => {
       const target = projects.find((p) => p.id === id);
       if (!target || !newTitle.trim()) return;
-      await saveProject({ ...target, title: newTitle.trim() });
+      const updated = { ...target, title: newTitle.trim(), updatedAt: new Date().toISOString() };
+      await saveProject(updated);
       if (doc.id === id) {
         setDoc((prev) => ({ ...prev, title: newTitle.trim() }));
       }
+      if (activeSessionMeta?.projectId === id) {
+        const nextMeta = { ...activeSessionMeta, title: newTitle.trim(), lastModifiedAt: updated.updatedAt };
+        saveActiveSessionMeta(nextMeta);
+        setActiveSessionMeta(nextMeta);
+      }
       await refreshProjects();
     },
-    [projects, doc.id, refreshProjects]
+    [projects, doc.id, activeSessionMeta, refreshProjects]
   );
 
   const updateProjectStatus = useCallback(
     async (id: string, status: ProjectStatus) => {
       const target = projects.find((p) => p.id === id);
       if (!target) return;
-      await saveProject({ ...target, status });
+      await saveProject({ ...target, status, updatedAt: new Date().toISOString() });
       if (doc.id === id) {
         setDoc((prev) => ({ ...prev, status }));
       }
@@ -410,7 +682,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     async (id: string) => {
       const target = projects.find((p) => p.id === id);
       if (!target) return;
-      await saveProject({ ...target, isFavorite: !target.isFavorite });
+      await saveProject({ ...target, isFavorite: !target.isFavorite, updatedAt: new Date().toISOString() });
       await refreshProjects();
     },
     [projects, refreshProjects]
@@ -419,10 +691,22 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const removeProject = useCallback(
     async (id: string) => {
       await deleteProject(id);
+      const curDraft = loadDraftBackup();
+      if (curDraft?.doc.id === id) {
+        clearDraftBackup();
+      }
+      const curSession = loadActiveSessionMeta();
+      if (curSession?.projectId === id) {
+        clearActiveSessionMeta();
+        setActiveSessionMeta(null);
+      }
+      if (recoveredDraftProjectId === id) {
+        setRecoveredDraftProjectId(null);
+      }
       await refreshProjects();
       showToast('Projet supprimé');
     },
-    [refreshProjects, showToast]
+    [recoveredDraftProjectId, refreshProjects, showToast]
   );
 
   const toggleElementSelection = useCallback((id: string, additive: boolean) => {
@@ -462,13 +746,19 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const deleteBlock = useCallback(
     (blockId: string) => {
-      mutateDoc((prev) => {
-        const idx = prev.flow.findIndex((b) => b.id === blockId);
-        const filtered = prev.flow.filter((b) => b.id !== blockId);
-        const fallback = filtered[Math.max(0, idx - 1)]?.id ?? null;
-        setSelectedBlockId(fallback);
-        return { ...prev, flow: filtered };
-      }, 'Suppression bloc');
+      const prev = latestDocRef.current;
+      const idx = prev.flow.findIndex((b) => b.id === blockId);
+      if (idx === -1) return;
+      const filtered = prev.flow.filter((b) => b.id !== blockId);
+      const fallback = filtered[Math.max(0, idx - 1)]?.id ?? null;
+      mutateDoc(
+        (d) => ({
+          ...d,
+          flow: d.flow.filter((b) => b.id !== blockId),
+        }),
+        'Suppression bloc'
+      );
+      setSelectedBlockId(fallback);
     },
     [mutateDoc]
   );
@@ -499,14 +789,14 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const yMm = rect?.yMm ?? 60;
       const widthMm = rect?.widthMm ?? 155;
       const heightMm = Math.max(24, rect?.heightMm ?? 34);
-      let createdId: string | null = null;
+      const blkExists = latestDocRef.current.flow.some((b) => b.id === blockId);
+      if (!blkExists) return;
+      const elId = createId('el');
 
       mutateDoc((prev) => {
         const blk = prev.flow.find((b) => b.id === blockId);
         if (!blk) return prev;
         const pageId = `page-${targetPageIndex + 1}`;
-        const elId = createId('el');
-        createdId = elId;
 
         let newEl: CanvasElement;
         if (blk.type === 'callout' && blk.callout) {
@@ -646,11 +936,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       }, 'Convertir en objet libre déplaçable');
 
-      if (createdId) {
-        setSelectedBlockId(null);
-        setSelectedElementIds([createdId]);
-        showToast('Bloc converti : vous pouvez maintenant le déplacer et le redimensionner librement');
-      }
+      setSelectedBlockId(null);
+      setSelectedElementIds([elId]);
+      showToast('Bloc converti : vous pouvez maintenant le déplacer et le redimensionner librement');
     },
     [activePageIndex, mutateDoc, showToast]
   );
@@ -719,7 +1007,10 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [doc.elements, selectedElementIds, mutateDoc]);
 
   const pasteElements = useCallback(() => {
-    if (clipboardElements.length === 0) return;
+    if (clipboardElements.length === 0) {
+      showToast('Presse-papiers vide : copiez d’abord un objet');
+      return;
+    }
     const pageId = layout.pages[activePageIndex]?.id ?? `page-${activePageIndex + 1}`;
     const pasted = clipboardElements.map((item, idx) => ({
       ...structuredClone(item),
@@ -728,7 +1019,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       pageId,
       xMm: item.xMm + 6,
       yMm: item.yMm + 6,
-      zIndex: doc.elements.length + idx + 1,
+      zIndex: latestDocRef.current.elements.length + idx + 1,
     }));
     mutateDoc(
       (prev) => ({
@@ -738,7 +1029,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'Coller objet(s)'
     );
     setSelectedElementIds(pasted.map((p) => p.id));
-  }, [clipboardElements, activePageIndex, layout.pages, doc.elements.length, mutateDoc]);
+  }, [clipboardElements, activePageIndex, layout.pages, mutateDoc, showToast]);
 
   const duplicateSelectedElements = useCallback(() => {
     const items = doc.elements.filter((el) => selectedElementIds.includes(el.id));
@@ -1065,6 +1356,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         doc,
         layout,
         autoSaveStatus,
+        lastSavedAt,
+        activeSessionMeta,
+        recoveredDraftProjectId,
         activePageIndex,
         setActivePageIndex,
         selectedBlockId,
@@ -1103,6 +1397,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         saveNow,
         createManualSnapshot,
         openProject,
+        resumeProject,
+        returnToDashboard,
+        dismissResumeBanner,
         createNewProject,
         duplicateProject,
         renameProject,
@@ -1121,6 +1418,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         copySelectedElements,
         cutSelectedElements,
         pasteElements,
+        canPaste: clipboardElements.length > 0,
         duplicateSelectedElements,
         groupSelectedElements,
         ungroupSelectedElements,

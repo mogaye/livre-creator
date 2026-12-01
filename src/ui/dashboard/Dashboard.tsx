@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
+  Clock,
   Copy,
   Edit3,
   FilePlus2,
@@ -13,23 +14,34 @@ import {
   Heart,
   Layers,
   List,
+  Maximize,
+  Minimize,
   MoreVertical,
   Newspaper,
   NotebookPen,
+  Play,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Sparkles,
   Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { BookDocument, ProjectCategory, ProjectStatus } from '../../core/model/types';
 import { createPureBlankDocument } from '../../core/model/defaults';
 import { paginateDocument } from '../../core/layout/paginator';
 import { importFileToDocument } from '../../core/import/documentImporter';
+import {
+  formatRelativeSaveTime,
+  getUnfinishedProjects,
+  selectResumeCandidate,
+} from '../../core/storage/draftRecovery';
 import { PROJECT_CATEGORIES, PROJECT_TEMPLATES } from '../../core/templates/templates';
 import { useBookStudio } from '../../state/useBookStudio';
+import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
 
 const STATUS_LABELS: Record<ProjectStatus, { label: string; cls: string }> = {
@@ -53,6 +65,10 @@ export const Dashboard: React.FC = () => {
     preferences,
     updatePreferences,
     openProject,
+    resumeProject,
+    dismissResumeBanner,
+    activeSessionMeta,
+    recoveredDraftProjectId,
     createNewProject,
     duplicateProject,
     renameProject,
@@ -64,7 +80,7 @@ export const Dashboard: React.FC = () => {
 
   const [showNewModal, setShowNewModal] = useState(false);
   const [initialCategory, setInitialCategory] = useState<ProjectCategory | 'all'>('all');
-  const [filterTab, setFilterTab] = useState<'all' | 'recent' | 'favorites' | 'shared' | 'archived'>('all');
+  const [filterTab, setFilterTab] = useState<'all' | 'unfinished' | 'recent' | 'favorites' | 'shared' | 'archived'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'type'>('date');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -73,14 +89,31 @@ export const Dashboard: React.FC = () => {
   const [renameValue, setRenameValue] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { isFullscreen, toggleFullscreen } = useFullscreen(showToast);
 
-  const pageCounts = useMemo(() => {
-    const map: Record<string, number> = {};
+  const layoutStats = useMemo(() => {
+    const map: Record<string, { pages: number; words: number }> = {};
     for (const p of projects) {
-      map[p.id] = paginateDocument(p).pages.length;
+      const res = paginateDocument(p);
+      map[p.id] = { pages: res.pages.length, words: res.wordCount };
     }
     return map;
   }, [projects]);
+
+  const pageCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [id, st] of Object.entries(layoutStats)) {
+      map[id] = st.pages;
+    }
+    return map;
+  }, [layoutStats]);
+
+  const unfinishedProjects = useMemo(() => getUnfinishedProjects(projects), [projects]);
+
+  const resumeCandidate = useMemo(
+    () => selectResumeCandidate(projects, activeSessionMeta, recoveredDraftProjectId),
+    [projects, activeSessionMeta, recoveredDraftProjectId]
+  );
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -90,6 +123,7 @@ export const Dashboard: React.FC = () => {
       } else if (p.status === 'archived') {
         return false;
       }
+      if (filterTab === 'unfinished' && p.status !== 'draft' && p.status !== 'review') return false;
       if (filterTab === 'favorites' && !p.isFavorite) return false;
       if (filterTab === 'shared' && !p.isShared) return false;
       if (q) {
@@ -180,21 +214,40 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 max-w-lg relative">
-          <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher un livre, un auteur ou une catégorie…"
-            className="w-full pl-11 pr-4 py-2.5 rounded-full border border-transparent bg-[var(--bs-surface-alt)] text-sm outline-none focus:bg-[var(--bs-surface)] focus:border-blue-500/40 focus:ring-4 focus:ring-blue-500/10 transition"
-          />
-        </div>
+        {!isFullscreen && (
+          <div className="flex-1 max-w-lg relative">
+            <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher un livre, un auteur ou une catégorie…"
+              className="w-full pl-11 pr-4 py-2.5 rounded-full border border-transparent bg-[var(--bs-surface-alt)] text-sm outline-none focus:bg-[var(--bs-surface)] focus:border-blue-500/40 focus:ring-4 focus:ring-blue-500/10 transition"
+            />
+          </div>
+        )}
 
         <div className="flex items-center gap-2.5">
           <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            title={
+              isFullscreen
+                ? 'Quitter le mode plein écran'
+                : 'Passer en plein écran sans barre de recherche'
+            }
+            className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
+              isFullscreen
+                ? 'border-blue-600 bg-blue-600 text-white'
+                : 'border-[var(--bs-border)] bg-[var(--bs-surface)] hover:bg-[var(--bs-surface-alt)]'
+            }`}
+          >
+            {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
+            {isFullscreen ? 'Quitter plein écran' : 'Plein écran'}
+          </button>
+          <button
             onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}
-            className="px-3.5 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium hover:bg-[var(--bs-surface-alt)] transition"
+            className="px-3.5 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium hover:bg-[var(--bs-surface-alt)] whitespace-nowrap transition"
           >
             {preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}
           </button>
@@ -218,7 +271,87 @@ export const Dashboard: React.FC = () => {
         </div>
       </header>
 
-      <div className="flex-1 max-w-[1360px] w-full mx-auto px-6 lg:px-10 py-10 space-y-12">
+      <div className="flex-1 max-w-[1360px] w-full mx-auto px-6 lg:px-10 py-10 space-y-10">
+        {/* Reprise du travail non achevé & sauvegarde automatique */}
+        {resumeCandidate && (
+          <section
+            aria-label="Travail non achevé"
+            className="rounded-2xl border border-blue-500/30 bg-gradient-to-r from-blue-50/90 via-[var(--bs-surface)] to-[var(--bs-surface)] dark:from-blue-950/35 dark:via-[var(--bs-surface)] dark:to-[var(--bs-surface)] p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <div
+                style={{
+                  backgroundColor: resumeCandidate.project.cover.bgColor || '#1E3A5F',
+                  color: resumeCandidate.project.cover.textColor || '#FFFFFF',
+                }}
+                className="w-12 h-16 rounded-r-md rounded-l-xs shadow-md p-1.5 flex flex-col justify-between shrink-0 border-l-2 border-black/25"
+              >
+                <div
+                  style={{ backgroundColor: resumeCandidate.project.cover.accentColor || '#F59E0B' }}
+                  className="h-0.5 w-full rounded-full"
+                />
+                <div className="text-[7px] font-bold leading-tight line-clamp-3">
+                  {resumeCandidate.project.title}
+                </div>
+                <div className="text-[6px] opacity-75 truncate">{resumeCandidate.project.author}</div>
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full ${
+                      resumeCandidate.isRecoveredUnsaved
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
+                        : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200'
+                    }`}
+                  >
+                    {resumeCandidate.isRecoveredUnsaved ? (
+                      <>
+                        <RotateCcw className="w-3 h-3" /> Brouillon récupéré automatiquement
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="w-3 h-3" /> Travail non achevé
+                      </>
+                    )}
+                  </span>
+                  <span className="text-xs text-[var(--bs-muted)]">
+                    Sauvegardé {formatRelativeSaveTime(resumeCandidate.lastSavedAt)}
+                  </span>
+                </div>
+
+                <h2 className="text-base font-bold truncate">{resumeCandidate.project.title}</h2>
+                <p className="text-xs text-[var(--bs-muted)]">
+                  Page {resumeCandidate.pageIndex + 1} / {layoutStats[resumeCandidate.project.id]?.pages ?? 1} ·{' '}
+                  {layoutStats[resumeCandidate.project.id]?.words ?? 0} mots ·{' '}
+                  {PROJECT_CATEGORIES.find((c) => c.id === resumeCandidate.project.category)?.label ??
+                    resumeCandidate.project.category}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => resumeProject(resumeCandidate.project, resumeCandidate.pageIndex)}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Reprendre (Page {resumeCandidate.pageIndex + 1})
+              </button>
+              <button
+                type="button"
+                onClick={dismissResumeBanner}
+                title="Masquer la reprise du travail en cours"
+                aria-label="Masquer la reprise du travail en cours"
+                className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Actions rapides de création */}
         <section className="space-y-4">
           <div className="flex items-end justify-between gap-4">
@@ -297,6 +430,7 @@ export const Dashboard: React.FC = () => {
               {(
                 [
                   ['all', 'Tous les projets'],
+                  ['unfinished', `En cours (${unfinishedProjects.length})`],
                   ['recent', 'Récents'],
                   ['favorites', 'Favoris'],
                   ['shared', 'Partagés'],

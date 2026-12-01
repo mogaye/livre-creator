@@ -63,6 +63,8 @@ import type {
   PageFormatKey,
   ShapeKind,
   TablePreset,
+  TextAlign,
+  TextRun,
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
@@ -75,6 +77,13 @@ import {
 import { PAGE_FORMATS } from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
 import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
+import {
+  applyParagraphPatchToElement,
+  applyRunPatchToElement,
+  applyStyleToElement,
+  getFormattingSnapshot,
+  resolveActiveTextTarget,
+} from '../../core/editorial/formatting';
 import { autoFixTypography } from '../../core/preflight/preflightEngine';
 import { exportDocumentToPdfBytes, pdfBytesToBlob } from '../../core/export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
@@ -154,6 +163,7 @@ export const SideToolPanel: React.FC = () => {
     layout,
     activePageIndex,
     selectedBlockId,
+    setSelectedBlockId,
     selectedElementIds,
     activeRibbonTab,
     activeTool,
@@ -174,6 +184,7 @@ export const SideToolPanel: React.FC = () => {
     copySelectedElements,
     cutSelectedElements,
     pasteElements,
+    canPaste,
     duplicateSelectedElements,
     groupSelectedElements,
     ungroupSelectedElements,
@@ -193,22 +204,52 @@ export const SideToolPanel: React.FC = () => {
   const [fontFilter, setFontFilter] = useState('');
   const [fontCategory, setFontCategory] = useState<FontCategory | 'all'>('all');
   const [insertCalloutInline, setInsertCalloutInline] = useState(false);
+  const [showNewChapterForm, setShowNewChapterForm] = useState(false);
+  const [newChapterTitle, setNewChapterTitle] = useState('Nouveau Chapitre');
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
-  const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId) ?? doc.flow[0];
+  const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId);
   const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
 
-  const isFreeText = selectedElement?.type === 'text' && Boolean(selectedElement.textData);
-  const currentRun = selectedBlock?.runs[0] ?? {};
-  const currentStyle = (selectedBlock && doc.styles[selectedBlock.styleId]) ?? doc.styles.body;
-  const currentFont = isFreeText
-    ? (selectedElement!.textData!.runs[0]?.fontFamily ?? currentStyle.fontFamily)
-    : (currentRun.fontFamily ?? currentStyle.fontFamily);
-  const currentFontSize = isFreeText
-    ? (selectedElement!.textData!.runs[0]?.fontSizePt ?? 11)
-    : (currentRun.fontSizePt ?? currentStyle.fontSizePt);
+  const textTarget = resolveActiveTextTarget(doc, selectedElementIds, selectedBlockId);
+  const fmt = getFormattingSnapshot(doc, textTarget);
   const pageElemCount = activePage?.elements.length ?? 0;
+  const pageHasDrawings = doc.elements.some((e) => e.pageIndex === activePageIndex && e.type === 'drawing');
+
+  const sizeOptions = Array.from(
+    new Set([8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72, fmt.fontSizePt])
+  ).sort((a, b) => a - b);
+
+  const applyRunPatch = (patch: Partial<TextRun>, label = 'Mise en forme texte') => {
+    if (textTarget.kind === 'element') {
+      const elPatch = applyRunPatchToElement(textTarget.element, patch);
+      if (elPatch) updateCanvasElement(textTarget.element.id, elPatch, label);
+      return;
+    }
+    if (textTarget.kind === 'block') {
+      updateRunFormattingForBlock(textTarget.block.id, patch);
+      return;
+    }
+    showToast('Sélectionnez d’abord un texte, un titre ou un encadré');
+  };
+
+  const applyParagraphPatch = (patch: { align?: TextAlign; lineHeight?: number }, label: string) => {
+    if (textTarget.kind === 'element') {
+      const elPatch = applyParagraphPatchToElement(textTarget.element, patch);
+      if (elPatch) {
+        updateCanvasElement(textTarget.element.id, elPatch, label);
+      } else {
+        showToast('Alignement non applicable à cet objet');
+      }
+      return;
+    }
+    if (textTarget.kind === 'block') {
+      updateBlock(textTarget.block.id, patch, label);
+      return;
+    }
+    showToast('Sélectionnez d’abord un paragraphe ou une zone de texte');
+  };
 
   const insertShape = (kind: ShapeKind, label: string) => {
     const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
@@ -577,7 +618,7 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn onClick={cutSelectedElements} disabled={selectedElementIds.length === 0}>
                 <Scissors className="w-3.5 h-3.5" /> Couper
               </SideBtn>
-              <SideBtn onClick={pasteElements}>
+              <SideBtn onClick={pasteElements} disabled={!canPaste} title={canPaste ? 'Coller sur cette page' : 'Copiez d’abord un objet'}>
                 <FileText className="w-3.5 h-3.5" /> Coller
               </SideBtn>
             </div>
@@ -585,6 +626,11 @@ export const SideToolPanel: React.FC = () => {
 
           <SideSection title={`Police & Typographie (${EDITORIAL_FONTS.filter((f) => f.source === 'google').length} Google Fonts)`}>
             <div className="space-y-1.5">
+              {!fmt.canFormatRuns && (
+                <div className="text-[10.5px] text-[var(--bs-muted)] bg-[var(--bs-surface-alt)]/60 rounded-md px-2 py-1">
+                  Cliquez un paragraphe ou insérez une zone de texte pour mettre en forme.
+                </div>
+              )}
               <div className="flex gap-1">
                 <input
                   type="text"
@@ -611,50 +657,20 @@ export const SideToolPanel: React.FC = () => {
               <div className="flex gap-1.5">
                 <FontSelect
                   ariaLabel="Police du texte sélectionné"
-                  value={currentFont}
+                  value={fmt.fontFamily}
                   query={fontFilter}
                   category={fontCategory}
-                  onChange={(nextFont) => {
-                    if (isFreeText && selectedElement?.textData) {
-                      updateCanvasElement(
-                        selectedElement.id,
-                        {
-                          textData: {
-                            ...selectedElement.textData,
-                            runs: selectedElement.textData.runs.map((r) => ({ ...r, fontFamily: nextFont })),
-                          },
-                        },
-                        'Police texte libre'
-                      );
-                    } else if (selectedBlock) {
-                      updateRunFormattingForBlock(selectedBlock.id, { fontFamily: nextFont });
-                    }
-                  }}
+                  onChange={(nextFont) => applyRunPatch({ fontFamily: nextFont }, 'Police')}
                   className="flex-1 min-w-0 text-xs px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                 />
                 <select
                   aria-label="Taille de police"
-                  value={currentFontSize}
-                  onChange={(e) => {
-                    const pt = Number(e.target.value);
-                    if (isFreeText && selectedElement?.textData) {
-                      updateCanvasElement(
-                        selectedElement.id,
-                        {
-                          textData: {
-                            ...selectedElement.textData,
-                            runs: selectedElement.textData.runs.map((r) => ({ ...r, fontSizePt: pt })),
-                          },
-                        },
-                        'Taille texte libre'
-                      );
-                    } else if (selectedBlock) {
-                      updateRunFormattingForBlock(selectedBlock.id, { fontSizePt: pt });
-                    }
-                  }}
-                  className="w-18 text-xs px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                  value={fmt.fontSizePt}
+                  disabled={!fmt.canFormatRuns}
+                  onChange={(e) => applyRunPatch({ fontSizePt: Number(e.target.value) }, 'Taille de police')}
+                  className="w-18 text-xs px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] disabled:opacity-45"
                 >
-                  {[8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 22, 26, 32, 40].map((s) => (
+                  {sizeOptions.map((s) => (
                     <option key={s} value={s}>
                       {s} pt
                     </option>
@@ -677,32 +693,29 @@ export const SideToolPanel: React.FC = () => {
                 </div>
               )}
               <div className="flex flex-wrap gap-1">
-                <SideBtn active={Boolean(currentRun.bold)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { bold: !currentRun.bold })} title="Gras">
+                <SideBtn active={fmt.bold} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ bold: !fmt.bold }, 'Gras')} title="Gras">
                   <Bold className="w-3.5 h-3.5" />
                 </SideBtn>
-                <SideBtn active={Boolean(currentRun.italic)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { italic: !currentRun.italic })} title="Italique">
+                <SideBtn active={fmt.italic} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ italic: !fmt.italic }, 'Italique')} title="Italique">
                   <Italic className="w-3.5 h-3.5" />
                 </SideBtn>
-                <SideBtn active={Boolean(currentRun.underline)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { underline: !currentRun.underline })} title="Souligné">
+                <SideBtn active={fmt.underline} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ underline: !fmt.underline }, 'Souligné')} title="Souligné">
                   <Underline className="w-3.5 h-3.5" />
                 </SideBtn>
-                <SideBtn active={Boolean(currentRun.strike)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { strike: !currentRun.strike })} title="Barré">
+                <SideBtn active={fmt.strike} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ strike: !fmt.strike }, 'Barré')} title="Barré">
                   <Strikethrough className="w-3.5 h-3.5" />
                 </SideBtn>
-                <SideBtn active={Boolean(currentRun.sup)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { sup: !currentRun.sup, sub: false })} title="Exposant">
+                <SideBtn active={fmt.sup} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ sup: !fmt.sup, sub: false }, 'Exposant')} title="Exposant">
                   <Superscript className="w-3.5 h-3.5" />
                 </SideBtn>
-                <SideBtn active={Boolean(currentRun.sub)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { sub: !currentRun.sub, sup: false })} title="Indice">
+                <SideBtn active={fmt.sub} disabled={!fmt.canFormatRuns} onClick={() => applyRunPatch({ sub: !fmt.sub, sup: false }, 'Indice')} title="Indice">
                   <Subscript className="w-3.5 h-3.5" />
                 </SideBtn>
                 <SideBtn
-                  active={currentRun.textCase === 'upper'}
-                  onClick={() =>
-                    selectedBlock &&
-                    updateRunFormattingForBlock(selectedBlock.id, {
-                      textCase: currentRun.textCase === 'upper' ? 'none' : 'upper',
-                    })
-                  }
+                  active={fmt.textCase === 'upper'}
+                  disabled={!fmt.canFormatRuns}
+                  onClick={() => applyRunPatch({ textCase: fmt.textCase === 'upper' ? 'none' : 'upper' }, 'Majuscules')}
+                  title="Tout en majuscules"
                 >
                   AA
                 </SideBtn>
@@ -712,71 +725,123 @@ export const SideToolPanel: React.FC = () => {
                   <span>Couleur</span>
                   <input
                     type="color"
-                    value={currentRun.color || currentStyle.color || '#0F172A'}
-                    onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { color: e.target.value })}
-                    className="w-6 h-6 cursor-pointer border-0 bg-transparent"
+                    disabled={!fmt.canFormatRuns}
+                    value={fmt.color || '#0F172A'}
+                    onChange={(e) => applyRunPatch({ color: e.target.value }, 'Couleur du texte')}
+                    className="w-6 h-6 cursor-pointer border-0 bg-transparent disabled:opacity-40"
                   />
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px]">
-                  <Highlighter className="w-3.5 h-3.5" />
-                  <input
-                    type="color"
-                    value={currentRun.bgColor || '#FEF08A'}
-                    onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { bgColor: e.target.value })}
-                    className="w-6 h-6 cursor-pointer border-0 bg-transparent"
-                  />
-                </label>
+                <div className="flex items-center gap-1 text-[11px]">
+                  <label className="flex items-center gap-1 cursor-pointer" title="Surligner le texte">
+                    <Highlighter className="w-3.5 h-3.5" />
+                    <input
+                      type="color"
+                      disabled={!fmt.canFormatRuns}
+                      value={fmt.bgColor || '#FEF08A'}
+                      onChange={(e) => applyRunPatch({ bgColor: e.target.value }, 'Surlignage')}
+                      className="w-6 h-6 cursor-pointer border-0 bg-transparent disabled:opacity-40"
+                    />
+                  </label>
+                  {fmt.bgColor && fmt.canFormatRuns && (
+                    <button
+                      type="button"
+                      onClick={() => applyRunPatch({ bgColor: undefined }, 'Retirer surlignage')}
+                      title="Effacer le surlignage"
+                      className="px-1 py-0.5 rounded text-[10px] border border-[var(--bs-border)] hover:border-rose-500 text-[var(--bs-muted)] hover:text-rose-600"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </SideSection>
 
           <SideSection title="Paragraphe & Listes">
             <div className="flex flex-wrap gap-1">
-              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'left'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'left' }, 'Aligner à gauche')}>
+              <SideBtn
+                active={fmt.canFormatParagraphAlign && fmt.align === 'left'}
+                disabled={!fmt.canFormatParagraphAlign}
+                onClick={() => applyParagraphPatch({ align: 'left' }, 'Aligner à gauche')}
+                title="Aligner à gauche"
+              >
                 <AlignLeft className="w-3.5 h-3.5" />
               </SideBtn>
-              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'center'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'center' }, 'Centrer')}>
+              <SideBtn
+                active={fmt.canFormatParagraphAlign && fmt.align === 'center'}
+                disabled={!fmt.canFormatParagraphAlign}
+                onClick={() => applyParagraphPatch({ align: 'center' }, 'Centrer')}
+                title="Centrer"
+              >
                 <AlignCenter className="w-3.5 h-3.5" />
               </SideBtn>
-              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'right'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'right' }, 'Aligner à droite')}>
+              <SideBtn
+                active={fmt.canFormatParagraphAlign && fmt.align === 'right'}
+                disabled={!fmt.canFormatParagraphAlign}
+                onClick={() => applyParagraphPatch({ align: 'right' }, 'Aligner à droite')}
+                title="Aligner à droite"
+              >
                 <AlignRight className="w-3.5 h-3.5" />
               </SideBtn>
-              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'justify'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'justify' }, 'Justifier')}>
+              <SideBtn
+                active={fmt.canFormatParagraphAlign && fmt.align === 'justify'}
+                disabled={!fmt.canFormatParagraphAlign}
+                onClick={() => applyParagraphPatch({ align: 'justify' }, 'Justifier')}
+                title="Justifier"
+              >
                 <AlignJustify className="w-3.5 h-3.5" />
               </SideBtn>
               <SideBtn
-                active={selectedBlock?.type === 'list-item' && selectedBlock.listType === 'bullet'}
+                active={fmt.isListItem && fmt.listType === 'bullet'}
+                disabled={!fmt.canFormatFlowStructure}
+                title="Liste à puces (paragraphe du flux)"
                 onClick={() =>
-                  selectedBlock &&
-                  updateBlock(selectedBlock.id, { type: selectedBlock.type === 'list-item' ? 'paragraph' : 'list-item', listType: 'bullet' }, 'Puces')
+                  textTarget.kind === 'block' &&
+                  updateBlock(
+                    textTarget.block.id,
+                    { type: textTarget.block.type === 'list-item' && textTarget.block.listType === 'bullet' ? 'paragraph' : 'list-item', listType: 'bullet' },
+                    'Puces'
+                  )
                 }
               >
                 <List className="w-3.5 h-3.5" />
               </SideBtn>
               <SideBtn
-                active={selectedBlock?.type === 'list-item' && selectedBlock.listType === 'decimal'}
+                active={fmt.isListItem && fmt.listType === 'decimal'}
+                disabled={!fmt.canFormatFlowStructure}
+                title="Liste numérotée (paragraphe du flux)"
                 onClick={() =>
-                  selectedBlock &&
-                  updateBlock(selectedBlock.id, { type: selectedBlock.type === 'list-item' ? 'paragraph' : 'list-item', listType: 'decimal' }, 'Numéros')
+                  textTarget.kind === 'block' &&
+                  updateBlock(
+                    textTarget.block.id,
+                    { type: textTarget.block.type === 'list-item' && textTarget.block.listType === 'decimal' ? 'paragraph' : 'list-item', listType: 'decimal' },
+                    'Numéros'
+                  )
                 }
               >
                 <ListOrdered className="w-3.5 h-3.5" />
               </SideBtn>
               <SideBtn
-                active={(selectedBlock?.firstLineIndentMm ?? 0) > 0}
+                active={fmt.canFormatFlowStructure && fmt.firstLineIndentMm > 0}
+                disabled={!fmt.canFormatFlowStructure}
+                title="Retrait première ligne (paragraphe du flux)"
                 onClick={() =>
-                  selectedBlock && updateBlock(selectedBlock.id, { firstLineIndentMm: (selectedBlock.firstLineIndentMm ?? 0) > 0 ? 0 : 6 }, 'Retrait')
+                  textTarget.kind === 'block' &&
+                  updateBlock(textTarget.block.id, { firstLineIndentMm: (textTarget.block.firstLineIndentMm ?? 0) > 0 ? 0 : 6 }, 'Retrait')
                 }
               >
                 <Indent className="w-3.5 h-3.5" />
               </SideBtn>
               <select
-                value={selectedBlock?.lineHeight ?? currentStyle.lineHeight}
-                onChange={(e) => selectedBlock && updateBlock(selectedBlock.id, { lineHeight: Number(e.target.value) }, 'Interligne')}
-                className="text-xs px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                aria-label="Interligne"
+                disabled={!fmt.canFormatParagraphAlign}
+                value={fmt.lineHeight}
+                onChange={(e) => applyParagraphPatch({ lineHeight: Number(e.target.value) }, 'Interligne')}
+                className="text-xs px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] disabled:opacity-45"
               >
                 <option value={1}>1.0</option>
                 <option value={1.15}>1.15</option>
+                <option value={1.4}>1.4</option>
                 <option value={1.45}>1.45</option>
                 <option value={1.5}>1.5</option>
                 <option value={2}>2.0</option>
@@ -792,10 +857,13 @@ export const SideToolPanel: React.FC = () => {
                 return (
                   <SideBtn
                     key={sid}
-                    active={selectedBlock?.styleId === sid}
+                    active={fmt.styleId === sid}
                     onClick={() => {
-                      if (selectedBlock) {
-                        applyStyleToBlock(selectedBlock.id, st);
+                      if (textTarget.kind === 'element') {
+                        const patch = applyStyleToElement(textTarget.element, st);
+                        if (patch) updateCanvasElement(textTarget.element.id, patch, `Style ${st.name}`);
+                      } else if (textTarget.kind === 'block') {
+                        applyStyleToBlock(textTarget.block.id, st);
                       } else {
                         const lvl = st.role.startsWith('heading') ? (Number(st.role.slice(-1)) as 1 | 2 | 3) : undefined;
                         insertBlockAfter(
@@ -806,7 +874,7 @@ export const SideToolPanel: React.FC = () => {
                             type: lvl ? 'heading' : 'paragraph',
                             level: lvl,
                             styleId: st.id,
-                            runs: [{ text: '' }],
+                            runs: [{ text: lvl ? `Nouveau ${st.name}` : 'Nouveau paragraphe…' }],
                           },
                           st.name
                         );
@@ -980,10 +1048,16 @@ export const SideToolPanel: React.FC = () => {
 
           <SideSection title="Marges & Reliure">
             <div className="grid grid-cols-2 gap-1.5">
-              <SideBtn onClick={() => updateSection({ margins: { top: 20, bottom: 20, inner: 20, outer: 18, gutter: 4 }, mirrorMargins: false }, 'Marges normales')}>
+              <SideBtn
+                active={!activeSection.mirrorMargins && activeSection.margins.top === 20 && activeSection.margins.inner === 20}
+                onClick={() => updateSection({ margins: { top: 20, bottom: 20, inner: 20, outer: 18, gutter: 4 }, mirrorMargins: false }, 'Marges normales')}
+              >
                 Normales
               </SideBtn>
-              <SideBtn onClick={() => updateSection({ margins: { top: 12, bottom: 12, inner: 12, outer: 12, gutter: 2 }, mirrorMargins: false }, 'Marges étroites')}>
+              <SideBtn
+                active={!activeSection.mirrorMargins && activeSection.margins.top === 12 && activeSection.margins.inner === 12}
+                onClick={() => updateSection({ margins: { top: 12, bottom: 12, inner: 12, outer: 12, gutter: 2 }, mirrorMargins: false }, 'Marges étroites')}
+              >
                 Étroites
               </SideBtn>
               <SideBtn
@@ -1092,6 +1166,26 @@ export const SideToolPanel: React.FC = () => {
               <option value="lined">Lignes d’écriture</option>
               <option value="parchment">Papier crème éditorial</option>
             </select>
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span>Couleur de section</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="color"
+                  value={activeSection.backgroundColor || '#FFFFFF'}
+                  onChange={(e) => updateSection({ backgroundColor: e.target.value }, 'Fond de section')}
+                  className="w-6 h-6 border-0 bg-transparent cursor-pointer"
+                />
+                {activeSection.backgroundColor !== '#FFFFFF' && (
+                  <button
+                    type="button"
+                    onClick={() => updateSection({ backgroundColor: '#FFFFFF' }, 'Fond blanc')}
+                    className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] text-[10px]"
+                  >
+                    Blanc
+                  </button>
+                )}
+              </div>
+            </div>
             <SideBtn className="w-full justify-center" onClick={() => setActiveModal('cover-studio')}>
               <Palette className="w-3.5 h-3.5" /> Ouvrir Studio Couverture
             </SideBtn>
@@ -1115,7 +1209,16 @@ export const SideToolPanel: React.FC = () => {
                   ['arrow', 'Flèche', ArrowUp],
                 ] as const
               ).map(([toolId, lbl, Icon]) => (
-                <SideBtn key={toolId} active={activeTool === toolId} onClick={() => setActiveTool(toolId)}>
+                <SideBtn
+                  key={toolId}
+                  active={activeTool === toolId}
+                  onClick={() => {
+                    setActiveTool(toolId);
+                    if (toolId !== 'select') {
+                      showToast(`Outil « ${lbl} » actif : tracez directement sur la page`);
+                    }
+                  }}
+                >
                   <Icon className="w-3.5 h-3.5" /> {lbl}
                 </SideBtn>
               ))}
@@ -1148,6 +1251,7 @@ export const SideToolPanel: React.FC = () => {
             </label>
             <SideBtn
               className="w-full justify-center"
+              disabled={!pageHasDrawings}
               onClick={() => {
                 const lastDraw = [...doc.elements]
                   .reverse()
@@ -1157,6 +1261,7 @@ export const SideToolPanel: React.FC = () => {
                     (prev) => ({ ...prev, elements: prev.elements.filter((e) => e.id !== lastDraw.id) }),
                     'Gommer dernier tracé'
                   );
+                  showToast('Dernier tracé effacé');
                 }
               }}
             >
@@ -1221,6 +1326,11 @@ export const SideToolPanel: React.FC = () => {
                 <RefreshCw className="w-3.5 h-3.5" /> Remplacer
               </SideBtn>
             </div>
+            {(!selectedElement || selectedElement.type !== 'image') && (
+              <div className="text-[10.5px] text-[var(--bs-muted)]">
+                Importez ou sélectionnez une image pour activer les cadres et l’habillage.
+              </div>
+            )}
           </SideSection>
           <SideSection title="Cadres photo">
             <div className="grid grid-cols-2 gap-1.5">
@@ -1258,10 +1368,10 @@ export const SideToolPanel: React.FC = () => {
                   {lbl}
                 </SideBtn>
               ))}
-              <SideBtn disabled={!selectedElement} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipX: !selectedElement.flipX }, 'Miroir H')}>
+              <SideBtn disabled={!selectedElement} active={Boolean(selectedElement?.flipX)} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipX: !selectedElement.flipX }, 'Miroir H')}>
                 <FlipHorizontal className="w-3.5 h-3.5" /> Miroir H
               </SideBtn>
-              <SideBtn disabled={!selectedElement} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipY: !selectedElement.flipY }, 'Miroir V')}>
+              <SideBtn disabled={!selectedElement} active={Boolean(selectedElement?.flipY)} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipY: !selectedElement.flipY }, 'Miroir V')}>
                 <FlipVertical className="w-3.5 h-3.5" /> Miroir V
               </SideBtn>
             </div>
@@ -1281,7 +1391,7 @@ export const SideToolPanel: React.FC = () => {
                   min={1}
                   max={25}
                   value={tableRows}
-                  onChange={(e) => setTableRows(Number(e.target.value))}
+                  onChange={(e) => setTableRows(Math.max(1, Math.min(25, Number(e.target.value) || 1)))}
                   className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
                 />
               </label>
@@ -1292,7 +1402,7 @@ export const SideToolPanel: React.FC = () => {
                   min={1}
                   max={12}
                   value={tableCols}
-                  onChange={(e) => setTableCols(Number(e.target.value))}
+                  onChange={(e) => setTableCols(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
                   className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
                 />
               </label>
@@ -1311,22 +1421,31 @@ export const SideToolPanel: React.FC = () => {
           </SideSection>
           <SideSection title="Styles prédéfinis">
             <div className="grid grid-cols-2 gap-1.5">
-              {(['simple', 'academic', 'modern', 'colorful', 'minimal', 'comparative', 'pedagogical'] as TablePreset[]).map((preset) => (
-                <SideBtn
-                  key={preset}
-                  onClick={() => {
-                    if (selectedBlock?.type === 'table' && selectedBlock.table) {
-                      updateBlock(selectedBlock.id, { table: { ...selectedBlock.table, preset } }, `Style tableau ${preset}`);
-                    } else if (selectedElement?.type === 'table' && selectedElement.tableData) {
-                      updateCanvasElement(selectedElement.id, { tableData: { ...selectedElement.tableData, preset } }, `Style tableau ${preset}`);
-                    } else {
-                      insertTable(false, preset);
-                    }
-                  }}
-                >
-                  {preset}
-                </SideBtn>
-              ))}
+              {(['simple', 'academic', 'modern', 'colorful', 'minimal', 'comparative', 'pedagogical'] as TablePreset[]).map((preset) => {
+                const activePreset =
+                  selectedBlock?.type === 'table'
+                    ? selectedBlock.table?.preset
+                    : selectedElement?.type === 'table'
+                    ? selectedElement.tableData?.preset
+                    : undefined;
+                return (
+                  <SideBtn
+                    key={preset}
+                    active={activePreset === preset}
+                    onClick={() => {
+                      if (selectedBlock?.type === 'table' && selectedBlock.table) {
+                        updateBlock(selectedBlock.id, { table: { ...selectedBlock.table, preset } }, `Style tableau ${preset}`);
+                      } else if (selectedElement?.type === 'table' && selectedElement.tableData) {
+                        updateCanvasElement(selectedElement.id, { tableData: { ...selectedElement.tableData, preset } }, `Style tableau ${preset}`);
+                      } else {
+                        insertTable(false, preset);
+                      }
+                    }}
+                  >
+                    {preset}
+                  </SideBtn>
+                );
+              })}
             </div>
             <SideBtn
               className="w-full justify-center"
@@ -1365,6 +1484,11 @@ export const SideToolPanel: React.FC = () => {
             <SideBtn className="w-full justify-center" disabled={selectedElement?.type !== 'chart'} onClick={() => setActiveModal('chart-edit')}>
               Éditer les données du graphique
             </SideBtn>
+            {selectedElement?.type !== 'chart' && (
+              <div className="text-[10.5px] text-[var(--bs-muted)]">
+                Insérez ou sélectionnez un graphique pour modifier ses séries et valeurs.
+              </div>
+            )}
           </SideSection>
         </>
       )}
@@ -1374,19 +1498,59 @@ export const SideToolPanel: React.FC = () => {
         <>
           <SideSection title="Chapitres & Sommaire">
             <div className="space-y-1.5">
-              <SideBtn
-                className="w-full justify-start"
-                onClick={() => {
-                  const name = window.prompt('Titre du nouveau chapitre :', 'Nouveau Chapitre');
-                  if (name) {
-                    const res = addChapterToDocument(doc, name);
-                    mutateDoc(() => res.doc, `Ajout chapitre ${name}`);
-                    showToast(`Chapitre « ${name} » créé`);
-                  }
-                }}
-              >
-                <BookMarked className="w-3.5 h-3.5" /> Nouveau chapitre
-              </SideBtn>
+              {showNewChapterForm ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = newChapterTitle.trim();
+                    if (!trimmed) return;
+                    const res = addChapterToDocument(doc, trimmed);
+                    mutateDoc(() => res.doc, `Ajout chapitre ${trimmed}`);
+                    setSelectedBlockId(res.headingBlock.id);
+                    setShowNewChapterForm(false);
+                    setNewChapterTitle('Nouveau Chapitre');
+                    showToast(`Chapitre « ${trimmed} » créé`);
+                  }}
+                  className="p-2 rounded-lg border border-blue-400 bg-[var(--bs-surface-alt)] space-y-1.5"
+                >
+                  <input
+                    autoFocus
+                    type="text"
+                    value={newChapterTitle}
+                    onChange={(e) => setNewChapterTitle(e.target.value)}
+                    placeholder="Titre du chapitre…"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setShowNewChapterForm(false);
+                    }}
+                    className="w-full px-2 py-1 text-xs rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] outline-none"
+                  />
+                  <div className="flex gap-1">
+                    <button
+                      type="submit"
+                      className="flex-1 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold"
+                    >
+                      Créer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewChapterForm(false)}
+                      className="px-2 py-1 rounded border border-[var(--bs-border)] text-[11px]"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <SideBtn
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setNewChapterTitle(`Chapitre ${doc.chapters.length + 1}`);
+                    setShowNewChapterForm(true);
+                  }}
+                >
+                  <BookMarked className="w-3.5 h-3.5" /> Nouveau chapitre
+                </SideBtn>
+              )}
               <SideBtn
                 className="w-full justify-start"
                 onClick={() => {
@@ -1403,6 +1567,7 @@ export const SideToolPanel: React.FC = () => {
                       tocConfig: { title: 'Sommaire', maxLevel: 3, showPageNumbers: true, leaderDots: true, detailed: true },
                     };
                     mutateDoc((prev) => ({ ...prev, flow: [tocBlk, ...prev.flow] }), 'Insertion sommaire');
+                    setSelectedBlockId(tocBlk.id);
                     showToast('Sommaire automatique inséré en tête de livre');
                   }
                 }}
@@ -1498,10 +1663,15 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn onClick={() => updatePreferences({ zoom: 0.85 })}>Ajuster</SideBtn>
               <SideBtn onClick={() => updatePreferences({ zoom: 1 })}>100%</SideBtn>
               <SideBtn
-                onClick={() => {
-                  if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.();
-                  else void document.exitFullscreen?.();
+                onClick={async () => {
+                  const { toggleNativeFullscreen } = await import('../../core/editorial/fullscreen');
+                  const res = await toggleNativeFullscreen(document);
+                  if (res.method === 'fallback' && res.active) {
+                    updatePreferences({ leftPanelOpen: false, rightPanelOpen: false });
+                    showToast('Mode Focus activé (plein écran navigateur bloqué par le cadre d’aperçu)');
+                  }
                 }}
+                title="Passer en plein écran sans barre d’adresse"
               >
                 <Maximize2 className="w-3 h-3" /> Écran
               </SideBtn>
@@ -1581,6 +1751,11 @@ export const SideToolPanel: React.FC = () => {
                 </SideBtn>
               ))}
             </div>
+            {!selectedElement && (
+              <div className="text-[10.5px] text-[var(--bs-muted)]">
+                Sélectionnez un objet sur la page pour lui attribuer une animation de diaporama.
+              </div>
+            )}
           </SideSection>
         </>
       )}
@@ -1593,15 +1768,19 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn
                 className="w-full justify-start"
                 onClick={async () => {
-                  const bytes = await exportDocumentToPdfBytes(doc, {
-                    preset: 'standard',
-                    includeCover: true,
-                    includeCropMarks: false,
-                    includeBleed: false,
-                    includeClickableToc: true,
-                  });
-                  triggerDownload(pdfBytesToBlob(bytes), `${doc.title}.pdf`);
-                  showToast('PDF Standard exporté avec sommaire cliquable');
+                  try {
+                    const bytes = await exportDocumentToPdfBytes(doc, {
+                      preset: 'standard',
+                      includeCover: true,
+                      includeCropMarks: false,
+                      includeBleed: false,
+                      includeClickableToc: true,
+                    });
+                    triggerDownload(pdfBytesToBlob(bytes), `${doc.title}.pdf`);
+                    showToast('PDF Standard exporté avec sommaire cliquable');
+                  } catch {
+                    showToast('Erreur lors de la génération du PDF');
+                  }
                 }}
               >
                 <FileDown className="w-3.5 h-3.5 text-rose-600" /> PDF Standard
@@ -1609,15 +1788,19 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn
                 className="w-full justify-start"
                 onClick={async () => {
-                  const bytes = await exportDocumentToPdfBytes(doc, {
-                    preset: 'print',
-                    includeCover: true,
-                    includeCropMarks: true,
-                    includeBleed: true,
-                    includeClickableToc: true,
-                  });
-                  triggerDownload(pdfBytesToBlob(bytes), `${doc.title}-imprimerie.pdf`);
-                  showToast('PDF Imprimerie (fonds perdus + traits de coupe) exporté');
+                  try {
+                    const bytes = await exportDocumentToPdfBytes(doc, {
+                      preset: 'print',
+                      includeCover: true,
+                      includeCropMarks: true,
+                      includeBleed: true,
+                      includeClickableToc: true,
+                    });
+                    triggerDownload(pdfBytesToBlob(bytes), `${doc.title}-imprimerie.pdf`);
+                    showToast('PDF Imprimerie (fonds perdus + traits de coupe) exporté');
+                  } catch {
+                    showToast('Erreur lors de la génération du PDF Imprimeur');
+                  }
                 }}
               >
                 <Printer className="w-3.5 h-3.5 text-blue-600" /> PDF Imprimeur
@@ -1629,9 +1812,13 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn
                 className="w-full justify-start"
                 onClick={async () => {
-                  const blob = await exportDocumentToDocxBlob(doc);
-                  triggerDownload(blob, `${doc.title}.docx`);
-                  showToast('Document Word (.docx) exporté');
+                  try {
+                    const blob = await exportDocumentToDocxBlob(doc);
+                    triggerDownload(blob, `${doc.title}.docx`);
+                    showToast('Document Word (.docx) exporté');
+                  } catch {
+                    showToast('Erreur lors de l’export Word');
+                  }
                 }}
               >
                 Export Word (.docx)
@@ -1639,9 +1826,13 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn
                 className="w-full justify-start"
                 onClick={async () => {
-                  const blob = await exportDocumentToPptxBlob(doc);
-                  triggerDownload(blob, `${doc.title}.pptx`);
-                  showToast('Présentation PowerPoint (.pptx) exportée');
+                  try {
+                    const blob = await exportDocumentToPptxBlob(doc);
+                    triggerDownload(blob, `${doc.title}.pptx`);
+                    showToast('Présentation PowerPoint (.pptx) exportée');
+                  } catch {
+                    showToast('Erreur lors de l’export PowerPoint');
+                  }
                 }}
               >
                 Export PowerPoint (.pptx)

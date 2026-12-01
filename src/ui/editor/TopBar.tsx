@@ -9,8 +9,10 @@ import {
   History,
   LayoutTemplate,
   Loader2,
+  Maximize,
   Maximize2,
   MessageSquare,
+  Minimize,
   Minimize2,
   PanelLeft,
   PanelRight,
@@ -24,6 +26,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useBookStudio } from '../../state/useBookStudio';
+import { useFullscreen } from '../components/useFullscreen';
 
 export const TopBar: React.FC<{
   showLeftPanel?: boolean;
@@ -43,8 +46,9 @@ export const TopBar: React.FC<{
   const {
     doc,
     layout,
-    setScreen,
+    returnToDashboard,
     autoSaveStatus,
+    lastSavedAt,
     saveNow,
     mutateDoc,
     undo,
@@ -63,6 +67,7 @@ export const TopBar: React.FC<{
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(doc.title);
+  const { isFullscreen, toggleFullscreen } = useFullscreen(showToast);
 
   const commitTitle = () => {
     setEditingTitle(false);
@@ -77,11 +82,8 @@ export const TopBar: React.FC<{
       {/* Gauche : Retour + Logo + Titre + Sauvegarde */}
       <div className="flex items-center gap-2.5 min-w-0">
         <button
-          onClick={async () => {
-            await saveNow();
-            setScreen('dashboard');
-          }}
-          title="Retour au tableau de bord"
+          onClick={() => void returnToDashboard()}
+          title="Retour au tableau de bord (sauvegarde automatique conservée)"
           className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -119,30 +121,39 @@ export const TopBar: React.FC<{
           </button>
         )}
 
-        <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--bs-muted)] px-2 py-0.5 rounded-full bg-[var(--bs-surface-alt)]">
+        <button
+          type="button"
+          onClick={() => void saveNow()}
+          title={
+            lastSavedAt
+              ? `Sauvegarde auto à ${new Date(lastSavedAt).toLocaleTimeString('fr-FR')} — cliquer pour sauvegarder maintenant`
+              : 'Sauvegarde automatique active — cliquer pour enregistrer maintenant'
+          }
+          className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--bs-muted)] px-2 py-0.5 rounded-full bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)] whitespace-nowrap shrink-0 transition"
+        >
           {autoSaveStatus === 'saving' ? (
             <>
               <Loader2 className="w-3 h-3 animate-spin text-blue-600" /> Sauvegarde…
             </>
           ) : autoSaveStatus === 'dirty' ? (
             <>
-              <Clock className="w-3 h-3 text-amber-500" /> Modifié
+              <Clock className="w-3 h-3 text-amber-500" /> Auto-save en attente
             </>
           ) : (
             <>
               <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Enregistré
             </>
           )}
-        </span>
+        </button>
 
-        <span className="hidden xl:inline text-[11px] text-[var(--bs-muted)]">
+        <span className="hidden xl:inline text-[11px] text-[var(--bs-muted)] whitespace-nowrap shrink-0">
           {layout.pages.length} p. · {layout.wordCount} mots
         </span>
       </div>
 
       {/* Centre : Actions d'édition + Outils éditoriaux */}
-      <div className="flex items-center gap-1.5">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bs-surface-alt)]">
+      <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bs-surface-alt)] shrink-0">
           <button
             onClick={() => void saveNow()}
             title="Enregistrer maintenant (Ctrl+S)"
@@ -169,7 +180,7 @@ export const TopBar: React.FC<{
           <button
             onClick={() => setActiveModal('history')}
             title="Historique des modifications et versions"
-            className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium hover:bg-[var(--bs-surface)] transition"
+            className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium hover:bg-[var(--bs-surface)] whitespace-nowrap shrink-0 transition"
           >
             <History className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Historique</span>
@@ -185,46 +196,46 @@ export const TopBar: React.FC<{
             }
           }}
           title="Poser une zone de texte sur la page"
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition ${
             activeTool === 'text'
               ? 'border-blue-600 bg-blue-600 text-white'
               : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[var(--bs-text)]'
           }`}
         >
-          <Type className="w-3.5 h-3.5" />
+          <Type className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden md:inline">Zone de texte</span>
         </button>
 
         <button
           onClick={() => setActiveModal('cover-studio')}
           title="Studio de couverture (1re, dos, 4e, ISBN)"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60 transition"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60 whitespace-nowrap shrink-0 transition"
         >
-          <LayoutTemplate className="w-3.5 h-3.5" />
+          <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden sm:inline">Couverture</span>
         </button>
 
         <button
           onClick={() => setActiveModal('ai-assistant')}
           title="Assistant IA Éditorial & Graphique"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60 transition"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200 dark:hover:bg-violet-900/60 whitespace-nowrap shrink-0 transition"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden sm:inline">Assistant IA</span>
         </button>
 
         <button
           onClick={() => setActiveModal('preflight')}
           title="Révision & Contrôle qualité prépresse"
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-[var(--bs-surface-alt)] transition"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-[var(--bs-surface-alt)] whitespace-nowrap shrink-0 transition"
         >
-          <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600" />
+          <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span className="hidden lg:inline">Prépresse</span>
         </button>
       </div>
 
       {/* Droite : Panneaux, Focus, Aperçu, Présentation, Export, Paramètres */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 shrink-0">
         <div className="hidden md:flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bs-surface-alt)]">
           {onToggleLeftPanel && (
             <button
@@ -262,24 +273,43 @@ export const TopBar: React.FC<{
         </div>
 
         <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          title={
+            isFullscreen
+              ? 'Quitter le mode plein écran'
+              : 'Plein écran navigateur (sans barre de recherche / d’adresse)'
+          }
+          aria-label={isFullscreen ? 'Quitter le mode plein écran' : 'Plein écran sans barre de recherche'}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition ${
+            isFullscreen
+              ? 'border-blue-600 bg-blue-600 text-white'
+              : 'border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-text)]'
+          }`}
+        >
+          {isFullscreen ? <Minimize className="w-3.5 h-3.5 shrink-0" /> : <Maximize className="w-3.5 h-3.5 shrink-0" />}
+          <span className="hidden 2xl:inline">{isFullscreen ? 'Quitter écran' : 'Plein écran'}</span>
+        </button>
+
+        <button
           onClick={() =>
             updatePreferences({
               viewMode: preferences.viewMode === 'facing' ? 'single' : 'facing',
             })
           }
           title="Basculer aperçu page seule / double page en vis-à-vis"
-          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] transition"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] whitespace-nowrap shrink-0 transition"
         >
-          <Eye className="w-3.5 h-3.5" />
+          <Eye className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden xl:inline">{preferences.viewMode === 'facing' ? 'Double page' : 'Aperçu'}</span>
         </button>
 
         <button
           onClick={() => setActiveModal('presentation')}
           title="Mode présentation plein écran"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] transition"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] whitespace-nowrap shrink-0 transition"
         >
-          <Play className="w-3.5 h-3.5 text-blue-600" />
+          <Play className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <span className="hidden lg:inline">Présenter</span>
         </button>
 
@@ -306,9 +336,9 @@ export const TopBar: React.FC<{
 
         <button
           onClick={() => setActiveModal('export')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs whitespace-nowrap shrink-0 transition"
         >
-          <Download className="w-3.5 h-3.5" />
+          <Download className="w-3.5 h-3.5 shrink-0" />
           Exporter
         </button>
 

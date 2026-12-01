@@ -296,22 +296,79 @@ export const CalloutCardRenderer: React.FC<{
   bgColorOverride?: string;
   fillOpacity?: number;
   borderless?: boolean;
+  strokeColor?: string;
+  strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadiusPx?: number;
   fontSizePt?: number;
-}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fillOpacity = 1, borderless = false, fontSizePt = 10 }) => {
+  fontFamily?: string;
+  align?: 'left' | 'center' | 'right' | 'justify';
+  lineHeight?: number;
+}> = ({
+  variant,
+  title,
+  runs,
+  stylePreset,
+  color,
+  bgColorOverride,
+  fillOpacity = 1,
+  borderless = false,
+  strokeColor,
+  strokeWidthPt,
+  strokeStyle = 'solid',
+  borderRadiusPx,
+  fontSizePt = 10,
+  fontFamily,
+  align = 'left',
+  lineHeight = 1.4,
+}) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
   const bgRaw = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
   const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
 
+  const hasCustomStroke =
+    !borderless &&
+    ((strokeColor !== undefined && strokeColor !== 'transparent') ||
+      strokeWidthPt !== undefined ||
+      strokeStyle !== 'solid');
+
+  const resolvedBorderColor = strokeColor && strokeColor !== 'transparent' ? strokeColor : accent;
+  const resolvedStrokePx = Math.max(0.5, (strokeWidthPt ?? 1.5) * 1.33);
+  const resolvedBorderStyle = strokeStyle || 'solid';
+  const defaultRadius =
+    stylePreset === 'filled' ? '8px' : stylePreset === 'badge' ? '10px' : stylePreset === 'accent-left' ? '4px' : '6px';
+  const resolvedRadius = borderRadiusPx !== undefined ? `${borderRadiusPx}px` : defaultRadius;
+
   const containerStyle: React.CSSProperties = borderless
-    ? { backgroundColor: bg, border: 'none', borderRadius: '6px' }
+    ? { backgroundColor: bg, border: 'none', borderRadius: resolvedRadius }
+    : hasCustomStroke
+    ? {
+        backgroundColor: bg,
+        border: `${resolvedStrokePx}px ${resolvedBorderStyle} ${resolvedBorderColor}`,
+        ...(stylePreset === 'accent-left' && !strokeColor
+          ? { borderLeft: `${Math.max(4, resolvedStrokePx * 2)}px ${resolvedBorderStyle} ${resolvedBorderColor}` }
+          : {}),
+        borderRadius: resolvedRadius,
+        ...(stylePreset === 'badge' ? { boxShadow: '0 2px 6px rgba(15,23,42,0.06)' } : {}),
+      }
     : stylePreset === 'filled'
-    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '8px' }
+    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: resolvedRadius }
     : stylePreset === 'badge'
-    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
+    ? {
+        backgroundColor: bg,
+        border: `1.5px solid ${accent}`,
+        borderRadius: resolvedRadius,
+        boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
+      }
     : stylePreset === 'accent-left'
-    ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
-    : { backgroundColor: bg, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
+    ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: resolvedRadius }
+    : {
+        backgroundColor: bg,
+        border: `1px solid ${accent}66`,
+        borderTop: `3.5px solid ${accent}`,
+        borderRadius: resolvedRadius,
+      };
 
   return (
     <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col">
@@ -324,11 +381,17 @@ export const CalloutCardRenderer: React.FC<{
             {preset.badge}
           </span>
         )}
-        <span style={{ color: accent, fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt` }} className="font-bold leading-tight">
+        <span
+          style={{ color: accent, fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`, fontFamily }}
+          className="font-bold leading-tight"
+        >
           {title || preset.label}
         </span>
       </div>
-      <div style={{ fontSize: `${fontSizePt}pt` }} className="leading-snug whitespace-pre-wrap overflow-hidden">
+      <div
+        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
+        className="whitespace-pre-wrap overflow-hidden flex-1"
+      >
         {runs.length > 0 ? renderRunsInline(runs) : 'Contenu de l’encadré pédagogique…'}
       </div>
     </div>
@@ -340,7 +403,10 @@ export const EquationRenderer: React.FC<{
   numberLabel?: string;
   color?: string;
   fontSizePt?: number;
-}> = ({ latex, numberLabel, color = '#0F172A', fontSizePt = 11 }) => {
+  bgColor?: string;
+  borderCss?: string;
+  borderRadiusPx?: number;
+}> = ({ latex, numberLabel, color = '#0F172A', fontSizePt = 11, bgColor, borderCss, borderRadiusPx }) => {
   const html = useMemo(() => {
     try {
       return katex.renderToString(latex || 'x = 0', {
@@ -354,8 +420,14 @@ export const EquationRenderer: React.FC<{
 
   return (
     <div
-      style={{ color, fontSize: `${fontSizePt}pt` }}
-      className="w-full h-full flex items-center justify-between px-3 py-1.5 rounded border border-slate-200 bg-slate-50/70"
+      style={{
+        color,
+        fontSize: `${fontSizePt}pt`,
+        backgroundColor: bgColor ?? 'rgba(248, 250, 252, 0.7)',
+        border: borderCss ?? '1px solid #E2E8F0',
+        borderRadius: borderRadiusPx !== undefined ? `${borderRadiusPx}px` : '4px',
+      }}
+      className="w-full h-full flex items-center justify-between px-3 py-1.5 box-border"
     >
       <div className="flex-1 text-center overflow-hidden">
         {html ? (

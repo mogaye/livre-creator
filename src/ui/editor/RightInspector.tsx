@@ -45,6 +45,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     setSelectedElementIds,
     rightTab,
     setRightTab,
+    preferences,
+    updatePreferences,
     mutateDoc,
     updateBlock,
     deleteBlock,
@@ -174,9 +176,13 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           type="number"
                           step={0.5}
                           value={selectedElement[key]}
-                          onChange={(e) =>
-                            updateCanvasElement(selectedElement.id, { [key]: Number(e.target.value) }, `Modifier ${lbl}`)
-                          }
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isFinite(val)) return;
+                            const clamped =
+                              key === 'widthMm' ? Math.max(8, val) : key === 'heightMm' ? Math.max(6, val) : val;
+                            updateCanvasElement(selectedElement.id, { [key]: clamped }, `Modifier ${lbl}`);
+                          }}
                           className="w-14 text-right bg-transparent outline-none font-semibold"
                         />
                       </label>
@@ -682,6 +688,89 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         />
                       </label>
                     </div>
+                    <label className="block">
+                      <span className="text-[10.5px] text-[var(--bs-muted)]">Police du contenu</span>
+                      <FontSelect
+                        ariaLabel="Police de l’encadré"
+                        value={
+                          selectedElement.calloutData.runs[0]?.fontFamily ??
+                          selectedElement.calloutData.fontFamily ??
+                          doc.styles.body.fontFamily
+                        }
+                        onChange={(nextFont) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              calloutData: {
+                                ...selectedElement.calloutData!,
+                                fontFamily: nextFont,
+                                runs: selectedElement.calloutData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                              },
+                            },
+                            'Police encadré'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                      />
+                    </label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          ['bold', 'G', 'font-bold'],
+                          ['italic', 'I', 'italic'],
+                          ['underline', 'S', 'underline'],
+                          ['strike', 'B', 'line-through'],
+                        ] as const
+                      ).map(([prop, lbl, cls]) => {
+                        const active = Boolean(selectedElement.calloutData!.runs[0]?.[prop]);
+                        return (
+                          <button
+                            key={prop}
+                            type="button"
+                            onClick={() =>
+                              updateCanvasElement(
+                                selectedElement.id,
+                                {
+                                  calloutData: {
+                                    ...selectedElement.calloutData!,
+                                    runs: selectedElement.calloutData!.runs.map((r) => ({ ...r, [prop]: !active })),
+                                  },
+                                },
+                                `Encadré ${prop}`
+                              )
+                            }
+                            className={`py-1 rounded border text-[11px] ${cls} ${
+                              active
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <select
+                      value={selectedElement.calloutData.align ?? 'left'}
+                      onChange={(e) =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          {
+                            calloutData: {
+                              ...selectedElement.calloutData!,
+                              align: e.target.value as 'left' | 'center' | 'right' | 'justify',
+                            },
+                          },
+                          'Alignement encadré'
+                        )
+                      }
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    >
+                      <option value="left">Texte à gauche</option>
+                      <option value="center">Texte centré</option>
+                      <option value="right">Texte à droite</option>
+                      <option value="justify">Texte justifié</option>
+                    </select>
                   </div>
                 )}
 
@@ -911,19 +1000,21 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-5 gap-1">
                       {(
                         [
-                          ['bold', 'Gras', 'font-bold'],
-                          ['italic', 'Italique', 'italic'],
-                          ['underline', 'Souligné', 'underline'],
+                          ['bold', 'G', 'font-bold', 'Gras'],
+                          ['italic', 'I', 'italic', 'Italique'],
+                          ['underline', 'S', 'underline', 'Souligné'],
+                          ['strike', 'B', 'line-through', 'Barré'],
                         ] as const
-                      ).map(([prop, lbl, cls]) => {
+                      ).map(([prop, lbl, cls, title]) => {
                         const active = Boolean(selectedElement.textData!.runs[0]?.[prop]);
                         return (
                           <button
                             key={prop}
                             type="button"
+                            title={title}
                             onClick={() =>
                               updateCanvasElement(
                                 selectedElement.id,
@@ -933,7 +1024,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                                     runs: selectedElement.textData!.runs.map((r) => ({ ...r, [prop]: !active })),
                                   },
                                 },
-                                lbl
+                                title
                               )
                             }
                             className={`py-1 rounded border text-[11px] ${cls} ${
@@ -946,6 +1037,76 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           </button>
                         );
                       })}
+                      <button
+                        type="button"
+                        title="Majuscules"
+                        onClick={() => {
+                          const isUpper = selectedElement.textData!.runs[0]?.textCase === 'upper';
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              textData: {
+                                ...selectedElement.textData!,
+                                runs: selectedElement.textData!.runs.map((r) => ({
+                                  ...r,
+                                  textCase: isUpper ? 'none' : 'upper',
+                                })),
+                              },
+                            },
+                            'Majuscules'
+                          );
+                        }}
+                        className={`py-1 rounded border text-[11px] font-semibold ${
+                          selectedElement.textData.runs[0]?.textCase === 'upper'
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                        }`}
+                      >
+                        AA
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                      <span>Surlignage</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={selectedElement.textData.runs[0]?.bgColor || '#FEF08A'}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                textData: {
+                                  ...selectedElement.textData!,
+                                  runs: selectedElement.textData!.runs.map((r) => ({ ...r, bgColor: e.target.value })),
+                                },
+                              },
+                              'Surlignage texte libre'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                        {selectedElement.textData.runs[0]?.bgColor && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCanvasElement(
+                                selectedElement.id,
+                                {
+                                  textData: {
+                                    ...selectedElement.textData!,
+                                    runs: selectedElement.textData!.runs.map((r) => ({ ...r, bgColor: undefined })),
+                                  },
+                                },
+                                'Retirer surlignage'
+                              )
+                            }
+                            className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] text-[10px]"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -1299,47 +1460,80 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       <span className="text-[11px] text-[var(--bs-muted)]">Marge {lbl} (mm)</span>
                       <input
                         type="number"
-                        min={5}
+                        min={2}
                         max={60}
                         value={activeSection.margins[key]}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          const clamped = Math.max(2, Math.min(60, raw));
                           mutateDoc(
                             (prev) => ({
                               ...prev,
                               sections: prev.sections.map((s) =>
                                 s.id === activeSection.id
-                                  ? { ...s, margins: { ...s.margins, [key]: Number(e.target.value) } }
+                                  ? { ...s, margins: { ...s.margins, [key]: clamped } }
                                   : s
                               ),
                             }),
                             `Marge ${lbl}`
-                          )
-                        }
+                          );
+                        }}
                         className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                       />
                     </label>
                   ))}
                 </div>
 
-                <label className="flex items-center justify-between pt-1">
-                  <span>Arrière-plan de cette page</span>
+                <label className="flex items-center gap-2 pt-0.5">
                   <input
-                    type="color"
-                    value={activePage?.meta?.customBackground || activeSection.backgroundColor || '#FFFFFF'}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      mutateDoc((prev) => {
-                        const metas = [...prev.pageMetas];
-                        while (metas.length <= activePageIndex) {
-                          metas.push({ id: `page-${metas.length + 1}`, sectionId: activeSection.id });
-                        }
-                        metas[activePageIndex] = { ...metas[activePageIndex], customBackground: val };
-                        return { ...prev, pageMetas: metas };
-                      }, 'Couleur de page');
-                    }}
-                    className="w-7 h-6 border-0 bg-transparent cursor-pointer"
+                    type="checkbox"
+                    checked={preferences.showMargins}
+                    onChange={(e) => updatePreferences({ showMargins: e.target.checked })}
                   />
+                  Afficher les repères de marges
                 </label>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span>Arrière-plan de cette page</span>
+                  <div className="flex items-center gap-1.5">
+                    {activePage?.meta?.customBackground && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          mutateDoc((prev) => {
+                            const metas = [...prev.pageMetas];
+                            if (metas[activePageIndex]) {
+                              const nextMeta = { ...metas[activePageIndex] };
+                              delete nextMeta.customBackground;
+                              metas[activePageIndex] = nextMeta;
+                            }
+                            return { ...prev, pageMetas: metas };
+                          }, 'Réinitialiser couleur de page')
+                        }
+                        className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] text-[10px] hover:border-blue-500"
+                      >
+                        Défaut
+                      </button>
+                    )}
+                    <input
+                      type="color"
+                      value={activePage?.meta?.customBackground || activeSection.backgroundColor || '#FFFFFF'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        mutateDoc((prev) => {
+                          const metas = [...prev.pageMetas];
+                          while (metas.length <= activePageIndex) {
+                            metas.push({ id: `page-${metas.length + 1}`, sectionId: activeSection.id });
+                          }
+                          metas[activePageIndex] = { ...metas[activePageIndex], customBackground: val };
+                          return { ...prev, pageMetas: metas };
+                        }, 'Couleur de page');
+                      }}
+                      className="w-7 h-6 border-0 bg-transparent cursor-pointer"
+                    />
+                  </div>
+                </div>
 
                 <label className="flex items-center gap-2">
                   <input

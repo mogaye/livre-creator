@@ -65,6 +65,8 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
   const [selectedPageSet, setSelectedPageSet] = useState<number[]>([]);
   const [dragPageIdx, setDragPageIdx] = useState<number | null>(null);
   const [dragChapterIdx, setDragChapterIdx] = useState<number | null>(null);
+  const [showAddChapterForm, setShowAddChapterForm] = useState(false);
+  const [chapterTitleDraft, setChapterTitleDraft] = useState('Nouveau Chapitre');
 
   const jumpToPage = (idx: number) => {
     const safeIdx = Math.max(0, Math.min(layout.pages.length - 1, idx));
@@ -416,17 +418,53 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
               <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">Chapitres</span>
               <button
                 onClick={() => {
-                  const title = window.prompt('Titre du chapitre :', 'Nouveau Chapitre');
-                  if (title) {
-                    const res = addChapterToDocument(doc, title);
-                    mutateDoc(() => res.doc, `Chapitre ${title}`);
-                  }
+                  setChapterTitleDraft(`Chapitre ${doc.chapters.length + 1}`);
+                  setShowAddChapterForm(true);
                 }}
                 className="px-2 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" /> Ajouter
               </button>
             </div>
+            {showAddChapterForm && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = chapterTitleDraft.trim();
+                  if (!trimmed) return;
+                  const res = addChapterToDocument(doc, trimmed);
+                  mutateDoc(() => res.doc, `Chapitre ${trimmed}`);
+                  setSelectedBlockId(res.headingBlock.id);
+                  setShowAddChapterForm(false);
+                  showToast(`Chapitre « ${trimmed} » créé`);
+                }}
+                className="p-2 rounded-xl border border-blue-400 bg-[var(--bs-surface-alt)] space-y-1.5"
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={chapterTitleDraft}
+                  onChange={(e) => setChapterTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setShowAddChapterForm(false);
+                  }}
+                  placeholder="Titre du chapitre…"
+                  className="w-full px-2 py-1 text-xs rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] outline-none"
+                />
+                <div className="flex gap-1">
+                  <button type="submit" className="flex-1 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold">
+                    Créer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddChapterForm(false)}
+                    className="px-2 py-1 rounded border border-[var(--bs-border)] text-[11px]"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            )}
             {doc.chapters.map((ch, idx) => {
               const pIdx = layout.chapterPageMap[ch.id] ?? 0;
               return (

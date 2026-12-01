@@ -348,6 +348,9 @@ export interface FlowBlock {
     stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
     color?: string;
     fontSizePt?: number;
+    fontFamily?: string;
+    align?: TextAlign;
+    lineHeight?: number;
   };
   table?: TableData;
   equation?: {
@@ -455,6 +458,9 @@ export interface CanvasElement {
     stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
     color?: string;
     fontSizePt?: number;
+    fontFamily?: string;
+    align?: TextAlign;
+    lineHeight?: number;
   };
   tableData?: TableData;
   chartData?: ChartData;

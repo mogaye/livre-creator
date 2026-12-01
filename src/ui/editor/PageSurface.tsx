@@ -17,6 +17,10 @@ import {
   buildAlphabeticalIndex,
   resolveHeaderFooterText,
 } from '../../core/editorial/editorialTools';
+import {
+  buildInlineRunCss,
+  replaceRunsPreservingFirstStyle,
+} from '../../core/editorial/formatting';
 import { getThemeById } from '../../core/themes/themes';
 import {
   BarcodeSvgRenderer,
@@ -132,6 +136,12 @@ export const PageSurface: React.FC<{
     const startY = e.clientY;
     const origX = el.xMm;
     const origY = el.yMm;
+    const groupSet = el.groupId
+      ? new Set(page.elements.filter((item) => item.groupId === el.groupId && !item.locked).map((item) => item.id))
+      : new Set([el.id]);
+    const origPositions = new Map(
+      page.elements.filter((item) => groupSet.has(item.id)).map((item) => [item.id, { x: item.xMm, y: item.yMm }])
+    );
 
     const otherX: number[] = [
       page.leftMarginMm,
@@ -144,7 +154,7 @@ export const PageSurface: React.FC<{
       page.heightMm - page.bottomMarginMm,
     ];
     for (const o of page.elements) {
-      if (o.id === el.id) continue;
+      if (groupSet.has(o.id)) continue;
       otherX.push(o.xMm, o.xMm + o.widthMm / 2, o.xMm + o.widthMm);
       otherY.push(o.yMm, o.yMm + o.heightMm / 2, o.yMm + o.heightMm);
     }
@@ -165,6 +175,8 @@ export const PageSurface: React.FC<{
 
       const finalX = sxLeft.snappedTo !== undefined ? sxLeft.value : sxCenter.snappedTo !== undefined ? sxCenter.value - el.widthMm / 2 : sxLeft.value;
       const finalY = syTop.snappedTo !== undefined ? syTop.value : syCenter.snappedTo !== undefined ? syCenter.value - el.heightMm / 2 : syTop.value;
+      const deltaX = finalX - origX;
+      const deltaY = finalY - origY;
 
       const guides: SnapGuide[] = [];
       if (sxLeft.snappedTo !== undefined) guides.push({ axis: 'x', posMm: sxLeft.snappedTo });
@@ -176,9 +188,15 @@ export const PageSurface: React.FC<{
       mutateDoc(
         (prev) => ({
           ...prev,
-          elements: prev.elements.map((item) =>
-            item.id === el.id ? { ...item, xMm: Number(finalX.toFixed(1)), yMm: Number(finalY.toFixed(1)) } : item
-          ),
+          elements: prev.elements.map((item) => {
+            const orig = origPositions.get(item.id);
+            if (!orig) return item;
+            return {
+              ...item,
+              xMm: Number((orig.x + deltaX).toFixed(1)),
+              yMm: Number((orig.y + deltaY).toFixed(1)),
+            };
+          }),
         }),
         'Déplacer objet',
         true
@@ -485,7 +503,7 @@ export const PageSurface: React.FC<{
       };
     }
     if (pat === 'parchment') {
-      return { backgroundColor: '#FDF8EE' };
+      return { backgroundColor: page.meta?.customBackground || '#FDF8EE' };
     }
     return { backgroundColor: baseColor };
   }, [page.meta?.customBackground, section.backgroundColor, section.backgroundPattern, zoom]);
@@ -533,21 +551,8 @@ export const PageSurface: React.FC<{
     setEditingElementId(newId);
   };
 
-  const finishElementEdit = (el: CanvasElement) => {
+  const finishElementEdit = () => {
     setEditingElementId(null);
-    if (
-      el.type === 'text' &&
-      el.textData &&
-      getPlainTextFromRuns(el.textData.runs).trim() === '' &&
-      !el.strokeWidthPt
-    ) {
-      mutateDoc(
-        (prev) => ({ ...prev, elements: prev.elements.filter((item) => item.id !== el.id) }),
-        'Nettoyage zone vide',
-        true
-      );
-      setSelectedElementIds([]);
-    }
   };
 
   return (
@@ -596,7 +601,7 @@ export const PageSurface: React.FC<{
         {/* Repères de marges */}
         {interactive && preferences.showMargins && (
           <div
-            className="no-print absolute border border-dashed border-sky-400/25 pointer-events-none"
+            className="no-print absolute border border-dashed border-sky-500/45 pointer-events-none"
             style={{
               left: mmToPx(page.leftMarginMm, zoom),
               right: mmToPx(page.rightMarginMm, zoom),
@@ -681,7 +686,7 @@ export const PageSurface: React.FC<{
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
-              onFinishEdit={() => finishElementEdit(el)}
+              onFinishEdit={() => finishElementEdit()}
               onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
             />
           ))}
@@ -711,8 +716,11 @@ export const PageSurface: React.FC<{
                 setSelectedElementIds([]);
               }}
               onChangeText={(txt) => {
-                const firstRun = slice.block.runs[0] ?? {};
-                updateBlock(slice.block.id, { runs: [{ ...firstRun, text: txt }] }, 'Saisie texte');
+                updateBlock(
+                  slice.block.id,
+                  { runs: replaceRunsPreservingFirstStyle(slice.block.runs, txt) },
+                  'Saisie texte'
+                );
               }}
               onInsertAfter={() => {
                 const newBlk: FlowBlock = {
@@ -795,7 +803,7 @@ export const PageSurface: React.FC<{
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
-              onFinishEdit={() => finishElementEdit(el)}
+              onFinishEdit={() => finishElementEdit()}
               onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
             />
           ))}
@@ -971,6 +979,9 @@ const FlowSliceNode: React.FC<{
             stylePreset={block.callout.stylePreset}
             color={block.callout.color}
             fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
+            fontFamily={block.callout.fontFamily}
+            align={block.callout.align}
+            lineHeight={block.callout.lineHeight}
           />
         )}
       </div>
@@ -1195,15 +1206,13 @@ const FlowSliceNode: React.FC<{
               onDeleteEmpty();
             }
           }}
-          style={{
-            fontFamily,
-            fontSize: `${fontSizePt}pt`,
+          style={buildInlineRunCss({
+            run: firstRun,
+            styleDef,
+            zoom,
+            align,
             lineHeight,
-            color,
-            textAlign: align,
-            fontWeight: firstRun?.bold ?? styleDef.bold ? 700 : 400,
-            fontStyle: firstRun?.italic ?? styleDef.italic ? 'italic' : 'normal',
-          }}
+          })}
           className="w-full bg-transparent outline-none resize-none overflow-hidden p-0 m-0"
         />
       ) : (
@@ -1322,8 +1331,8 @@ const CanvasElementNode: React.FC<{
               backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF'),
               border:
                 el.strokeWidthPt && el.strokeColor !== 'transparent'
-                  ? `${el.strokeWidthPt}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
-                  : undefined,
+                  ? `${el.strokeWidthPt * 1.33}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
+                  : 'none',
               borderRadius: `${mmToPx(el.borderRadiusMm ?? 0, zoom)}px`,
               padding: `${mmToPx(el.textData.paddingMm, zoom)}px`,
               textAlign: el.textData.align,
@@ -1348,20 +1357,33 @@ const CanvasElementNode: React.FC<{
                 onBlur={onFinishEdit}
                 onChange={(e) =>
                   onUpdateElement(
-                    { textData: { ...el.textData!, runs: [{ ...(el.textData!.runs[0] ?? {}), text: e.target.value }] } },
+                    {
+                      textData: {
+                        ...el.textData!,
+                        runs: replaceRunsPreservingFirstStyle(el.textData!.runs, e.target.value),
+                      },
+                    },
                     'Texte libre'
                   )
                 }
-                style={{
-                  fontWeight: el.textData.runs[0]?.bold ? 700 : undefined,
-                  fontStyle: el.textData.runs[0]?.italic ? 'italic' : undefined,
-                  textDecoration: el.textData.runs[0]?.underline ? 'underline' : undefined,
-                  textAlign: el.textData.align,
-                }}
+                style={buildInlineRunCss({
+                  run: el.textData.runs[0],
+                  zoom,
+                  fallbackColor: '#1E293B',
+                  defaultFontSizePt: 11,
+                  align: el.textData.align,
+                  lineHeight: el.textData.lineHeight,
+                })}
                 className="w-full h-full bg-transparent outline-none resize-none"
               />
             ) : (
-              <div className="whitespace-pre-wrap">{renderRunsInline(el.textData.runs)}</div>
+              <div className="whitespace-pre-wrap">
+                {getPlainTextFromRuns(el.textData.runs).length > 0 ? (
+                  renderRunsInline(el.textData.runs)
+                ) : interactive && selected ? (
+                  <span className="no-print text-slate-400 italic opacity-75">Double-cliquez pour saisir…</span>
+                ) : null}
+              </div>
             )}
           </div>
         )}
@@ -1395,11 +1417,23 @@ const CanvasElementNode: React.FC<{
                 onBlur={onFinishEdit}
                 onChange={(e) =>
                   onUpdateElement(
-                    { shapeData: { ...el.shapeData!, labelRuns: [{ text: e.target.value }] } },
+                    {
+                      shapeData: {
+                        ...el.shapeData!,
+                        labelRuns: replaceRunsPreservingFirstStyle(el.shapeData!.labelRuns, e.target.value),
+                      },
+                    },
                     'Étiquette forme'
                   )
                 }
-                className="absolute inset-x-2 text-center text-xs font-bold bg-white/80 rounded px-1 outline-none"
+                style={buildInlineRunCss({
+                  run: el.shapeData.labelRuns?.[0],
+                  zoom,
+                  fallbackColor: '#1E293B',
+                  defaultFontSizePt: 11,
+                  align: 'center',
+                })}
+                className="absolute inset-x-2 text-center bg-white/80 rounded px-1 outline-none"
               />
             ) : (
               el.shapeData.labelRuns &&
@@ -1431,7 +1465,7 @@ const CanvasElementNode: React.FC<{
                   borderRadius: el.borderRadiusMm ? `${mmToPx(el.borderRadiusMm, zoom)}px` : undefined,
                   border:
                     el.strokeWidthPt && el.strokeColor !== 'transparent'
-                      ? `${el.strokeWidthPt}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
+                      ? `${el.strokeWidthPt * 1.33}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
                       : undefined,
                 }}
                 className={`w-full flex-1 min-h-0 ${imgFrameCls(el.imageData.frame)}`}
@@ -1471,11 +1505,24 @@ const CanvasElementNode: React.FC<{
                 value={getPlainTextFromRuns(el.calloutData.runs)}
                 onChange={(e) =>
                   onUpdateElement(
-                    { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
+                    {
+                      calloutData: {
+                        ...el.calloutData!,
+                        runs: replaceRunsPreservingFirstStyle(el.calloutData!.runs, e.target.value),
+                      },
+                    },
                     'Édition encadré'
                   )
                 }
-                className="w-full flex-1 text-xs px-1.5 py-1 border border-slate-200 rounded outline-none resize-none text-slate-800"
+                style={buildInlineRunCss({
+                  run: el.calloutData.runs[0],
+                  zoom,
+                  fallbackColor: '#1E293B',
+                  defaultFontSizePt: el.calloutData.fontSizePt ?? 10,
+                  align: el.calloutData.align ?? 'left',
+                  lineHeight: el.calloutData.lineHeight ?? 1.4,
+                })}
+                className="w-full flex-1 px-1.5 py-1 border border-slate-200 rounded outline-none resize-none"
               />
               <button
                 type="button"
@@ -1495,15 +1542,29 @@ const CanvasElementNode: React.FC<{
               bgColorOverride={el.fillColor}
               fillOpacity={el.fillOpacity ?? 1}
               borderless={el.strokeColor === 'transparent' || el.strokeWidthPt === 0}
+              strokeColor={el.strokeColor}
+              strokeWidthPt={el.strokeWidthPt}
+              strokeStyle={el.strokeStyle}
+              borderRadiusPx={el.borderRadiusMm !== undefined ? mmToPx(el.borderRadiusMm, zoom) : undefined}
               fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
+              fontFamily={el.calloutData.fontFamily ?? el.calloutData.runs[0]?.fontFamily}
+              align={el.calloutData.align}
+              lineHeight={el.calloutData.lineHeight}
             />
           )
         )}
 
         {el.type === 'table' && el.tableData && (
           <div
-            style={{ backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF') }}
-            className="w-full h-full overflow-hidden"
+            style={{
+              backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF'),
+              border:
+                el.strokeWidthPt && el.strokeColor !== 'transparent'
+                  ? `${el.strokeWidthPt * 1.33}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
+                  : undefined,
+              borderRadius: el.borderRadiusMm ? `${mmToPx(el.borderRadiusMm, zoom)}px` : undefined,
+            }}
+            className="w-full h-full overflow-hidden box-border"
           >
             <TableRenderer table={el.tableData} />
           </div>
@@ -1515,11 +1576,11 @@ const CanvasElementNode: React.FC<{
               backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF'),
               border:
                 el.strokeWidthPt && el.strokeColor !== 'transparent'
-                  ? `${el.strokeWidthPt ?? 1}px solid ${el.strokeColor || '#CBD5E1'}`
+                  ? `${el.strokeWidthPt * 1.33}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
                   : undefined,
               borderRadius: `${mmToPx(el.borderRadiusMm ?? 2, zoom)}px`,
             }}
-            className="w-full h-full overflow-hidden"
+            className="w-full h-full overflow-hidden box-border"
           >
             <ChartSvgRenderer chart={el.chartData} />
           </div>
@@ -1531,6 +1592,10 @@ const CanvasElementNode: React.FC<{
               const pts = stk.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
               const last = stk.points[stk.points.length - 1];
               const prev = stk.points[stk.points.length - 2];
+              const angle =
+                stk.tool === 'arrow' && last && prev
+                  ? Math.atan2((last.y - prev.y) * 100, (last.x - prev.x) * 100)
+                  : 0;
               return (
                 <g key={stk.id}>
                   <polyline
@@ -1544,7 +1609,11 @@ const CanvasElementNode: React.FC<{
                     points={pts}
                   />
                   {stk.tool === 'arrow' && last && prev && (
-                    <circle cx={last.x * 100} cy={last.y * 100} r="3" fill={stk.color} />
+                    <polygon
+                      points="0,-3.5 7,0 0,3.5"
+                      fill={stk.color}
+                      transform={`translate(${last.x * 100}, ${last.y * 100}) rotate(${(angle * 180) / Math.PI})`}
+                    />
                   )}
                 </g>
               );
@@ -1553,7 +1622,20 @@ const CanvasElementNode: React.FC<{
         )}
 
         {el.type === 'equation' && el.equationData && (
-          <EquationRenderer latex={el.equationData.latex} color={el.equationData.color} fontSizePt={el.equationData.fontSizePt * zoom} />
+          <EquationRenderer
+            latex={el.equationData.latex}
+            color={el.equationData.color}
+            fontSizePt={el.equationData.fontSizePt * zoom}
+            bgColor={el.fillColor ? colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF') : undefined}
+            borderCss={
+              el.strokeColor === 'transparent' || el.strokeWidthPt === 0
+                ? 'none'
+                : el.strokeWidthPt && el.strokeColor
+                ? `${el.strokeWidthPt * 1.33}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor}`
+                : undefined
+            }
+            borderRadiusPx={el.borderRadiusMm !== undefined ? mmToPx(el.borderRadiusMm, zoom) : undefined}
+          />
         )}
 
         {el.type === 'barcode' && el.barcodeData && (
