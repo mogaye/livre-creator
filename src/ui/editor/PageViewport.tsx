@@ -66,16 +66,16 @@ export const PageViewport: React.FC = () => {
     <main className="flex-1 flex flex-col min-w-0 bg-[var(--bs-canvas)] relative overflow-hidden">
       {/* Règle horizontale graduée (en mm ou cm) */}
       {preferences.showRulers && preferences.viewMode !== 'flow' && activePage && (
-        <div className="no-print h-7 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none">
+        <div className="no-print h-5 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none">
           <div
             style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
-            className="relative h-full border-x border-[var(--bs-border)] text-[9px] text-[var(--bs-muted)]/80"
+            className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75"
           >
             {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) => (
               <div
                 key={cm}
                 style={{ left: mmToPx(cm * 10, preferences.zoom) }}
-                className="absolute bottom-0 h-2.5 border-l border-slate-300 dark:border-slate-600 pl-1 leading-none"
+                className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
               >
                 {preferences.unit === 'cm' ? cm : cm * 10}
               </div>
@@ -88,7 +88,7 @@ export const PageViewport: React.FC = () => {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="print-only-container flex-1 overflow-auto p-10 sm:p-14 flex flex-col items-center gap-10"
+        className="print-only-container flex-1 overflow-auto p-8 sm:p-10 flex flex-col items-center gap-8"
       >
         {preferences.viewMode === 'flow' ? (
           /* Mode Flux Continu (style Word brouillon/plan pour frappe longue) */

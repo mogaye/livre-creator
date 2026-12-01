@@ -69,7 +69,7 @@ export const TopBar: React.FC<{
   };
 
   return (
-    <header className="no-print h-12 border-b border-[var(--bs-border)] bg-[var(--bs-surface)] px-4 flex items-center justify-between gap-3 select-none shrink-0">
+    <header className="no-print h-11 border-b border-[var(--bs-border)] bg-[var(--bs-surface)] px-3.5 flex items-center justify-between gap-2.5 select-none shrink-0">
       {/* Gauche : Retour + Logo + Titre + Sauvegarde */}
       <div className="flex items-center gap-2.5 min-w-0">
         <button

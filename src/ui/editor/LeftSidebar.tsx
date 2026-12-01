@@ -25,6 +25,8 @@ import {
 } from '../../core/editorial/editorialTools';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { type LeftSidebarTab, useBookStudio } from '../../state/useBookStudio';
+import { RIBBON_TABS } from './Ribbon';
+import { SideToolPanel } from './SideToolPanel';
 
 const SIDEBAR_TABS: { id: LeftSidebarTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'thumbnails', label: 'Pages', icon: Layers },
@@ -48,6 +50,9 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
     setActivePageIndex,
     setSelectedBlockId,
     setSelectedElementIds,
+    leftDockMode,
+    setLeftDockMode,
+    activeRibbonTab,
     leftTab,
     setLeftTab,
     mutateDoc,
@@ -184,52 +189,83 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
   ];
 
   const activeTabInfo = SIDEBAR_TABS.find((t) => t.id === leftTab) ?? SIDEBAR_TABS[0];
+  const activeRibbonLabel = RIBBON_TABS.find((t) => t.id === activeRibbonTab)?.label ?? 'Outils';
 
   return (
     <aside
       style={{ width: `${widthPx}px` }}
       className="no-print border-r border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden"
     >
-      {/* En-tête compact + bouton Replier */}
-      <div className="h-9 px-3 border-b border-[var(--bs-border)] flex items-center justify-between bg-[var(--bs-surface-alt)]/50 shrink-0">
-        <span className="text-[11px] font-semibold text-[var(--bs-text)] truncate">
-          {activeTabInfo.label}
-        </span>
+      {/* En-tête compact : Bascule Outils / Navigation + bouton Replier */}
+      <div className="h-9 px-2 border-b border-[var(--bs-border)] flex items-center justify-between gap-1.5 bg-[var(--bs-surface-alt)]/55 shrink-0">
+        <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-lg bg-[var(--bs-surface-alt)] flex-1">
+          <button
+            onClick={() => setLeftDockMode('tools')}
+            className={`py-1 px-1.5 rounded-md text-[11px] font-semibold truncate transition ${
+              leftDockMode === 'tools'
+                ? 'bg-[var(--bs-surface)] text-blue-600 shadow-2xs'
+                : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+            }`}
+          >
+            {activeRibbonLabel}
+          </button>
+          <button
+            onClick={() => setLeftDockMode('nav')}
+            className={`py-1 px-1.5 rounded-md text-[11px] font-semibold truncate transition ${
+              leftDockMode === 'nav'
+                ? 'bg-[var(--bs-surface)] text-blue-600 shadow-2xs'
+                : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+            }`}
+          >
+            Navigation
+          </button>
+        </div>
+
         {onCollapse && (
           <button
             onClick={onCollapse}
             title="Replier ce panneau pour élargir la page"
-            className="p-1 rounded-md text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] transition"
+            className="p-1 rounded-md text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] transition shrink-0"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {/* Barre d'icônes compacte sur 1 seule ligne */}
-      <div className="grid grid-cols-8 gap-0.5 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 shrink-0">
-        {SIDEBAR_TABS.map((t) => {
-          const Icon = t.icon;
-          const active = leftTab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setLeftTab(t.id)}
-              title={t.label}
-              className={`py-1.5 rounded-lg flex items-center justify-center transition ${
-                active
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-            </button>
-          );
-        })}
-      </div>
+      {leftDockMode === 'tools' ? (
+        <div className="flex-1 overflow-y-auto p-3">
+          <SideToolPanel />
+        </div>
+      ) : (
+        <>
+          {/* Barre d'icônes compacte sur 1 seule ligne */}
+          <div className="grid grid-cols-8 gap-0.5 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 shrink-0">
+            {SIDEBAR_TABS.map((t) => {
+              const Icon = t.icon;
+              const active = leftTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setLeftTab(t.id)}
+                  title={t.label}
+                  className={`py-1.5 rounded-lg flex items-center justify-center transition ${
+                    active
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Contenu du panneau gauche */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          <div className="px-3 pt-2 text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)]">
+            {activeTabInfo.label}
+          </div>
+
+          {/* Contenu du panneau gauche */}
+          <div className="flex-1 overflow-y-auto p-3 pt-2 space-y-2.5">
         {/* 1. MINIATURES DES PAGES */}
         {leftTab === 'thumbnails' && (
           <>
@@ -669,6 +705,8 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
           </div>
         )}
       </div>
+        </>
+      )}
     </aside>
   );
 };

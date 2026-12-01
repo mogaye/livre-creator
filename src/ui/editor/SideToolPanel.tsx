@@ -1,0 +1,1523 @@
+import React, { useRef, useState } from 'react';
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  Bold,
+  BookMarked,
+  BookmarkPlus,
+  Columns,
+  Copy,
+  Eraser,
+  FileDown,
+  FilePlus,
+  FileSpreadsheet,
+  FileText,
+  FlipHorizontal,
+  FlipVertical,
+  Grid,
+  Group,
+  Highlighter,
+  Image as ImageIcon,
+  Indent,
+  Italic,
+  Layers,
+  List,
+  ListOrdered,
+  Maximize2,
+  MousePointer2,
+  Palette,
+  PenTool,
+  Pencil,
+  PieChart,
+  Play,
+  Printer,
+  RefreshCw,
+  Ruler,
+  Scissors,
+  Search,
+  Sigma,
+  Sparkles,
+  Square,
+  Strikethrough,
+  Subscript,
+  Superscript,
+  Table2,
+  Trash2,
+  Type,
+  Underline,
+  Ungroup,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import type {
+  CalloutVariant,
+  CanvasElement,
+  ChartType,
+  FlowBlock,
+  ImageFramePreset,
+  PageFormatKey,
+  ShapeKind,
+  TablePreset,
+  WrapMode,
+} from '../../core/model/types';
+import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { EDITORIAL_FONTS, THEMES } from '../../core/themes/themes';
+import { PAGE_FORMATS } from '../../core/layout/units';
+import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
+import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
+import { autoFixTypography } from '../../core/preflight/preflightEngine';
+import { exportDocumentToPdfBytes, pdfBytesToBlob } from '../../core/export/pdfExporter';
+import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
+import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
+import { parseCsvRows } from '../../core/import/documentImporter';
+import { useBookStudio } from '../../state/useBookStudio';
+import { ShapeSvgRenderer } from '../components/ElementRenderers';
+
+const SHAPE_GALLERY: { kind: ShapeKind; label: string; group: string }[] = [
+  { kind: 'rectangle', label: 'Rectangle', group: 'Simples' },
+  { kind: 'rounded-rect', label: 'Rect. arrondi', group: 'Simples' },
+  { kind: 'circle', label: 'Cercle', group: 'Simples' },
+  { kind: 'triangle', label: 'Triangle', group: 'Simples' },
+  { kind: 'diamond', label: 'Losange', group: 'Simples' },
+  { kind: 'hexagon', label: 'Hexagone', group: 'Simples' },
+  { kind: 'arrow-right', label: 'Flèche droite', group: 'Communication' },
+  { kind: 'arrow-double', label: 'Flèche double', group: 'Communication' },
+  { kind: 'ribbon', label: 'Ruban', group: 'Communication' },
+  { kind: 'badge', label: 'Badge', group: 'Communication' },
+  { kind: 'speech-bubble', label: 'Bulle dialogue', group: 'Communication' },
+  { kind: 'thought-bubble', label: 'Bulle pensée', group: 'Communication' },
+  { kind: 'process-box', label: 'Processus', group: 'Diagrammes' },
+  { kind: 'cycle-ring', label: 'Cycle', group: 'Diagrammes' },
+  { kind: 'pyramid', label: 'Pyramide', group: 'Diagrammes' },
+  { kind: 'timeline-node', label: 'Chronologie', group: 'Diagrammes' },
+  { kind: 'star', label: 'Étoile', group: 'Décoratives' },
+  { kind: 'heart', label: 'Cœur', group: 'Décoratives' },
+  { kind: 'cloud', label: 'Nuage', group: 'Décoratives' },
+  { kind: 'lightning', label: 'Éclair', group: 'Décoratives' },
+  { kind: 'sun', label: 'Soleil', group: 'Décoratives' },
+  { kind: 'wave', label: 'Vague', group: 'Décoratives' },
+];
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const SideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div className="space-y-2 pb-3 border-b border-[var(--bs-border)] last:border-b-0">
+    <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)]">{title}</div>
+    {children}
+  </div>
+);
+
+const SideBtn: React.FC<{
+  onClick: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ onClick, active, disabled, title, className = '', children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    title={title}
+    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-35 ${
+      active
+        ? 'bg-blue-600 text-white shadow-2xs'
+        : 'bg-[var(--bs-surface-alt)]/70 hover:bg-[var(--bs-surface-alt)] border border-[var(--bs-border)]/70 text-[var(--bs-text)]'
+    } ${className}`}
+  >
+    {children}
+  </button>
+);
+
+export const SideToolPanel: React.FC = () => {
+  const {
+    doc,
+    layout,
+    activePageIndex,
+    selectedBlockId,
+    selectedElementIds,
+    activeRibbonTab,
+    activeTool,
+    setActiveTool,
+    drawColor,
+    setDrawColor,
+    drawWidthPt,
+    setDrawWidthPt,
+    preferences,
+    updatePreferences,
+    mutateDoc,
+    updateBlock,
+    insertBlockAfter,
+    addCanvasElement,
+    updateCanvasElement,
+    updateRunFormattingForBlock,
+    applyStyleToBlock,
+    copySelectedElements,
+    cutSelectedElements,
+    pasteElements,
+    duplicateSelectedElements,
+    groupSelectedElements,
+    ungroupSelectedElements,
+    alignSelectedElements,
+    reorderElementZ,
+    setActiveModal,
+    createManualSnapshot,
+    showToast,
+  } = useBookStudio();
+
+  const imageUploadRef = useRef<HTMLInputElement | null>(null);
+  const csvUploadRef = useRef<HTMLInputElement | null>(null);
+  const replaceImgRef = useRef<HTMLInputElement | null>(null);
+
+  const [tableRows, setTableRows] = useState(4);
+  const [tableCols, setTableCols] = useState(3);
+  const [fontFilter, setFontFilter] = useState('');
+
+  const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
+  const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
+  const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId) ?? doc.flow[0];
+  const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
+
+  const currentRun = selectedBlock?.runs[0] ?? {};
+  const currentStyle = (selectedBlock && doc.styles[selectedBlock.styleId]) ?? doc.styles.body;
+  const currentFont = currentRun.fontFamily ?? currentStyle.fontFamily;
+  const currentFontSize = currentRun.fontSizePt ?? currentStyle.fontSizePt;
+
+  const insertShape = (kind: ShapeKind, label: string) => {
+    const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
+    const el: CanvasElement = {
+      id: createId('shp'),
+      pageIndex: activePageIndex,
+      pageId,
+      type: 'shape',
+      layerName: label,
+      xMm: 45,
+      yMm: 65,
+      widthMm: 52,
+      heightMm: 36,
+      rotationDeg: 0,
+      zIndex: doc.elements.length + 1,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      wrapMode: 'in-front',
+      anchorType: 'page',
+      fillColor: '#DBEAFE',
+      strokeColor: '#2563EB',
+      strokeWidthPt: 1.5,
+      borderRadiusMm: 2,
+      shapeData: { shapeKind: kind, labelRuns: [] },
+    };
+    addCanvasElement(el, `Insertion forme ${label}`);
+  };
+
+  const insertCalloutElement = (variant: CalloutVariant) => {
+    const preset = CALLOUT_PRESETS[variant];
+    if (selectedBlock && !selectedElement) {
+      insertBlockAfter(
+        selectedBlock.id,
+        {
+          id: createId('blk'),
+          sectionId: activeSection.id,
+          chapterId: selectedBlock.chapterId,
+          type: 'callout',
+          styleId: 'callout',
+          runs: [{ text: `Contenu de l’encadré « ${preset.label} ». Modifiez ce texte librement.` }],
+          callout: { variant, title: preset.label, stylePreset: 'accent-left' },
+        },
+        `Encadré ${preset.label}`
+      );
+      return;
+    }
+    addCanvasElement(
+      {
+        id: createId('cal'),
+        pageIndex: activePageIndex,
+        pageId: activePage?.id ?? 'page-1',
+        type: 'callout',
+        layerName: `Encadré ${preset.label}`,
+        xMm: 24,
+        yMm: 70,
+        widthMm: 160,
+        heightMm: 34,
+        rotationDeg: 0,
+        zIndex: doc.elements.length + 1,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'top-bottom',
+        anchorType: 'page',
+        calloutData: {
+          variant,
+          title: preset.label,
+          runs: [{ text: 'Saisissez ici le contenu pédagogique clé.' }],
+          stylePreset: 'accent-left',
+        },
+      },
+      `Encadré libre ${preset.label}`
+    );
+  };
+
+  const insertFreeTextBox = () => {
+    addCanvasElement(
+      {
+        id: createId('txt'),
+        pageIndex: activePageIndex,
+        pageId: activePage?.id ?? 'page-1',
+        type: 'text',
+        layerName: 'Zone de texte libre',
+        xMm: 35,
+        yMm: 60,
+        widthMm: 95,
+        heightMm: 32,
+        rotationDeg: 0,
+        zIndex: doc.elements.length + 1,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'in-front',
+        anchorType: 'page',
+        fillColor: '#FFFFFF',
+        strokeColor: '#CBD5E1',
+        strokeWidthPt: 0.8,
+        borderRadiusMm: 2,
+        textData: {
+          runs: [{ text: 'Double-cliquez pour modifier ce bloc de texte libre.' }],
+          align: 'left',
+          verticalAlign: 'top',
+          paddingMm: 3,
+          lineHeight: 1.4,
+        },
+      },
+      'Zone de texte libre'
+    );
+  };
+
+  const insertTable = (asCanvasElement: boolean, preset: TablePreset = 'academic') => {
+    const rows = Array.from({ length: tableRows }, (_, r) =>
+      Array.from({ length: tableCols }, (_, c) => ({
+        id: createId('cell'),
+        runs: [{ text: r === 0 ? `Colonne ${c + 1}` : `Donnée ${r}.${c + 1}`, bold: r === 0 }],
+        bold: r === 0,
+      }))
+    );
+    const tableData = {
+      rows,
+      preset,
+      headerRows: 1,
+      repeatHeader: true,
+      keepTogether: true,
+      borderColor: '#CBD5E1',
+      cellPaddingMm: 2,
+    };
+
+    if (!asCanvasElement) {
+      insertBlockAfter(
+        selectedBlock?.id ?? null,
+        {
+          id: createId('blk'),
+          sectionId: activeSection.id,
+          chapterId: selectedBlock?.chapterId,
+          type: 'table',
+          styleId: 'body',
+          runs: [],
+          table: tableData,
+        },
+        'Insertion tableau'
+      );
+    } else {
+      addCanvasElement(
+        {
+          id: createId('tbl'),
+          pageIndex: activePageIndex,
+          pageId: activePage?.id ?? 'page-1',
+          type: 'table',
+          layerName: 'Tableau libre',
+          xMm: 25,
+          yMm: 80,
+          widthMm: 150,
+          heightMm: 42,
+          rotationDeg: 0,
+          zIndex: doc.elements.length + 1,
+          opacity: 1,
+          locked: false,
+          visible: true,
+          wrapMode: 'top-bottom',
+          anchorType: 'page',
+          tableData,
+        },
+        'Insertion tableau libre'
+      );
+    }
+  };
+
+  const insertChart = (chartType: ChartType, title: string) => {
+    addCanvasElement(
+      {
+        id: createId('cht'),
+        pageIndex: activePageIndex,
+        pageId: activePage?.id ?? 'page-1',
+        type: 'chart',
+        layerName: `Graphique ${title}`,
+        xMm: 30,
+        yMm: 75,
+        widthMm: 130,
+        heightMm: 75,
+        rotationDeg: 0,
+        zIndex: doc.elements.length + 1,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'top-bottom',
+        anchorType: 'page',
+        fillColor: '#FFFFFF',
+        strokeColor: '#CBD5E1',
+        strokeWidthPt: 0.8,
+        borderRadiusMm: 2,
+        chartData: {
+          chartType,
+          title,
+          labels: ['Trim. 1', 'Trim. 2', 'Trim. 3', 'Trim. 4'],
+          series: [
+            { id: 's1', name: 'Série A', color: '#2563EB', values: [35, 58, 72, 94] },
+            { id: 's2', name: 'Série B', color: '#059669', values: [28, 44, 65, 81] },
+          ],
+          showLegend: true,
+          showValues: true,
+          showGrid: true,
+        },
+      },
+      `Graphique ${title}`
+    );
+  };
+
+  const handleImageFileSelected = (e: React.ChangeEvent<HTMLInputElement>, replaceMode = false) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result || '');
+      if (replaceMode && selectedElement && selectedElement.type === 'image') {
+        updateCanvasElement(
+          selectedElement.id,
+          { imageData: { ...selectedElement.imageData!, src, alt: file.name } },
+          'Remplacement image'
+        );
+        showToast('Image remplacée en conservant sa position');
+      } else {
+        addCanvasElement(
+          {
+            id: createId('img'),
+            pageIndex: activePageIndex,
+            pageId: activePage?.id ?? 'page-1',
+            type: 'image',
+            layerName: file.name.replace(/\.[^.]+$/, ''),
+            xMm: 35,
+            yMm: 60,
+            widthMm: 90,
+            heightMm: 64,
+            rotationDeg: 0,
+            zIndex: doc.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            imageData: {
+              src,
+              alt: file.name,
+              caption: '',
+              frame: 'rounded',
+              filters: { brightness: 100, contrast: 100, saturate: 100 },
+            },
+          },
+          'Insertion image'
+        );
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleCsvTableImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseCsvRows(text);
+    if (parsed.length > 0) {
+      const rows = parsed.map((cols, rIdx) =>
+        cols.map((val) => ({
+          id: createId('c'),
+          runs: [{ text: val, bold: rIdx === 0 }],
+          bold: rIdx === 0,
+        }))
+      );
+      insertBlockAfter(
+        selectedBlock?.id ?? null,
+        {
+          id: createId('blk'),
+          sectionId: activeSection.id,
+          chapterId: selectedBlock?.chapterId,
+          type: 'table',
+          styleId: 'body',
+          runs: [],
+          table: {
+            rows,
+            preset: 'academic',
+            headerRows: 1,
+            repeatHeader: true,
+            keepTogether: true,
+            borderColor: '#CBD5E1',
+            cellPaddingMm: 2,
+          },
+        },
+        'Import tableau CSV'
+      );
+      showToast(`Tableau importé (${rows.length} lignes)`);
+    }
+    e.target.value = '';
+  };
+
+  const updateSection = (patch: Partial<typeof activeSection>, label: string) => {
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        sections: prev.sections.map((s) => (s.id === activeSection.id ? { ...s, ...patch } : s)),
+      }),
+      label
+    );
+  };
+
+  return (
+    <div className="space-y-3.5 text-xs">
+      <input ref={imageUploadRef} type="file" accept="image/*" onChange={(e) => handleImageFileSelected(e, false)} className="hidden" />
+      <input ref={replaceImgRef} type="file" accept="image/*" onChange={(e) => handleImageFileSelected(e, true)} className="hidden" />
+      <input ref={csvUploadRef} type="file" accept=".csv,.txt" onChange={handleCsvTableImport} className="hidden" />
+
+      {/* 1. ACCUEIL */}
+      {activeRibbonTab === 'accueil' && (
+        <>
+          <SideSection title="Presse-papiers">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={copySelectedElements} disabled={selectedElementIds.length === 0}>
+                <Copy className="w-3.5 h-3.5" /> Copier
+              </SideBtn>
+              <SideBtn onClick={duplicateSelectedElements} disabled={selectedElementIds.length === 0}>
+                Dupliquer
+              </SideBtn>
+              <SideBtn onClick={cutSelectedElements} disabled={selectedElementIds.length === 0}>
+                <Scissors className="w-3.5 h-3.5" /> Couper
+              </SideBtn>
+              <SideBtn onClick={pasteElements}>
+                <FileText className="w-3.5 h-3.5" /> Coller
+              </SideBtn>
+            </div>
+          </SideSection>
+
+          <SideSection title="Police & Typographie">
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                placeholder="Filtrer une police…"
+                value={fontFilter}
+                onChange={(e) => setFontFilter(e.target.value)}
+                className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] outline-none"
+              />
+              <div className="flex gap-1.5">
+                <select
+                  value={currentFont}
+                  onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { fontFamily: e.target.value })}
+                  className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                >
+                  {EDITORIAL_FONTS.filter((f) => !fontFilter || f.name.toLowerCase().includes(fontFilter.toLowerCase())).map((f) => (
+                    <option key={f.name} value={f.cssFamily}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={currentFontSize}
+                  onChange={(e) =>
+                    selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { fontSizePt: Number(e.target.value) })
+                  }
+                  className="w-18 text-xs px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                >
+                  {[8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 22, 26, 32, 40].map((s) => (
+                    <option key={s} value={s}>
+                      {s} pt
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                <SideBtn active={Boolean(currentRun.bold)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { bold: !currentRun.bold })} title="Gras">
+                  <Bold className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn active={Boolean(currentRun.italic)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { italic: !currentRun.italic })} title="Italique">
+                  <Italic className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn active={Boolean(currentRun.underline)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { underline: !currentRun.underline })} title="Souligné">
+                  <Underline className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn active={Boolean(currentRun.strike)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { strike: !currentRun.strike })} title="Barré">
+                  <Strikethrough className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn active={Boolean(currentRun.sup)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { sup: !currentRun.sup, sub: false })} title="Exposant">
+                  <Superscript className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn active={Boolean(currentRun.sub)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { sub: !currentRun.sub, sup: false })} title="Indice">
+                  <Subscript className="w-3.5 h-3.5" />
+                </SideBtn>
+                <SideBtn
+                  active={currentRun.textCase === 'upper'}
+                  onClick={() =>
+                    selectedBlock &&
+                    updateRunFormattingForBlock(selectedBlock.id, {
+                      textCase: currentRun.textCase === 'upper' ? 'none' : 'upper',
+                    })
+                  }
+                >
+                  AA
+                </SideBtn>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <span>Couleur</span>
+                  <input
+                    type="color"
+                    value={currentRun.color || currentStyle.color || '#0F172A'}
+                    onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { color: e.target.value })}
+                    className="w-6 h-6 cursor-pointer border-0 bg-transparent"
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <Highlighter className="w-3.5 h-3.5" />
+                  <input
+                    type="color"
+                    value={currentRun.bgColor || '#FEF08A'}
+                    onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { bgColor: e.target.value })}
+                    className="w-6 h-6 cursor-pointer border-0 bg-transparent"
+                  />
+                </label>
+              </div>
+            </div>
+          </SideSection>
+
+          <SideSection title="Paragraphe & Listes">
+            <div className="flex flex-wrap gap-1">
+              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'left'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'left' }, 'Aligner à gauche')}>
+                <AlignLeft className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'center'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'center' }, 'Centrer')}>
+                <AlignCenter className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'right'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'right' }, 'Aligner à droite')}>
+                <AlignRight className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn active={(selectedBlock?.align ?? currentStyle.align) === 'justify'} onClick={() => selectedBlock && updateBlock(selectedBlock.id, { align: 'justify' }, 'Justifier')}>
+                <AlignJustify className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn
+                active={selectedBlock?.type === 'list-item' && selectedBlock.listType === 'bullet'}
+                onClick={() =>
+                  selectedBlock &&
+                  updateBlock(selectedBlock.id, { type: selectedBlock.type === 'list-item' ? 'paragraph' : 'list-item', listType: 'bullet' }, 'Puces')
+                }
+              >
+                <List className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn
+                active={selectedBlock?.type === 'list-item' && selectedBlock.listType === 'decimal'}
+                onClick={() =>
+                  selectedBlock &&
+                  updateBlock(selectedBlock.id, { type: selectedBlock.type === 'list-item' ? 'paragraph' : 'list-item', listType: 'decimal' }, 'Numéros')
+                }
+              >
+                <ListOrdered className="w-3.5 h-3.5" />
+              </SideBtn>
+              <SideBtn
+                active={(selectedBlock?.firstLineIndentMm ?? 0) > 0}
+                onClick={() =>
+                  selectedBlock && updateBlock(selectedBlock.id, { firstLineIndentMm: (selectedBlock.firstLineIndentMm ?? 0) > 0 ? 0 : 6 }, 'Retrait')
+                }
+              >
+                <Indent className="w-3.5 h-3.5" />
+              </SideBtn>
+              <select
+                value={selectedBlock?.lineHeight ?? currentStyle.lineHeight}
+                onChange={(e) => selectedBlock && updateBlock(selectedBlock.id, { lineHeight: Number(e.target.value) }, 'Interligne')}
+                className="text-xs px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              >
+                <option value={1}>1.0</option>
+                <option value={1.15}>1.15</option>
+                <option value={1.45}>1.45</option>
+                <option value={1.5}>1.5</option>
+                <option value={2}>2.0</option>
+              </select>
+            </div>
+          </SideSection>
+
+          <SideSection title="Styles rapides">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['heading-1', 'heading-2', 'heading-3', 'body', 'quote', 'note'] as const).map((sid) => {
+                const st = doc.styles[sid];
+                if (!st) return null;
+                return (
+                  <SideBtn key={sid} active={selectedBlock?.styleId === sid} onClick={() => selectedBlock && applyStyleToBlock(selectedBlock.id, st)}>
+                    {st.name.split(' ')[0]} {st.role.startsWith('heading') ? st.role.slice(-1) : ''}
+                  </SideBtn>
+                );
+              })}
+            </div>
+          </SideSection>
+
+          <SideSection title="Édition">
+            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('find-replace')}>
+              <Search className="w-3.5 h-3.5" /> Rechercher et remplacer
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+
+      {/* 2. INSERTION */}
+      {activeRibbonTab === 'insertion' && (
+        <>
+          <SideSection title="Pages & Flux">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn
+                onClick={() =>
+                  insertBlockAfter(
+                    selectedBlock?.id ?? null,
+                    { id: createId('brk'), sectionId: activeSection.id, type: 'page-break', styleId: 'body', runs: [], breakKind: 'page' },
+                    'Saut de page'
+                  )
+                }
+              >
+                <FilePlus className="w-3.5 h-3.5" /> Saut de page
+              </SideBtn>
+              <SideBtn
+                onClick={() =>
+                  insertBlockAfter(
+                    selectedBlock?.id ?? null,
+                    { id: createId('brk'), sectionId: activeSection.id, type: 'column-break', styleId: 'body', runs: [], breakKind: 'column' },
+                    'Saut de colonne'
+                  )
+                }
+              >
+                <Columns className="w-3.5 h-3.5" /> Saut colonne
+              </SideBtn>
+              <SideBtn
+                className="col-span-2 justify-center"
+                onClick={() =>
+                  insertBlockAfter(
+                    selectedBlock?.id ?? null,
+                    { id: createId('blk'), sectionId: activeSection.id, chapterId: selectedBlock?.chapterId, type: 'paragraph', styleId: 'body', runs: [{ text: 'Nouveau paragraphe de texte…' }] },
+                    'Nouveau paragraphe'
+                  )
+                }
+              >
+                <Type className="w-3.5 h-3.5" /> Ajouter un paragraphe
+              </SideBtn>
+            </div>
+          </SideSection>
+
+          <SideSection title="Blocs libres & Médias">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={insertFreeTextBox}>
+                <Square className="w-3.5 h-3.5" /> Texte libre
+              </SideBtn>
+              <SideBtn onClick={() => imageUploadRef.current?.click()}>
+                <ImageIcon className="w-3.5 h-3.5" /> Image
+              </SideBtn>
+              <SideBtn onClick={() => insertTable(false, 'academic')}>
+                <Table2 className="w-3.5 h-3.5" /> Tableau
+              </SideBtn>
+              <SideBtn onClick={() => insertChart('column', 'Comparatif')}>
+                <BarChart3 className="w-3.5 h-3.5" /> Graphique
+              </SideBtn>
+              <SideBtn className="col-span-2 justify-center" onClick={() => setActiveModal('equation')}>
+                <Sigma className="w-3.5 h-3.5" /> Équation mathématique
+              </SideBtn>
+            </div>
+          </SideSection>
+
+          <SideSection title="Encadrés pédagogiques">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(Object.keys(CALLOUT_PRESETS) as CalloutVariant[]).map((v) => (
+                <SideBtn key={v} onClick={() => insertCalloutElement(v)}>
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }} />
+                  <span className="truncate">{CALLOUT_PRESETS[v].label}</span>
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+
+          <SideSection title="Modèles de pages">
+            <div className="space-y-1.5">
+              {PAGE_TEMPLATE_PRESETS.map((preset) => (
+                <SideBtn
+                  key={preset.id}
+                  className="w-full justify-start"
+                  onClick={() => {
+                    const blocks = preset.insertBlocks(activeSection.id, selectedBlock?.chapterId);
+                    mutateDoc((prev) => ({ ...prev, flow: [...prev.flow, ...blocks] }), `Page : ${preset.name}`);
+                    showToast(`Modèle « ${preset.name} » inséré`);
+                  }}
+                >
+                  {preset.name}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 3. MISE EN PAGE */}
+      {activeRibbonTab === 'mise-en-page' && (
+        <>
+          <SideSection title="Format & Orientation">
+            <select
+              value={activeSection.format}
+              onChange={(e) => updateSection({ format: e.target.value as PageFormatKey }, 'Format de page')}
+              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              {Object.entries(PAGE_FORMATS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+            {activeSection.format === 'CUSTOM' && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={60}
+                  max={500}
+                  value={activeSection.customWidthMm}
+                  onChange={(e) => updateSection({ customWidthMm: Number(e.target.value) }, 'Largeur perso')}
+                  className="w-full px-2 py-1 border border-[var(--bs-border)] rounded-lg"
+                />
+                <span>×</span>
+                <input
+                  type="number"
+                  min={60}
+                  max={600}
+                  value={activeSection.customHeightMm}
+                  onChange={(e) => updateSection({ customHeightMm: Number(e.target.value) }, 'Hauteur perso')}
+                  className="w-full px-2 py-1 border border-[var(--bs-border)] rounded-lg"
+                />
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn active={activeSection.orientation === 'portrait'} onClick={() => updateSection({ orientation: 'portrait' }, 'Portrait')}>
+                Portrait
+              </SideBtn>
+              <SideBtn active={activeSection.orientation === 'landscape'} onClick={() => updateSection({ orientation: 'landscape' }, 'Paysage')}>
+                Paysage
+              </SideBtn>
+            </div>
+          </SideSection>
+
+          <SideSection title="Marges & Reliure">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={() => updateSection({ margins: { top: 20, bottom: 20, inner: 20, outer: 18, gutter: 4 }, mirrorMargins: false }, 'Marges normales')}>
+                Normales
+              </SideBtn>
+              <SideBtn onClick={() => updateSection({ margins: { top: 12, bottom: 12, inner: 12, outer: 12, gutter: 2 }, mirrorMargins: false }, 'Marges étroites')}>
+                Étroites
+              </SideBtn>
+              <SideBtn
+                className="col-span-2 justify-center"
+                active={activeSection.mirrorMargins}
+                onClick={() =>
+                  updateSection(
+                    { mirrorMargins: !activeSection.mirrorMargins, margins: { ...activeSection.margins, inner: 22, outer: 16, gutter: 6 } },
+                    'Marges miroir'
+                  )
+                }
+              >
+                Livre relié (marges miroir)
+              </SideBtn>
+            </div>
+            <label className="flex items-center justify-between pt-1">
+              <span>Reliure (gutter)</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={25}
+                  value={activeSection.margins.gutter}
+                  onChange={(e) =>
+                    updateSection({ margins: { ...activeSection.margins, gutter: Number(e.target.value) } }, 'Reliure')
+                  }
+                  className="w-14 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                />
+                <span>mm</span>
+              </div>
+            </label>
+          </SideSection>
+
+          <SideSection title="Colonnes & Prépresse">
+            <div className="grid grid-cols-3 gap-1.5">
+              {([1, 2, 3] as const).map((cols) => (
+                <SideBtn key={cols} active={activeSection.columns === cols} onClick={() => updateSection({ columns: cols }, `${cols} col.`)}>
+                  {cols} col.
+                </SideBtn>
+              ))}
+            </div>
+            <label className="flex items-center justify-between">
+              <span>Fond perdu</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={activeSection.bleedMm}
+                  onChange={(e) => updateSection({ bleedMm: Number(e.target.value) }, 'Fond perdu')}
+                  className="w-14 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                />
+                <span>mm</span>
+              </div>
+            </label>
+          </SideSection>
+        </>
+      )}
+
+      {/* 4. CONCEPTION */}
+      {activeRibbonTab === 'conception' && (
+        <>
+          <SideSection title="15 Thèmes graphiques globaux">
+            <div className="space-y-1.5">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    mutateDoc((prev) => applyThemeToDocument(prev, t.id), `Thème ${t.name}`);
+                    showToast(`Thème « ${t.name} » appliqué à tout le document`);
+                  }}
+                  title={t.description}
+                  className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
+                    doc.themeId === t.id
+                      ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-200 font-semibold'
+                      : 'border-[var(--bs-border)] hover:border-blue-400 bg-[var(--bs-surface-alt)]/50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs truncate">{t.name}</div>
+                    <div className="text-[10px] text-[var(--bs-muted)] truncate">{t.description}</div>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <span className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: t.palette.primary }} />
+                    <span className="w-3.5 h-3.5 rounded-full -ml-1.5 border border-white" style={{ backgroundColor: t.palette.accent }} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </SideSection>
+
+          <SideSection title="Fond de page & Couverture">
+            <select
+              value={activeSection.backgroundPattern ?? 'none'}
+              onChange={(e) =>
+                updateSection(
+                  { backgroundPattern: e.target.value as 'none' | 'dots' | 'grid' | 'lined' | 'parchment' },
+                  'Motif de page'
+                )
+              }
+              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              <option value="none">Fond uni</option>
+              <option value="dots">Papier pointillé</option>
+              <option value="grid">Quadrillage millimétré</option>
+              <option value="lined">Lignes d’écriture</option>
+              <option value="parchment">Papier crème éditorial</option>
+            </select>
+            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('cover-studio')}>
+              <Palette className="w-3.5 h-3.5" /> Ouvrir Studio Couverture
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+
+      {/* 5. DESSIN */}
+      {activeRibbonTab === 'dessin' && (
+        <>
+          <SideSection title="Outils de tracé">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['select', 'Sélection', MousePointer2],
+                  ['pencil', 'Crayon', Pencil],
+                  ['pen', 'Stylo', PenTool],
+                  ['brush', 'Pinceau', Sparkles],
+                  ['highlighter', 'Surligneur', Highlighter],
+                  ['line', 'Ligne', Eraser],
+                  ['arrow', 'Flèche', ArrowUp],
+                ] as const
+              ).map(([toolId, lbl, Icon]) => (
+                <SideBtn key={toolId} active={activeTool === toolId} onClick={() => setActiveTool(toolId)}>
+                  <Icon className="w-3.5 h-3.5" /> {lbl}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+          <SideSection title="Couleur & Épaisseur">
+            <label className="flex items-center justify-between">
+              <span>Couleur du trait</span>
+              <input
+                type="color"
+                value={drawColor}
+                onChange={(e) => setDrawColor(e.target.value)}
+                className="w-7 h-6 border-0 bg-transparent cursor-pointer"
+              />
+            </label>
+            <label className="block space-y-1">
+              <div className="flex justify-between">
+                <span>Épaisseur</span>
+                <span>{drawWidthPt} pt</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={14}
+                step={0.5}
+                value={drawWidthPt}
+                onChange={(e) => setDrawWidthPt(Number(e.target.value))}
+                className="w-full"
+              />
+            </label>
+            <SideBtn
+              className="w-full justify-center"
+              onClick={() => {
+                const lastDraw = [...doc.elements]
+                  .reverse()
+                  .find((e) => e.pageIndex === activePageIndex && e.type === 'drawing');
+                if (lastDraw) {
+                  mutateDoc(
+                    (prev) => ({ ...prev, elements: prev.elements.filter((e) => e.id !== lastDraw.id) }),
+                    'Gommer dernier tracé'
+                  );
+                }
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Gommer dernier tracé
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+
+      {/* 6. FORMES */}
+      {activeRibbonTab === 'formes' && (
+        <>
+          <SideSection title="Formes géométriques & Diagrammes">
+            <div className="grid grid-cols-2 gap-1.5">
+              {SHAPE_GALLERY.map((s) => (
+                <button
+                  key={s.kind}
+                  onClick={() => insertShape(s.kind, s.label)}
+                  title={`${s.group} : ${s.label}`}
+                  className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 hover:border-blue-500 hover:bg-[var(--bs-surface-alt)] flex items-center gap-2 text-left transition"
+                >
+                  <div className="w-5 h-5 shrink-0">
+                    <ShapeSvgRenderer kind={s.kind} fill="#DBEAFE" stroke="#2563EB" strokeWidthPt={1.5} />
+                  </div>
+                  <span className="text-[11px] font-medium truncate">{s.label}</span>
+                </button>
+              ))}
+            </div>
+          </SideSection>
+
+          <SideSection title="Arrangement & Calques">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={groupSelectedElements} disabled={selectedElementIds.length < 2}>
+                <Group className="w-3.5 h-3.5" /> Grouper
+              </SideBtn>
+              <SideBtn onClick={ungroupSelectedElements} disabled={selectedElementIds.length === 0}>
+                <Ungroup className="w-3.5 h-3.5" /> Dissocier
+              </SideBtn>
+              <SideBtn onClick={() => alignSelectedElements('center')} disabled={selectedElementIds.length === 0}>
+                <AlignCenter className="w-3.5 h-3.5" /> Centrer
+              </SideBtn>
+              <SideBtn onClick={() => selectedElement && reorderElementZ(selectedElement.id, 'front')} disabled={!selectedElement}>
+                <ArrowUp className="w-3.5 h-3.5" /> 1er plan
+              </SideBtn>
+              <SideBtn onClick={() => selectedElement && reorderElementZ(selectedElement.id, 'back')} disabled={!selectedElement}>
+                <ArrowDown className="w-3.5 h-3.5" /> Arrière
+              </SideBtn>
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 7. IMAGES */}
+      {activeRibbonTab === 'images' && (
+        <>
+          <SideSection title="Importer & Remplacer">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={() => imageUploadRef.current?.click()}>
+                <ImageIcon className="w-3.5 h-3.5" /> Importer
+              </SideBtn>
+              <SideBtn disabled={!selectedElement || selectedElement.type !== 'image'} onClick={() => replaceImgRef.current?.click()}>
+                <RefreshCw className="w-3.5 h-3.5" /> Remplacer
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Cadres photo">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['none', 'rounded', 'circle', 'oval', 'polaroid', 'editorial', 'double', 'shadow'] as ImageFramePreset[]).map((fr) => (
+                <SideBtn
+                  key={fr}
+                  disabled={!selectedElement || selectedElement.type !== 'image'}
+                  active={selectedElement?.imageData?.frame === fr}
+                  onClick={() =>
+                    selectedElement?.imageData &&
+                    updateCanvasElement(selectedElement.id, { imageData: { ...selectedElement.imageData, frame: fr } }, `Cadre ${fr}`)
+                  }
+                >
+                  {fr}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+          <SideSection title="Habillage & Symétrie">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['in-front', 'Devant'],
+                  ['behind', 'Derrière'],
+                  ['top-bottom', 'Haut/Bas'],
+                  ['square', 'Encadré'],
+                ] as [WrapMode, string][]
+              ).map(([wm, lbl]) => (
+                <SideBtn
+                  key={wm}
+                  disabled={!selectedElement}
+                  active={selectedElement?.wrapMode === wm}
+                  onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { wrapMode: wm }, `Habillage ${lbl}`)}
+                >
+                  {lbl}
+                </SideBtn>
+              ))}
+              <SideBtn disabled={!selectedElement} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipX: !selectedElement.flipX }, 'Miroir H')}>
+                <FlipHorizontal className="w-3.5 h-3.5" /> Miroir H
+              </SideBtn>
+              <SideBtn disabled={!selectedElement} onClick={() => selectedElement && updateCanvasElement(selectedElement.id, { flipY: !selectedElement.flipY }, 'Miroir V')}>
+                <FlipVertical className="w-3.5 h-3.5" /> Miroir V
+              </SideBtn>
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 8. TABLEAUX */}
+      {activeRibbonTab === 'tableaux' && (
+        <>
+          <SideSection title="Insérer un tableau">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-[11px] text-[var(--bs-muted)]">Lignes</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={25}
+                  value={tableRows}
+                  onChange={(e) => setTableRows(Number(e.target.value))}
+                  className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-[var(--bs-muted)]">Colonnes</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={tableCols}
+                  onChange={(e) => setTableCols(Number(e.target.value))}
+                  className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={() => insertTable(false, 'academic')}>
+                <Table2 className="w-3.5 h-3.5" /> Fluide
+              </SideBtn>
+              <SideBtn onClick={() => insertTable(true, 'modern')}>
+                <Layers className="w-3.5 h-3.5" /> Libre
+              </SideBtn>
+              <SideBtn className="col-span-2 justify-center" onClick={() => csvUploadRef.current?.click()}>
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Importer CSV
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Styles prédéfinis">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['simple', 'academic', 'modern', 'colorful', 'minimal', 'comparative', 'pedagogical'] as TablePreset[]).map((preset) => (
+                <SideBtn
+                  key={preset}
+                  onClick={() => {
+                    if (selectedBlock?.type === 'table' && selectedBlock.table) {
+                      updateBlock(selectedBlock.id, { table: { ...selectedBlock.table, preset } }, `Style tableau ${preset}`);
+                    } else if (selectedElement?.type === 'table' && selectedElement.tableData) {
+                      updateCanvasElement(selectedElement.id, { tableData: { ...selectedElement.tableData, preset } }, `Style tableau ${preset}`);
+                    } else {
+                      insertTable(false, preset);
+                    }
+                  }}
+                >
+                  {preset}
+                </SideBtn>
+              ))}
+            </div>
+            <SideBtn
+              className="w-full justify-center"
+              disabled={selectedBlock?.type !== 'table' && selectedElement?.type !== 'table'}
+              onClick={() => setActiveModal('table-edit')}
+            >
+              Éditer cellules &amp; trier
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+
+      {/* 9. GRAPHIQUES */}
+      {activeRibbonTab === 'graphiques' && (
+        <>
+          <SideSection title="Graphiques vectoriels">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['column', 'Colonnes'],
+                  ['bar', 'Barres'],
+                  ['line', 'Courbes'],
+                  ['area', 'Aires'],
+                  ['pie', 'Circulaire'],
+                  ['donut', 'Anneau'],
+                  ['radar', 'Radar'],
+                ] as [ChartType, string][]
+              ).map(([ct, lbl]) => (
+                <SideBtn key={ct} onClick={() => insertChart(ct, `Graphique ${lbl}`)}>
+                  <PieChart className="w-3.5 h-3.5" /> {lbl}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+          <SideSection title="Données">
+            <SideBtn className="w-full justify-center" disabled={selectedElement?.type !== 'chart'} onClick={() => setActiveModal('chart-edit')}>
+              Éditer les données du graphique
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+
+      {/* 10. RÉFÉRENCES */}
+      {activeRibbonTab === 'references' && (
+        <>
+          <SideSection title="Chapitres & Sommaire">
+            <div className="space-y-1.5">
+              <SideBtn
+                className="w-full justify-start"
+                onClick={() => {
+                  const name = window.prompt('Titre du nouveau chapitre :', 'Nouveau Chapitre');
+                  if (name) {
+                    const res = addChapterToDocument(doc, name);
+                    mutateDoc(() => res.doc, `Ajout chapitre ${name}`);
+                    showToast(`Chapitre « ${name} » créé`);
+                  }
+                }}
+              >
+                <BookMarked className="w-3.5 h-3.5" /> Nouveau chapitre
+              </SideBtn>
+              <SideBtn
+                className="w-full justify-start"
+                onClick={() => {
+                  const hasToc = doc.flow.some((b) => b.type === 'toc');
+                  if (hasToc) {
+                    showToast('Sommaire actualisé automatiquement selon la pagination');
+                  } else {
+                    const tocBlk: FlowBlock = {
+                      id: createId('toc'),
+                      sectionId: doc.sections[0].id,
+                      type: 'toc',
+                      styleId: 'body',
+                      runs: [],
+                      tocConfig: { title: 'Sommaire', maxLevel: 3, showPageNumbers: true, leaderDots: true, detailed: true },
+                    };
+                    mutateDoc((prev) => ({ ...prev, flow: [tocBlk, ...prev.flow] }), 'Insertion sommaire');
+                    showToast('Sommaire automatique inséré en tête de livre');
+                  }
+                }}
+              >
+                Sommaire automatique
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="En-têtes, Pieds & Appareil critique">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn active={activeSection.header.enabled} onClick={() => updateSection({ header: { ...activeSection.header, enabled: !activeSection.header.enabled } }, 'En-tête')}>
+                En-tête
+              </SideBtn>
+              <SideBtn active={activeSection.footer.enabled} onClick={() => updateSection({ footer: { ...activeSection.footer, enabled: !activeSection.footer.enabled } }, 'Pied')}>
+                Pied de page
+              </SideBtn>
+              <SideBtn className="col-span-2 justify-center" active={activeSection.differentFirstPage} onClick={() => updateSection({ differentFirstPage: !activeSection.differentFirstPage }, '1re page isolée')}>
+                1re page différente
+              </SideBtn>
+              <SideBtn className="col-span-2 justify-center" onClick={() => setActiveModal('notes-biblio')}>
+                <BookmarkPlus className="w-3.5 h-3.5" /> Notes, Biblio, Glossaire &amp; Index
+              </SideBtn>
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 11. RÉVISION */}
+      {activeRibbonTab === 'revision' && (
+        <>
+          <SideSection title="Qualité & Typographie">
+            <div className="space-y-1.5">
+              <SideBtn className="w-full justify-start" onClick={() => setActiveModal('preflight')}>
+                Lancer le contrôle prépresse
+              </SideBtn>
+              <SideBtn
+                className="w-full justify-start"
+                onClick={() => {
+                  mutateDoc((prev) => autoFixTypography(autoFixTypography(prev, 'fix-double-spaces'), 'fix-fr-punctuation'), 'Correction typographique FR');
+                  showToast('Typographie française normalisée');
+                }}
+              >
+                Corriger typographie FR
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Commentaires & Versions">
+            <div className="space-y-1.5">
+              <SideBtn className="w-full justify-start" onClick={() => setActiveModal('notes-biblio')}>
+                Commentaires ({doc.comments.length})
+              </SideBtn>
+              <SideBtn className="w-full justify-start" onClick={() => createManualSnapshot(`Point ${new Date().toLocaleTimeString('fr-FR')}`)}>
+                Créer un instantané
+              </SideBtn>
+              <SideBtn className="w-full justify-start" onClick={() => setActiveModal('history')}>
+                Comparer / Restaurer version
+              </SideBtn>
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 12. AFFICHAGE */}
+      {activeRibbonTab === 'affichage' && (
+        <>
+          <SideSection title="Mode d’affichage">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['single', 'Page seule'],
+                  ['facing', 'Vis-à-vis'],
+                  ['grid', 'Multi-pages'],
+                  ['flow', 'Flux continu'],
+                ] as const
+              ).map(([vm, lbl]) => (
+                <SideBtn key={vm} active={preferences.viewMode === vm} onClick={() => updatePreferences({ viewMode: vm })}>
+                  {lbl}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+          <SideSection title="Zoom">
+            <div className="flex items-center gap-1.5">
+              <SideBtn onClick={() => updatePreferences({ zoom: Math.max(0.35, Number((preferences.zoom - 0.1).toFixed(2))) })}>
+                <ZoomOut className="w-3.5 h-3.5" />
+              </SideBtn>
+              <span className="flex-1 text-center font-bold">{Math.round(preferences.zoom * 100)}%</span>
+              <SideBtn onClick={() => updatePreferences({ zoom: Math.min(2.2, Number((preferences.zoom + 0.1).toFixed(2))) })}>
+                <ZoomIn className="w-3.5 h-3.5" />
+              </SideBtn>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <SideBtn onClick={() => updatePreferences({ zoom: 0.85 })}>Ajuster</SideBtn>
+              <SideBtn onClick={() => updatePreferences({ zoom: 1 })}>100%</SideBtn>
+              <SideBtn
+                onClick={() => {
+                  if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.();
+                  else void document.exitFullscreen?.();
+                }}
+              >
+                <Maximize2 className="w-3 h-3" /> Écran
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Repères & Thème">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn active={preferences.showRulers} onClick={() => updatePreferences({ showRulers: !preferences.showRulers })}>
+                <Ruler className="w-3.5 h-3.5" /> Règles
+              </SideBtn>
+              <SideBtn active={preferences.showGrid} onClick={() => updatePreferences({ showGrid: !preferences.showGrid })}>
+                <Grid className="w-3.5 h-3.5" /> Grille
+              </SideBtn>
+              <SideBtn active={preferences.snapToGrid} onClick={() => updatePreferences({ snapToGrid: !preferences.snapToGrid })}>
+                Magnétisme
+              </SideBtn>
+              <SideBtn active={preferences.showMargins} onClick={() => updatePreferences({ showMargins: !preferences.showMargins })}>
+                Marges
+              </SideBtn>
+              <SideBtn active={preferences.showSafetyZone} onClick={() => updatePreferences({ showSafetyZone: !preferences.showSafetyZone })}>
+                Sécurité
+              </SideBtn>
+              <SideBtn active={preferences.showBleed} onClick={() => updatePreferences({ showBleed: !preferences.showBleed })}>
+                Fonds perdus
+              </SideBtn>
+              <SideBtn className="col-span-2 justify-center" onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}>
+                {preferences.uiTheme === 'dark' ? 'Passer au mode clair' : 'Passer au mode sombre'}
+              </SideBtn>
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 13. ANIMATION ET PRÉSENTATION */}
+      {activeRibbonTab === 'animation' && (
+        <>
+          <SideSection title="Diaporama">
+            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('presentation')}>
+              <Play className="w-3.5 h-3.5 text-blue-600" /> Lancer la présentation
+            </SideBtn>
+          </SideSection>
+          <SideSection title="Transition de la page">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['none', 'fade', 'slide', 'zoom'] as const).map((tr) => (
+                <SideBtn
+                  key={tr}
+                  active={(activePage?.meta?.transition ?? 'none') === tr}
+                  onClick={() => {
+                    mutateDoc((prev) => {
+                      const metas = [...prev.pageMetas];
+                      while (metas.length <= activePageIndex) {
+                        metas.push({ id: `page-${metas.length + 1}`, sectionId: activeSection.id });
+                      }
+                      metas[activePageIndex] = { ...metas[activePageIndex], transition: tr };
+                      return { ...prev, pageMetas: metas };
+                    }, `Transition ${tr}`);
+                  }}
+                >
+                  {tr === 'none' ? 'Aucune' : tr === 'fade' ? 'Fondu' : tr === 'slide' ? 'Glissement' : 'Zoom'}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+          <SideSection title="Animation de l’objet (hors PDF)">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['none', 'fade', 'slide-up', 'slide-left', 'zoom'] as const).map((eff) => (
+                <SideBtn
+                  key={eff}
+                  disabled={!selectedElement}
+                  active={selectedElement?.animation?.effect === eff}
+                  onClick={() =>
+                    selectedElement &&
+                    updateCanvasElement(selectedElement.id, { animation: { effect: eff, order: 1, durationMs: 450 } }, `Animation ${eff}`)
+                  }
+                >
+                  {eff === 'none' ? 'Aucune' : eff}
+                </SideBtn>
+              ))}
+            </div>
+          </SideSection>
+        </>
+      )}
+
+      {/* 14. EXPORTATION */}
+      {activeRibbonTab === 'exportation' && (
+        <>
+          <SideSection title="PDF Professionnel">
+            <div className="space-y-1.5">
+              <SideBtn
+                className="w-full justify-start"
+                onClick={async () => {
+                  const bytes = await exportDocumentToPdfBytes(doc, {
+                    preset: 'standard',
+                    includeCover: true,
+                    includeCropMarks: false,
+                    includeBleed: false,
+                    includeClickableToc: true,
+                  });
+                  triggerDownload(pdfBytesToBlob(bytes), `${doc.title}.pdf`);
+                  showToast('PDF Standard exporté avec sommaire cliquable');
+                }}
+              >
+                <FileDown className="w-3.5 h-3.5 text-rose-600" /> PDF Standard
+              </SideBtn>
+              <SideBtn
+                className="w-full justify-start"
+                onClick={async () => {
+                  const bytes = await exportDocumentToPdfBytes(doc, {
+                    preset: 'print',
+                    includeCover: true,
+                    includeCropMarks: true,
+                    includeBleed: true,
+                    includeClickableToc: true,
+                  });
+                  triggerDownload(pdfBytesToBlob(bytes), `${doc.title}-imprimerie.pdf`);
+                  showToast('PDF Imprimerie (fonds perdus + traits de coupe) exporté');
+                }}
+              >
+                <Printer className="w-3.5 h-3.5 text-blue-600" /> PDF Imprimeur
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Bureautique & Projet">
+            <div className="space-y-1.5">
+              <SideBtn
+                className="w-full justify-start"
+                onClick={async () => {
+                  const blob = await exportDocumentToDocxBlob(doc);
+                  triggerDownload(blob, `${doc.title}.docx`);
+                  showToast('Document Word (.docx) exporté');
+                }}
+              >
+                Export Word (.docx)
+              </SideBtn>
+              <SideBtn
+                className="w-full justify-start"
+                onClick={async () => {
+                  const blob = await exportDocumentToPptxBlob(doc);
+                  triggerDownload(blob, `${doc.title}.pptx`);
+                  showToast('Présentation PowerPoint (.pptx) exportée');
+                }}
+              >
+                Export PowerPoint (.pptx)
+              </SideBtn>
+              <SideBtn
+                className="w-full justify-start"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+                  triggerDownload(blob, `${doc.title}.bookstudio.json`);
+                  showToast('Projet BookStudio sauvegardé en fichier local');
+                }}
+              >
+                Sauvegarde projet (.json)
+              </SideBtn>
+            </div>
+          </SideSection>
+          <SideSection title="Options avancées">
+            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('export')}>
+              Ouvrir la boîte d’export complète
+            </SideBtn>
+          </SideSection>
+        </>
+      )}
+    </div>
+  );
+};

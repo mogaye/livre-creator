@@ -109,6 +109,8 @@ interface BookStudioContextValue {
   setActiveRibbonTab: (tab: RibbonTabId) => void;
   ribbonCollapsed: boolean;
   setRibbonCollapsed: (v: boolean) => void;
+  leftDockMode: 'tools' | 'nav';
+  setLeftDockMode: (m: 'tools' | 'nav') => void;
   leftTab: LeftSidebarTab;
   setLeftTab: (t: LeftSidebarTab) => void;
   rightTab: RightInspectorTab;
@@ -190,6 +192,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [activeRibbonTab, setActiveRibbonTab] = useState<RibbonTabId>('accueil');
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
+  const [leftDockMode, setLeftDockMode] = useState<'tools' | 'nav'>('nav');
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('thumbnails');
   const [rightTab, setRightTab] = useState<RightInspectorTab>('properties');
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
@@ -887,6 +890,8 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setActiveRibbonTab,
         ribbonCollapsed,
         setRibbonCollapsed,
+        leftDockMode,
+        setLeftDockMode,
         leftTab,
         setLeftTab,
         rightTab,

@@ -69,43 +69,46 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
       style={{ width: `${widthPx}px` }}
       className="no-print border-l border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden"
     >
-      {/* Onglets inspecteur + bouton Replier */}
-      <div className="flex items-center gap-1 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 shrink-0">
+      {/* En-tête compact + bouton Replier */}
+      <div className="h-9 px-3 border-b border-[var(--bs-border)] flex items-center justify-between bg-[var(--bs-surface-alt)]/55 shrink-0">
         {onCollapse && (
           <button
             onClick={onCollapse}
             title="Replier le panneau droit"
-            className="p-1.5 rounded-lg text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] transition shrink-0"
+            className="p-1 rounded-md text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] transition shrink-0"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         )}
-        <div className="grid grid-cols-3 gap-1 flex-1">
-          {(
-            [
-              { id: 'properties', label: 'Propriétés', icon: Sliders },
-              { id: 'styles', label: 'Styles', icon: Paintbrush },
-              { id: 'layers', label: 'Calques', icon: Layers },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = rightTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setRightTab(tab.id)}
-                className={`py-1.5 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition ${
-                  active
-                    ? 'bg-blue-600 text-white font-semibold shadow-2xs'
-                    : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
-                }`}
-              >
-                <Icon className="w-3 h-3 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <span className="text-[11px] font-semibold text-[var(--bs-text)]">Inspecteur</span>
+      </div>
+
+      {/* Onglets inspecteur pleine largeur sans troncature */}
+      <div className="grid grid-cols-3 gap-1 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 shrink-0">
+        {(
+          [
+            { id: 'properties', label: 'Propriétés', icon: Sliders },
+            { id: 'styles', label: 'Styles', icon: Paintbrush },
+            { id: 'layers', label: 'Calques', icon: Layers },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = rightTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setRightTab(tab.id)}
+              className={`py-1.5 px-1 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition ${
+                active
+                  ? 'bg-blue-600 text-white font-semibold shadow-2xs'
+                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
+              }`}
+            >
+              <Icon className="w-3 h-3 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
