@@ -1,0 +1,17 @@
+# Dépendances & builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Logs & caches
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.vite/
+
+# Éditeurs & OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

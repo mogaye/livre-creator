@@ -1,0 +1,953 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  BookDocument,
+  CanvasElement,
+  FlowBlock,
+  LibraryAsset,
+  ProjectStatus,
+  StyleDefinition,
+  TextRun,
+  UIPreferences,
+} from '../core/model/types';
+import { createBlankDocument, createDefaultPreferences, createId } from '../core/model/defaults';
+import { HistoryManager } from '../core/history/historyManager';
+import { paginateDocument, type DocumentLayoutResult } from '../core/layout/paginator';
+import {
+  deleteLibraryAsset,
+  deleteProject,
+  estimateStorageBytes,
+  listLibraryAssets,
+  listProjects,
+  loadPreferences,
+  saveLibraryAsset,
+  savePreferences,
+  saveProject,
+} from '../core/storage/indexedDbStorage';
+import { PROJECT_TEMPLATES } from '../core/templates/templates';
+import { createSnapshot } from '../core/editorial/editorialTools';
+
+export type RibbonTabId =
+  | 'accueil'
+  | 'insertion'
+  | 'mise-en-page'
+  | 'conception'
+  | 'dessin'
+  | 'formes'
+  | 'images'
+  | 'tableaux'
+  | 'graphiques'
+  | 'references'
+  | 'revision'
+  | 'affichage'
+  | 'animation'
+  | 'exportation';
+
+export type LeftSidebarTab =
+  | 'thumbnails'
+  | 'chapters'
+  | 'headings'
+  | 'sections'
+  | 'images'
+  | 'tables'
+  | 'bookmarks'
+  | 'library';
+
+export type RightInspectorTab = 'properties' | 'styles' | 'layers';
+
+export type ActiveTool =
+  | 'select'
+  | 'text'
+  | 'pencil'
+  | 'pen'
+  | 'brush'
+  | 'highlighter'
+  | 'line'
+  | 'arrow'
+  | 'connector';
+
+export type ModalKind =
+  | 'none'
+  | 'new-project'
+  | 'find-replace'
+  | 'equation'
+  | 'cover-studio'
+  | 'ai-assistant'
+  | 'preflight'
+  | 'export'
+  | 'presentation'
+  | 'preferences'
+  | 'history'
+  | 'table-edit'
+  | 'chart-edit'
+  | 'notes-biblio'
+  | 'shortcuts';
+
+interface BookStudioContextValue {
+  screen: 'dashboard' | 'editor';
+  setScreen: (s: 'dashboard' | 'editor') => void;
+  projects: BookDocument[];
+  storageInfo: { usedBytes: number; quotaBytes: number };
+  libraryAssets: LibraryAsset[];
+  preferences: UIPreferences;
+  updatePreferences: (patch: Partial<UIPreferences>) => void;
+
+  doc: BookDocument;
+  layout: DocumentLayoutResult;
+  autoSaveStatus: 'saved' | 'saving' | 'dirty';
+
+  // Navigation & sélections
+  activePageIndex: number;
+  setActivePageIndex: (idx: number) => void;
+  selectedBlockId: string | null;
+  setSelectedBlockId: (id: string | null) => void;
+  selectedElementIds: string[];
+  setSelectedElementIds: (ids: string[]) => void;
+  toggleElementSelection: (id: string, additive: boolean) => void;
+
+  // UI Chrome
+  activeRibbonTab: RibbonTabId;
+  setActiveRibbonTab: (tab: RibbonTabId) => void;
+  ribbonCollapsed: boolean;
+  setRibbonCollapsed: (v: boolean) => void;
+  leftTab: LeftSidebarTab;
+  setLeftTab: (t: LeftSidebarTab) => void;
+  rightTab: RightInspectorTab;
+  setRightTab: (t: RightInspectorTab) => void;
+  activeTool: ActiveTool;
+  setActiveTool: (t: ActiveTool) => void;
+  drawColor: string;
+  setDrawColor: (c: string) => void;
+  drawWidthPt: number;
+  setDrawWidthPt: (w: number) => void;
+  activeModal: ModalKind;
+  setActiveModal: (m: ModalKind) => void;
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+
+  // Mutations & Undo/Redo
+  mutateDoc: (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory?: boolean) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel?: string;
+  redoLabel?: string;
+  historyTrail: { label: string; timestamp: string }[];
+  saveNow: () => Promise<void>;
+  createManualSnapshot: (label: string) => void;
+
+  // Actions Projets
+  openProject: (project: BookDocument) => void;
+  createNewProject: (project: BookDocument) => Promise<void>;
+  duplicateProject: (project: BookDocument) => Promise<void>;
+  renameProject: (id: string, newTitle: string) => Promise<void>;
+  updateProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
+  toggleProjectFavorite: (id: string) => Promise<void>;
+  removeProject: (id: string) => Promise<void>;
+  refreshProjects: () => Promise<void>;
+
+  // Actions Blocs & Éléments
+  updateBlock: (blockId: string, patch: Partial<FlowBlock>, label?: string) => void;
+  insertBlockAfter: (afterBlockId: string | null, newBlock: FlowBlock, label?: string) => void;
+  deleteBlock: (blockId: string) => void;
+  addCanvasElement: (el: CanvasElement, label?: string) => void;
+  updateCanvasElement: (id: string, patch: Partial<CanvasElement>, label?: string) => void;
+  deleteSelectedElements: () => void;
+  copySelectedElements: () => void;
+  cutSelectedElements: () => void;
+  pasteElements: () => void;
+  duplicateSelectedElements: () => void;
+  groupSelectedElements: () => void;
+  ungroupSelectedElements: () => void;
+  alignSelectedElements: (align: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
+  reorderElementZ: (id: string, dir: 'front' | 'forward' | 'backward' | 'back') => void;
+  updateRunFormattingForBlock: (blockId: string, patch: Partial<TextRun>) => void;
+  applyStyleToBlock: (blockId: string, style: StyleDefinition) => void;
+
+  // Bibliothèque personnelle
+  saveToPersonalLibrary: (asset: Omit<LibraryAsset, 'id' | 'createdAt'>) => Promise<void>;
+  removeFromPersonalLibrary: (id: string) => Promise<void>;
+}
+
+const BookStudioContext = createContext<BookStudioContextValue | null>(null);
+
+export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [screen, setScreen] = useState<'dashboard' | 'editor'>('dashboard');
+  const [projects, setProjects] = useState<BookDocument[]>([]);
+  const [storageInfo, setStorageInfo] = useState({ usedBytes: 0, quotaBytes: 500 * 1024 * 1024 });
+  const [libraryAssets, setLibraryAssets] = useState<LibraryAsset[]>([]);
+  const [preferences, setPreferences] = useState<UIPreferences>(() => loadPreferences(createDefaultPreferences()));
+
+  const [doc, setDoc] = useState<BookDocument>(() => createBlankDocument('Mon Premier Livre'));
+  const historyRef = useRef(new HistoryManager(80));
+  const [historyTick, setHistoryTick] = useState(0);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
+
+  const [activePageIndex, setActivePageIndex] = useState(0);
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const [selectedElementIds, setSelectedElementIds] = useState<string[]>([]);
+  const [clipboardElements, setClipboardElements] = useState<CanvasElement[]>([]);
+
+  const [activeRibbonTab, setActiveRibbonTab] = useState<RibbonTabId>('accueil');
+  const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
+  const [leftTab, setLeftTab] = useState<LeftSidebarTab>('thumbnails');
+  const [rightTab, setRightTab] = useState<RightInspectorTab>('properties');
+  const [activeTool, setActiveTool] = useState<ActiveTool>('select');
+  const [drawColor, setDrawColor] = useState('#1E3A5F');
+  const [drawWidthPt, setDrawWidthPt] = useState(2.2);
+  const [activeModal, setActiveModal] = useState<ModalKind>('none');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const t = setTimeout(() => setToastMessage(null), 3200);
+    return () => clearTimeout(t);
+  }, [toastMessage]);
+
+  // Synchroniser la classe dark et la couleur d'accent
+  useEffect(() => {
+    const root = document.documentElement;
+    if (preferences.uiTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    root.style.setProperty('--bs-accent', preferences.accentColor);
+    savePreferences(preferences);
+  }, [preferences]);
+
+  const updatePreferences = useCallback((patch: Partial<UIPreferences>) => {
+    setPreferences((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const refreshProjects = useCallback(async () => {
+    const list = await listProjects();
+    if (list.length === 0) {
+      // Pré-remplir 2 exemples éditoriaux riches à la première ouverture
+      const mathSample = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+      const novelSample = PROJECT_TEMPLATES.find((t) => t.id === 'classic-novel')!.build();
+      await saveProject(mathSample);
+      await saveProject(novelSample);
+      setProjects([mathSample, novelSample]);
+    } else {
+      setProjects(list);
+    }
+    const assets = await listLibraryAssets();
+    setLibraryAssets(assets);
+    const est = await estimateStorageBytes();
+    setStorageInfo(est);
+  }, []);
+
+  useEffect(() => {
+    void refreshProjects();
+  }, [refreshProjects]);
+
+  const layout = useMemo(() => paginateDocument(doc), [doc]);
+
+  // Ajuster activePageIndex si le document rétrécit
+  useEffect(() => {
+    if (activePageIndex >= layout.pages.length) {
+      setActivePageIndex(Math.max(0, layout.pages.length - 1));
+    }
+  }, [layout.pages.length, activePageIndex]);
+
+  // Auto-save asynchrone dans IndexedDB
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestDocRef = useRef(doc);
+  latestDocRef.current = doc;
+
+  const saveNow = useCallback(async () => {
+    if (screen !== 'editor') return;
+    setAutoSaveStatus('saving');
+    await saveProject(latestDocRef.current);
+    setProjects((prev) => {
+      const idx = prev.findIndex((p) => p.id === latestDocRef.current.id);
+      if (idx === -1) return [latestDocRef.current, ...prev];
+      const next = [...prev];
+      next[idx] = latestDocRef.current;
+      return next;
+    });
+    const est = await estimateStorageBytes();
+    setStorageInfo(est);
+    setAutoSaveStatus('saved');
+  }, [screen]);
+
+  const mutateDoc = useCallback(
+    (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory = false) => {
+      setDoc((prev) => {
+        const next = updater(prev);
+        if (next === prev) return prev;
+        if (!skipHistory) {
+          historyRef.current.push(prev, label);
+          setHistoryTick((t) => t + 1);
+        }
+        return { ...next, updatedAt: new Date().toISOString() };
+      });
+      setAutoSaveStatus('dirty');
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (screen !== 'editor' || autoSaveStatus !== 'dirty') return;
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(() => {
+      void saveNow();
+    }, preferences.autoSaveIntervalMs);
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, [doc, screen, autoSaveStatus, preferences.autoSaveIntervalMs, saveNow]);
+
+  const undo = useCallback(() => {
+    const res = historyRef.current.undo(latestDocRef.current);
+    if (!res) return;
+    setDoc(res.document);
+    setHistoryTick((t) => t + 1);
+    setAutoSaveStatus('dirty');
+    showToast(`Annulé : ${res.label}`);
+  }, [showToast]);
+
+  const redo = useCallback(() => {
+    const res = historyRef.current.redo(latestDocRef.current);
+    if (!res) return;
+    setDoc(res.document);
+    setHistoryTick((t) => t + 1);
+    setAutoSaveStatus('dirty');
+    showToast(`Rétabli : ${res.label}`);
+  }, [showToast]);
+
+  const createManualSnapshot = useCallback(
+    (label: string) => {
+      const snap = createSnapshot(latestDocRef.current, label);
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          snapshots: [snap, ...prev.snapshots].slice(0, 25),
+        }),
+        `Version : ${label}`
+      );
+      showToast(`Instantané « ${label} » enregistré`);
+    },
+    [mutateDoc, showToast]
+  );
+
+  const openProject = useCallback((project: BookDocument) => {
+    historyRef.current.clear();
+    setHistoryTick((t) => t + 1);
+    setDoc(structuredClone(project));
+    setActivePageIndex(0);
+    setSelectedBlockId(project.flow[0]?.id ?? null);
+    setSelectedElementIds([]);
+    setAutoSaveStatus('saved');
+    setScreen('editor');
+  }, []);
+
+  const createNewProject = useCallback(
+    async (project: BookDocument) => {
+      await saveProject(project);
+      await refreshProjects();
+      openProject(project);
+    },
+    [openProject, refreshProjects]
+  );
+
+  const duplicateProject = useCallback(
+    async (project: BookDocument) => {
+      const copy: BookDocument = {
+        ...structuredClone(project),
+        id: createId('doc'),
+        title: `${project.title} (Copie)`,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await saveProject(copy);
+      await refreshProjects();
+      showToast('Projet dupliqué');
+    },
+    [refreshProjects, showToast]
+  );
+
+  const renameProject = useCallback(
+    async (id: string, newTitle: string) => {
+      const target = projects.find((p) => p.id === id);
+      if (!target || !newTitle.trim()) return;
+      await saveProject({ ...target, title: newTitle.trim() });
+      if (doc.id === id) {
+        setDoc((prev) => ({ ...prev, title: newTitle.trim() }));
+      }
+      await refreshProjects();
+    },
+    [projects, doc.id, refreshProjects]
+  );
+
+  const updateProjectStatus = useCallback(
+    async (id: string, status: ProjectStatus) => {
+      const target = projects.find((p) => p.id === id);
+      if (!target) return;
+      await saveProject({ ...target, status });
+      if (doc.id === id) {
+        setDoc((prev) => ({ ...prev, status }));
+      }
+      await refreshProjects();
+    },
+    [projects, doc.id, refreshProjects]
+  );
+
+  const toggleProjectFavorite = useCallback(
+    async (id: string) => {
+      const target = projects.find((p) => p.id === id);
+      if (!target) return;
+      await saveProject({ ...target, isFavorite: !target.isFavorite });
+      await refreshProjects();
+    },
+    [projects, refreshProjects]
+  );
+
+  const removeProject = useCallback(
+    async (id: string) => {
+      await deleteProject(id);
+      await refreshProjects();
+      showToast('Projet supprimé');
+    },
+    [refreshProjects, showToast]
+  );
+
+  const toggleElementSelection = useCallback((id: string, additive: boolean) => {
+    setSelectedBlockId(null);
+    setSelectedElementIds((prev) => {
+      if (!additive) return [id];
+      return prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    });
+  }, []);
+
+  const updateBlock = useCallback(
+    (blockId: string, patch: Partial<FlowBlock>, label = 'Modification texte') => {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          flow: prev.flow.map((b) => (b.id === blockId ? { ...b, ...patch } : b)),
+        }),
+        label
+      );
+    },
+    [mutateDoc]
+  );
+
+  const insertBlockAfter = useCallback(
+    (afterBlockId: string | null, newBlock: FlowBlock, label = 'Insertion bloc') => {
+      mutateDoc((prev) => {
+        const idx = afterBlockId ? prev.flow.findIndex((b) => b.id === afterBlockId) : prev.flow.length - 1;
+        const nextFlow = [...prev.flow];
+        nextFlow.splice(idx >= 0 ? idx + 1 : nextFlow.length, 0, newBlock);
+        return { ...prev, flow: nextFlow };
+      }, label);
+      setSelectedBlockId(newBlock.id);
+      setSelectedElementIds([]);
+    },
+    [mutateDoc]
+  );
+
+  const deleteBlock = useCallback(
+    (blockId: string) => {
+      mutateDoc((prev) => {
+        if (prev.flow.length <= 1) return prev;
+        const idx = prev.flow.findIndex((b) => b.id === blockId);
+        const nextFlow = prev.flow.filter((b) => b.id !== blockId);
+        const fallback = nextFlow[Math.max(0, idx - 1)]?.id ?? null;
+        setSelectedBlockId(fallback);
+        return { ...prev, flow: nextFlow };
+      }, 'Suppression bloc');
+    },
+    [mutateDoc]
+  );
+
+  const addCanvasElement = useCallback(
+    (el: CanvasElement, label = `Ajout ${el.layerName}`) => {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: [...prev.elements, el],
+        }),
+        label
+      );
+      setSelectedElementIds([el.id]);
+      setSelectedBlockId(null);
+    },
+    [mutateDoc]
+  );
+
+  const updateCanvasElement = useCallback(
+    (id: string, patch: Partial<CanvasElement>, label = 'Modification objet') => {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+        }),
+        label
+      );
+    },
+    [mutateDoc]
+  );
+
+  const deleteSelectedElements = useCallback(() => {
+    if (selectedElementIds.length === 0) return;
+    const setIds = new Set(selectedElementIds);
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: prev.elements.filter((el) => !setIds.has(el.id) || el.locked),
+      }),
+      'Suppression objet(s)'
+    );
+    setSelectedElementIds([]);
+  }, [selectedElementIds, mutateDoc]);
+
+  const copySelectedElements = useCallback(() => {
+    const items = doc.elements.filter((el) => selectedElementIds.includes(el.id));
+    if (items.length === 0) return;
+    setClipboardElements(structuredClone(items));
+    showToast(`${items.length} élément(s) copié(s)`);
+  }, [doc.elements, selectedElementIds, showToast]);
+
+  const cutSelectedElements = useCallback(() => {
+    const items = doc.elements.filter((el) => selectedElementIds.includes(el.id) && !el.locked);
+    if (items.length === 0) return;
+    setClipboardElements(structuredClone(items));
+    const cutIds = new Set(items.map((i) => i.id));
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: prev.elements.filter((el) => !cutIds.has(el.id)),
+      }),
+      'Couper objet(s)'
+    );
+    setSelectedElementIds([]);
+  }, [doc.elements, selectedElementIds, mutateDoc]);
+
+  const pasteElements = useCallback(() => {
+    if (clipboardElements.length === 0) return;
+    const pageId = layout.pages[activePageIndex]?.id ?? `page-${activePageIndex + 1}`;
+    const pasted = clipboardElements.map((item, idx) => ({
+      ...structuredClone(item),
+      id: createId('el'),
+      pageIndex: activePageIndex,
+      pageId,
+      xMm: item.xMm + 6,
+      yMm: item.yMm + 6,
+      zIndex: doc.elements.length + idx + 1,
+    }));
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: [...prev.elements, ...pasted],
+      }),
+      'Coller objet(s)'
+    );
+    setSelectedElementIds(pasted.map((p) => p.id));
+  }, [clipboardElements, activePageIndex, layout.pages, doc.elements.length, mutateDoc]);
+
+  const duplicateSelectedElements = useCallback(() => {
+    const items = doc.elements.filter((el) => selectedElementIds.includes(el.id));
+    if (items.length === 0) return;
+    const dupes = items.map((item, idx) => ({
+      ...structuredClone(item),
+      id: createId('el'),
+      layerName: `${item.layerName} (copie)`,
+      xMm: item.xMm + 6,
+      yMm: item.yMm + 6,
+      zIndex: doc.elements.length + idx + 1,
+    }));
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: [...prev.elements, ...dupes],
+      }),
+      'Dupliquer objet(s)'
+    );
+    setSelectedElementIds(dupes.map((d) => d.id));
+  }, [doc.elements, selectedElementIds, mutateDoc]);
+
+  const groupSelectedElements = useCallback(() => {
+    if (selectedElementIds.length < 2) return;
+    const groupId = createId('grp');
+    const setIds = new Set(selectedElementIds);
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: prev.elements.map((el) => (setIds.has(el.id) ? { ...el, groupId } : el)),
+      }),
+      'Grouper objets'
+    );
+    showToast('Objets groupés');
+  }, [selectedElementIds, mutateDoc, showToast]);
+
+  const ungroupSelectedElements = useCallback(() => {
+    if (selectedElementIds.length === 0) return;
+    const setIds = new Set(selectedElementIds);
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        elements: prev.elements.map((el) => (setIds.has(el.id) ? { ...el, groupId: undefined } : el)),
+      }),
+      'Dissocier groupe'
+    );
+  }, [selectedElementIds, mutateDoc]);
+
+  const alignSelectedElements = useCallback(
+    (align: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+      const page = layout.pages[activePageIndex];
+      if (!page || selectedElementIds.length === 0) return;
+      const setIds = new Set(selectedElementIds);
+
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((el) => {
+            if (!setIds.has(el.id) || el.locked) return el;
+            switch (align) {
+              case 'left':
+                return { ...el, xMm: page.leftMarginMm };
+              case 'center':
+                return { ...el, xMm: (page.widthMm - el.widthMm) / 2 };
+              case 'right':
+                return { ...el, xMm: page.widthMm - page.rightMarginMm - el.widthMm };
+              case 'top':
+                return { ...el, yMm: page.topMarginMm + 12 };
+              case 'middle':
+                return { ...el, yMm: (page.heightMm - el.heightMm) / 2 };
+              case 'bottom':
+                return { ...el, yMm: page.heightMm - page.bottomMarginMm - el.heightMm - 12 };
+            }
+          }),
+        }),
+        `Alignement ${align}`
+      );
+    },
+    [layout.pages, activePageIndex, selectedElementIds, mutateDoc]
+  );
+
+  const reorderElementZ = useCallback(
+    (id: string, dir: 'front' | 'forward' | 'backward' | 'back') => {
+      mutateDoc((prev) => {
+        const target = prev.elements.find((e) => e.id === id);
+        if (!target) return prev;
+        const pageElems = prev.elements
+          .filter((e) => e.pageIndex === target.pageIndex)
+          .sort((a, b) => a.zIndex - b.zIndex);
+        const idx = pageElems.findIndex((e) => e.id === id);
+        if (idx === -1) return prev;
+        const reordered = [...pageElems];
+        const [item] = reordered.splice(idx, 1);
+        if (dir === 'front') reordered.push(item);
+        else if (dir === 'back') reordered.unshift(item);
+        else if (dir === 'forward') reordered.splice(Math.min(reordered.length, idx + 1), 0, item);
+        else reordered.splice(Math.max(0, idx - 1), 0, item);
+
+        const zMap = new Map(reordered.map((e, i) => [e.id, i + 1]));
+        return {
+          ...prev,
+          elements: prev.elements.map((e) => (zMap.has(e.id) ? { ...e, zIndex: zMap.get(e.id)! } : e)),
+        };
+      }, 'Ordre des calques');
+    },
+    [mutateDoc]
+  );
+
+  const updateRunFormattingForBlock = useCallback(
+    (blockId: string, patch: Partial<TextRun>) => {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          flow: prev.flow.map((b) =>
+            b.id === blockId
+              ? {
+                  ...b,
+                  runs: (b.runs.length ? b.runs : [{ text: '' }]).map((r) => ({ ...r, ...patch })),
+                }
+              : b
+          ),
+        }),
+        'Mise en forme texte'
+      );
+    },
+    [mutateDoc]
+  );
+
+  const applyStyleToBlock = useCallback(
+    (blockId: string, style: StyleDefinition) => {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          flow: prev.flow.map((b) => {
+            if (b.id !== blockId) return b;
+            const isHeading = style.role.startsWith('heading-');
+            const level = isHeading ? (Number(style.role.split('-')[1]) as 1 | 2 | 3 | 4) : undefined;
+            return {
+              ...b,
+              type: isHeading ? 'heading' : b.type === 'heading' ? 'paragraph' : b.type,
+              level,
+              styleId: style.id,
+              align: style.align,
+              lineHeight: style.lineHeight,
+              runs: b.runs.map((r) => ({
+                ...r,
+                fontFamily: undefined,
+                fontSizePt: undefined,
+                color: undefined,
+                bold: undefined,
+                italic: undefined,
+              })),
+            };
+          }),
+        }),
+        `Style ${style.name}`
+      );
+    },
+    [mutateDoc]
+  );
+
+  const saveToPersonalLibrary = useCallback(
+    async (asset: Omit<LibraryAsset, 'id' | 'createdAt'>) => {
+      const full: LibraryAsset = {
+        ...asset,
+        id: createId('lib'),
+        createdAt: new Date().toISOString(),
+      };
+      await saveLibraryAsset(full);
+      const list = await listLibraryAssets();
+      setLibraryAssets(list);
+      showToast(`« ${asset.name} » ajouté à votre bibliothèque`);
+    },
+    [showToast]
+  );
+
+  const removeFromPersonalLibrary = useCallback(async (id: string) => {
+    await deleteLibraryAsset(id);
+    const list = await listLibraryAssets();
+    setLibraryAssets(list);
+  }, []);
+
+  // Raccourcis clavier globaux dans l'éditeur
+  useEffect(() => {
+    if (screen !== 'editor') return;
+
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditingText =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          e.preventDefault();
+          void saveNow();
+          showToast('Document enregistré');
+          return;
+        }
+        if (key === 'f') {
+          e.preventDefault();
+          setActiveModal('find-replace');
+          return;
+        }
+        if (key === 'h') {
+          e.preventDefault();
+          setActiveModal('find-replace');
+          return;
+        }
+        if (key === 'p') {
+          e.preventDefault();
+          setActiveModal('export');
+          return;
+        }
+        if (key === 'z' && !isEditingText) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if (key === 'y' && !isEditingText) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (!isEditingText) {
+          if (key === 'c') {
+            e.preventDefault();
+            copySelectedElements();
+            return;
+          }
+          if (key === 'x') {
+            e.preventDefault();
+            cutSelectedElements();
+            return;
+          }
+          if (key === 'v') {
+            e.preventDefault();
+            pasteElements();
+            return;
+          }
+          if (key === 'd') {
+            e.preventDefault();
+            duplicateSelectedElements();
+            return;
+          }
+          if (key === 'g') {
+            e.preventDefault();
+            groupSelectedElements();
+            return;
+          }
+        }
+      }
+
+      if (e.key === 'Escape') {
+        if (activeModal !== 'none') {
+          setActiveModal('none');
+        } else {
+          setSelectedElementIds([]);
+          setActiveTool('select');
+        }
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingText && selectedElementIds.length > 0) {
+        e.preventDefault();
+        deleteSelectedElements();
+      }
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [
+    screen,
+    activeModal,
+    selectedElementIds.length,
+    saveNow,
+    showToast,
+    undo,
+    redo,
+    copySelectedElements,
+    cutSelectedElements,
+    pasteElements,
+    duplicateSelectedElements,
+    groupSelectedElements,
+    deleteSelectedElements,
+  ]);
+
+  const canUndo = useMemo(() => {
+    void historyTick;
+    return historyRef.current.canUndo();
+  }, [historyTick]);
+
+  const canRedo = useMemo(() => {
+    void historyTick;
+    return historyRef.current.canRedo();
+  }, [historyTick]);
+
+  const undoLabel = useMemo(() => {
+    void historyTick;
+    return historyRef.current.getUndoLabel();
+  }, [historyTick]);
+
+  const redoLabel = useMemo(() => {
+    void historyTick;
+    return historyRef.current.getRedoLabel();
+  }, [historyTick]);
+
+  const historyTrail = useMemo(() => {
+    void historyTick;
+    return historyRef.current.getHistoryTrail();
+  }, [historyTick]);
+
+  return (
+    <BookStudioContext.Provider
+      value={{
+        screen,
+        setScreen,
+        projects,
+        storageInfo,
+        libraryAssets,
+        preferences,
+        updatePreferences,
+        doc,
+        layout,
+        autoSaveStatus,
+        activePageIndex,
+        setActivePageIndex,
+        selectedBlockId,
+        setSelectedBlockId,
+        selectedElementIds,
+        setSelectedElementIds,
+        toggleElementSelection,
+        activeRibbonTab,
+        setActiveRibbonTab,
+        ribbonCollapsed,
+        setRibbonCollapsed,
+        leftTab,
+        setLeftTab,
+        rightTab,
+        setRightTab,
+        activeTool,
+        setActiveTool,
+        drawColor,
+        setDrawColor,
+        drawWidthPt,
+        setDrawWidthPt,
+        activeModal,
+        setActiveModal,
+        toastMessage,
+        showToast,
+        mutateDoc,
+        undo,
+        redo,
+        canUndo,
+        canRedo,
+        undoLabel,
+        redoLabel,
+        historyTrail,
+        saveNow,
+        createManualSnapshot,
+        openProject,
+        createNewProject,
+        duplicateProject,
+        renameProject,
+        updateProjectStatus,
+        toggleProjectFavorite,
+        removeProject,
+        refreshProjects,
+        updateBlock,
+        insertBlockAfter,
+        deleteBlock,
+        addCanvasElement,
+        updateCanvasElement,
+        deleteSelectedElements,
+        copySelectedElements,
+        cutSelectedElements,
+        pasteElements,
+        duplicateSelectedElements,
+        groupSelectedElements,
+        ungroupSelectedElements,
+        alignSelectedElements,
+        reorderElementZ,
+        updateRunFormattingForBlock,
+        applyStyleToBlock,
+        saveToPersonalLibrary,
+        removeFromPersonalLibrary,
+      }}
+    >
+      {children}
+    </BookStudioContext.Provider>
+  );
+};
+
+export function useBookStudio(): BookStudioContextValue {
+  const ctx = useContext(BookStudioContext);
+  if (!ctx) {
+    throw new Error('useBookStudio doit être utilisé dans BookStudioProvider');
+  }
+  return ctx;
+}

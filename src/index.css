@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+:root {
+  --bs-bg: #eef2f6;
+  --bs-surface: #ffffff;
+  --bs-surface-alt: #f8fafc;
+  --bs-border: #dbe2ea;
+  --bs-text: #0f172a;
+  --bs-muted: #475569;
+  --bs-accent: #2563eb;
+  --bs-canvas: #d9e0e8;
+}
+
+.dark {
+  --bs-bg: #0b1120;
+  --bs-surface: #111827;
+  --bs-surface-alt: #1e293b;
+  --bs-border: #334155;
+  --bs-text: #f1f5f9;
+  --bs-muted: #94a3b8;
+  --bs-accent: #3b82f6;
+  --bs-canvas: #0f172a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bs-bg);
+  color: var(--bs-text);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+/* Scrollbar sobre et précise */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Animations de présentation uniquement */
+@keyframes bsFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes bsSlideUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes bsSlideLeft {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes bsZoomIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.bs-anim-fade { animation: bsFadeIn 0.45s ease-out both; }
+.bs-anim-slide-up { animation: bsSlideUp 0.45s ease-out both; }
+.bs-anim-slide-left { animation: bsSlideLeft 0.45s ease-out both; }
+.bs-anim-zoom { animation: bsZoomIn 0.4s ease-out both; }
+
+/* Impression native professionnelle */
+@media print {
+  body,
+  #root {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  .bs-page-sheet {
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    break-after: page;
+    page-break-after: always;
+  }
+}

@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import { createBlankDocument, createId } from '../model/defaults';
+import { calculateSpineWidthMm, formatNumber, getSectionDimensionsMm } from '../layout/units';
+import { paginateDocument } from '../layout/paginator';
+import { HistoryManager } from '../history/historyManager';
+import {
+  addChapterToDocument,
+  applyThemeToDocument,
+  buildAlphabeticalIndex,
+  reorderChapters,
+  replaceAllInDocument,
+  searchInDocument,
+} from '../editorial/editorialTools';
+import { autoFixTypography, runPreflightCheck } from '../preflight/preflightEngine';
+import { generateStructuredBook, PROJECT_TEMPLATES } from '../templates/templates';
+import { exportDocumentToPdfBytes, toWinAnsiSafe } from '../export/pdfExporter';
+import { exportDocumentToDocxBlob } from '../export/docxExporter';
+import { csvToBookDocument, markdownOrTextToBookDocument } from '../import/documentImporter';
+
+describe('BookStudio Core Units & Formats', () => {
+  it('computes A4/A5/Landscape dimensions and spine width accurately', () => {
+    const a4 = getSectionDimensionsMm({
+      format: 'A4',
+      customWidthMm: 210,
+      customHeightMm: 297,
+      orientation: 'portrait',
+    });
+    expect(a4).toEqual({ widthMm: 210, heightMm: 297 });
+
+    const a5Land = getSectionDimensionsMm({
+      format: 'A5',
+      customWidthMm: 148,
+      customHeightMm: 210,
+      orientation: 'landscape',
+    });
+    expect(a5Land).toEqual({ widthMm: 210, heightMm: 148 });
+
+    expect(formatNumber(4, 'roman-upper')).toBe('IV');
+    expect(formatNumber(27, 'alpha-upper')).toBe('AA');
+    expect(calculateSpineWidthMm(200, 90, 'paperback')).toBeGreaterThan(10);
+  });
+});
+
+describe('BookStudio Hybrid Paginator', () => {
+  it('automatically flows long paragraphs across multiple pages and updates TOC page numbers', () => {
+    const doc = generateStructuredBook({
+      title: 'Grand Manuel',
+      subtitle: 'Test multi-pages',
+      author: 'Auteur Test',
+      category: 'livres-scolaires',
+      themeId: 'pedagogique',
+      chapterTitles: ['Premier Chapitre', 'Deuxième Chapitre'],
+      includeToc: true,
+      includeExercises: true,
+      includeGlossary: true,
+    });
+
+    // Injecter un très long texte dans le premier chapitre pour forcer le débordement multi-page
+    const longText = Array.from({ length: 120 }, (_, i) => `Phrase numéro ${i + 1} illustrant l'écoulement automatique du texte dans le moteur BookStudio.`).join(' ');
+    doc.flow.splice(4, 0, {
+      id: createId('blk'),
+      sectionId: doc.sections[0].id,
+      chapterId: doc.chapters[0].id,
+      type: 'paragraph',
+      styleId: 'body',
+      runs: [{ text: longText }],
+    });
+
+    const layout = paginateDocument(doc);
+    expect(layout.pages.length).toBeGreaterThanOrEqual(4);
+    expect(layout.tocEntries.length).toBe(2);
+    expect(layout.tocEntries[1].pageIndex).toBeGreaterThan(layout.tocEntries[0].pageIndex);
+    expect(layout.wordCount).toBeGreaterThan(500);
+  });
+
+  it('handles 400+ block large books swiftly and preserves standalone graphic pages', () => {
+    const doc = createBlankDocument('Grand Livre 300+ pages');
+    const secId = doc.sections[0].id;
+    const chapId = doc.chapters[0].id;
+    const filler = 'Un paragraphe éditorial réaliste permettant de simuler la pagination rapide d’un ouvrage scolaire volumineux sur plusieurs centaines de blocs sans latence perceptible. '.repeat(3);
+
+    for (let i = 0; i < 450; i++) {
+      doc.flow.push({
+        id: createId('blk'),
+        sectionId: secId,
+        chapterId: chapId,
+        type: 'paragraph',
+        styleId: 'body',
+        runs: [{ text: `${i + 1}. ${filler}` }],
+      });
+    }
+
+    const t0 = performance.now();
+    const layout = paginateDocument(doc);
+    const elapsed = performance.now() - t0;
+
+    expect(layout.pages.length).toBeGreaterThan(35);
+    expect(elapsed).toBeLessThan(1500);
+  });
+
+  it('respects top-bottom floating element wrap mode', () => {
+    const doc = createBlankDocument('Test Habillage');
+    doc.elements.push({
+      id: createId('el'),
+      pageIndex: 0,
+      pageId: 'page-1',
+      type: 'image',
+      layerName: 'Figure flottante',
+      xMm: 24,
+      yMm: 35,
+      widthMm: 160,
+      heightMm: 70,
+      rotationDeg: 0,
+      zIndex: 1,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      wrapMode: 'top-bottom',
+      anchorType: 'page',
+      imageData: {
+        src: '',
+        alt: 'Figure',
+        frame: 'rectangle',
+        filters: { brightness: 100, contrast: 100, saturate: 100 },
+      },
+    });
+
+    const layout = paginateDocument(doc);
+    const firstPage = layout.pages[0];
+    // Le premier bloc est soit au-dessus (<35) soit poussé sous l'image (>= 107)
+    const slice = firstPage.flowSlices[0];
+    expect(slice).toBeDefined();
+    expect(slice.yMm < 35 || slice.yMm >= 106).toBe(true);
+  });
+});
+
+describe('History, Editorial Tools & Preflight', () => {
+  it('supports transactional Undo/Redo and Chapter reordering', () => {
+    const history = new HistoryManager();
+    let doc = createBlankDocument('Mon Livre');
+    history.push(doc, 'Ajout chapitre');
+    const added = addChapterToDocument(doc, 'Analyse avancée');
+    doc = added.doc;
+    expect(doc.chapters).toHaveLength(2);
+
+    doc = reorderChapters(doc, 1, 0);
+    expect(doc.chapters[0].title).toBe('Analyse avancée');
+    expect(doc.chapters[0].number).toBe('1');
+
+    const undone = history.undo(doc);
+    expect(undone).not.toBeNull();
+    expect(undone!.document.chapters).toHaveLength(1);
+
+    const redone = history.redo(undone!.document);
+    expect(redone).not.toBeNull();
+    expect(redone!.document.chapters).toHaveLength(2);
+  });
+
+  it('searches and replaces text across document and builds alphabetical index', () => {
+    let doc = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+    const layout = paginateDocument(doc);
+    const matches = searchInDocument(doc, layout, { query: 'affine' });
+    expect(matches.length).toBeGreaterThan(0);
+
+    const replaced = replaceAllInDocument(doc, 'affine', 'linéaire', { query: 'affine' });
+    expect(replaced.replacementsCount).toBeGreaterThan(0);
+    doc = replaced.doc;
+
+    const index = buildAlphabeticalIndex(doc, paginateDocument(doc));
+    expect(index.length).toBeGreaterThan(0);
+  });
+
+  it('switches themes cleanly and runs preflight + auto-fix', () => {
+    let doc = createBlankDocument('Prépresse Test');
+    doc.flow.push({
+      id: createId('blk'),
+      sectionId: doc.sections[0].id,
+      type: 'paragraph',
+      styleId: 'body',
+      runs: [{ text: 'Texte avec  doubles espaces et ponctuation haute!' }],
+    });
+    doc = applyThemeToDocument(doc, 'luxe');
+    expect(doc.themeId).toBe('luxe');
+
+    const issues = runPreflightCheck(doc, paginateDocument(doc));
+    expect(issues.some((i) => i.autoFixKey === 'fix-double-spaces')).toBe(true);
+    expect(issues.some((i) => i.autoFixKey === 'fix-fr-punctuation')).toBe(true);
+
+    doc = autoFixTypography(doc, 'fix-double-spaces');
+    doc = autoFixTypography(doc, 'fix-fr-punctuation');
+    const afterIssues = runPreflightCheck(doc, paginateDocument(doc));
+    expect(afterIssues.some((i) => i.autoFixKey === 'fix-double-spaces')).toBe(false);
+    expect(afterIssues.some((i) => i.autoFixKey === 'fix-fr-punctuation')).toBe(false);
+  });
+});
+
+describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
+  it('exports a complete PDF with cover, vector text, tables, charts, crop marks and clickable TOC', async () => {
+    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+    expect(toWinAnsiSafe('A → B ≤ C')).toBe('A -> B <= C');
+
+    const bytes = await exportDocumentToPdfBytes(doc, {
+      preset: 'print',
+      includeCover: true,
+      includeCropMarks: true,
+      includeBleed: true,
+      includeClickableToc: true,
+    });
+    expect(bytes.byteLength).toBeGreaterThan(4000);
+    // Signature PDF %PDF-
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+  });
+
+  it('exports valid DOCX blob and imports Markdown/CSV cleanly', async () => {
+    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'classic-novel')!.build();
+    const blob = await exportDocumentToDocxBlob(doc);
+    expect(blob.size).toBeGreaterThan(2000);
+
+    const mdRes = markdownOrTextToBookDocument('Import MD', '# Chapitre 1\n\nParagraphe un.\n- Point A\n- Point B');
+    expect(mdRes.importedStats.chapters).toBe(1);
+    expect(mdRes.importedStats.blocks).toBe(4);
+
+    const csvRes = csvToBookDocument('Tableau CSV', 'Nom;Score\nAlice;18\nBob;15');
+    expect(csvRes.importedStats.tables).toBe(1);
+  });
+});

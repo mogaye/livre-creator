@@ -1,0 +1,619 @@
+export type PageFormatKey =
+  | 'A4'
+  | 'A5'
+  | 'A6'
+  | 'B5'
+  | 'LETTER'
+  | 'LEGAL'
+  | 'SQUARE'
+  | 'CUSTOM';
+
+export type PageOrientation = 'portrait' | 'landscape';
+
+export type ProjectCategory =
+  | 'livres-scolaires'
+  | 'manuels-pedagogiques'
+  | 'cahiers-exercices'
+  | 'litterature'
+  | 'formation'
+  | 'guides-pratiques'
+  | 'livres-professionnels'
+  | 'magazines'
+  | 'catalogues'
+  | 'rapports-memoires'
+  | 'presentations-visuelles'
+  | 'documents-personnalises';
+
+export type ProjectStatus = 'draft' | 'review' | 'ready' | 'archived';
+
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
+
+export type NumberingFormat =
+  | 'arabic'
+  | 'roman-upper'
+  | 'roman-lower'
+  | 'alpha-upper'
+  | 'alpha-lower'
+  | 'none';
+
+export type WrapMode = 'in-front' | 'behind' | 'top-bottom' | 'square';
+
+export type ImageFramePreset =
+  | 'none'
+  | 'rectangle'
+  | 'rounded'
+  | 'circle'
+  | 'oval'
+  | 'polaroid'
+  | 'editorial'
+  | 'double'
+  | 'shadow';
+
+export type CalloutVariant =
+  | 'retenir'
+  | 'definition'
+  | 'important'
+  | 'attention'
+  | 'astuce'
+  | 'exemple'
+  | 'remarque'
+  | 'methode'
+  | 'saviez-vous'
+  | 'resume'
+  | 'exercice'
+  | 'correction'
+  | 'objectif'
+  | 'competence'
+  | 'regle'
+  | 'erreur'
+  | 'memo'
+  | 'synthese';
+
+export type ShapeKind =
+  | 'rectangle'
+  | 'square'
+  | 'rounded-rect'
+  | 'circle'
+  | 'ellipse'
+  | 'triangle'
+  | 'triangle-down'
+  | 'diamond'
+  | 'trapezoid'
+  | 'parallelogram'
+  | 'pentagon'
+  | 'hexagon'
+  | 'octagon'
+  | 'arrow-right'
+  | 'arrow-left'
+  | 'arrow-double'
+  | 'arrow-curved'
+  | 'ribbon'
+  | 'badge'
+  | 'speech-bubble'
+  | 'thought-bubble'
+  | 'star'
+  | 'heart'
+  | 'cloud'
+  | 'lightning'
+  | 'sun'
+  | 'moon'
+  | 'wave'
+  | 'process-box'
+  | 'cycle-ring'
+  | 'pyramid'
+  | 'timeline-node';
+
+export type TablePreset =
+  | 'simple'
+  | 'academic'
+  | 'modern'
+  | 'colorful'
+  | 'minimal'
+  | 'comparative'
+  | 'administrative'
+  | 'pedagogical';
+
+export type ChartType = 'column' | 'bar' | 'line' | 'pie' | 'donut' | 'area' | 'radar';
+
+export interface TextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  sup?: boolean;
+  sub?: boolean;
+  smallCaps?: boolean;
+  textCase?: 'none' | 'upper' | 'lower' | 'title';
+  color?: string;
+  bgColor?: string;
+  fontFamily?: string;
+  fontSizePt?: number;
+  letterSpacingPt?: number;
+  textOutline?: string;
+  href?: string;
+  footnoteId?: string;
+}
+
+export interface TableCell {
+  id: string;
+  runs: TextRun[];
+  colSpan?: number;
+  rowSpan?: number;
+  bgColor?: string;
+  align?: TextAlign;
+  bold?: boolean;
+}
+
+export interface TableData {
+  rows: TableCell[][];
+  preset: TablePreset;
+  headerRows: number;
+  repeatHeader: boolean;
+  keepTogether: boolean;
+  borderColor: string;
+  cellPaddingMm: number;
+  columnWidthsPct?: number[];
+}
+
+export interface ChartSeries {
+  id: string;
+  name: string;
+  color: string;
+  values: number[];
+}
+
+export interface ChartData {
+  chartType: ChartType;
+  title: string;
+  labels: string[];
+  series: ChartSeries[];
+  showLegend: boolean;
+  showValues: boolean;
+  showGrid: boolean;
+}
+
+export interface DrawingPoint {
+  x: number; // normalized 0..1 relative to element box
+  y: number;
+}
+
+export interface DrawingStroke {
+  id: string;
+  tool: 'pencil' | 'pen' | 'brush' | 'highlighter' | 'line' | 'arrow' | 'connector';
+  points: DrawingPoint[];
+  color: string;
+  widthPt: number;
+  opacity: number;
+}
+
+export interface StyleDefinition {
+  id: string;
+  name: string;
+  role:
+    | 'heading-1'
+    | 'heading-2'
+    | 'heading-3'
+    | 'heading-4'
+    | 'subtitle'
+    | 'body'
+    | 'quote'
+    | 'note'
+    | 'caption'
+    | 'callout'
+    | 'secondary'
+    | 'bibliography'
+    | 'custom';
+  fontFamily: string;
+  fontSizePt: number;
+  bold: boolean;
+  italic: boolean;
+  color: string;
+  align: TextAlign;
+  lineHeight: number;
+  spaceBeforeMm: number;
+  spaceAfterMm: number;
+  firstLineIndentMm: number;
+  keepWithNext?: boolean;
+  borderLeftColor?: string;
+  bgColor?: string;
+}
+
+export interface ThemePalette {
+  primary: string;
+  secondary: string;
+  accent: string;
+  surface: string;
+  mutedSurface: string;
+  text: string;
+  mutedText: string;
+  border: string;
+}
+
+export interface ThemeDefinition {
+  id: string;
+  name: string;
+  description: string;
+  palette: ThemePalette;
+  headingFont: string;
+  bodyFont: string;
+  calloutStylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+  tablePreset: TablePreset;
+  chapterBannerStyle: 'academic' | 'modern' | 'minimal' | 'editorial' | 'illustrated' | 'colorful';
+  separatorStyle: 'line' | 'double' | 'ornament' | 'dots';
+}
+
+export interface HeaderFooterSlot {
+  enabled: boolean;
+  leftText: string;
+  centerText: string;
+  rightText: string;
+  showRule: boolean;
+  fontSizePt: number;
+  color: string;
+}
+
+export interface PageMarginsMm {
+  top: number;
+  bottom: number;
+  inner: number;
+  outer: number;
+  gutter: number;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  format: PageFormatKey;
+  customWidthMm: number;
+  customHeightMm: number;
+  orientation: PageOrientation;
+  margins: PageMarginsMm;
+  bleedMm: number;
+  safetyMarginMm: number;
+  columns: 1 | 2 | 3;
+  columnGapMm: number;
+  mirrorMargins: boolean;
+  differentFirstPage: boolean;
+  differentEvenOdd: boolean;
+  startOn: 'any' | 'next' | 'even' | 'odd';
+  numberingFormat: NumberingFormat;
+  restartNumbering: boolean;
+  startPageNumber: number;
+  header: HeaderFooterSlot;
+  footer: HeaderFooterSlot;
+  evenHeader?: HeaderFooterSlot;
+  evenFooter?: HeaderFooterSlot;
+  backgroundColor: string;
+  backgroundPattern?: 'none' | 'dots' | 'grid' | 'lined' | 'parchment';
+}
+
+export interface Chapter {
+  id: string;
+  number: string;
+  title: string;
+  subtitle?: string;
+  objective?: string;
+  color: string;
+  sectionId: string;
+  startBlockId?: string;
+  parentId?: string;
+  collapsed?: boolean;
+}
+
+export type FlowBlockType =
+  | 'paragraph'
+  | 'heading'
+  | 'list-item'
+  | 'callout'
+  | 'table'
+  | 'equation'
+  | 'image-inline'
+  | 'page-break'
+  | 'column-break'
+  | 'section-break'
+  | 'toc'
+  | 'bibliography'
+  | 'glossary'
+  | 'index';
+
+export interface FlowBlock {
+  id: string;
+  sectionId: string;
+  chapterId?: string;
+  type: FlowBlockType;
+  level?: 1 | 2 | 3 | 4;
+  styleId: string;
+  runs: TextRun[];
+  align?: TextAlign;
+  lineHeight?: number;
+  spaceBeforeMm?: number;
+  spaceAfterMm?: number;
+  firstLineIndentMm?: number;
+  leftIndentMm?: number;
+  rightIndentMm?: number;
+  keepWithNext?: boolean;
+  keepTogether?: boolean;
+  paragraphBg?: string;
+  paragraphBorder?: {
+    color: string;
+    widthPt: number;
+    style: 'solid' | 'dashed' | 'dotted';
+  };
+  listType?: 'bullet' | 'decimal' | 'alpha-lower' | 'alpha-upper' | 'roman-upper' | 'custom';
+  customBullet?: string;
+  callout?: {
+    variant: CalloutVariant;
+    title: string;
+    stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+    color?: string;
+  };
+  table?: TableData;
+  equation?: {
+    latex: string;
+    displayMode: boolean;
+    numberLabel?: string;
+  };
+  image?: {
+    src: string;
+    alt: string;
+    caption?: string;
+    widthPct: number;
+    frame: ImageFramePreset;
+  };
+  tocConfig?: {
+    title: string;
+    maxLevel: 1 | 2 | 3 | 4;
+    showPageNumbers: boolean;
+    leaderDots: boolean;
+    detailed: boolean;
+  };
+  breakKind?: 'page' | 'column' | 'section-next' | 'section-even' | 'section-odd';
+  targetSectionId?: string;
+}
+
+export type CanvasElementType =
+  | 'text'
+  | 'shape'
+  | 'image'
+  | 'callout'
+  | 'table'
+  | 'chart'
+  | 'drawing'
+  | 'equation'
+  | 'barcode';
+
+export interface ElementAnimation {
+  effect: 'none' | 'fade' | 'slide-up' | 'slide-left' | 'zoom';
+  order: number;
+  durationMs: number;
+}
+
+export interface CanvasElement {
+  id: string;
+  pageIndex: number; // 0-based projected page or fixed page slot
+  pageId: string;
+  type: CanvasElementType;
+  layerName: string;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  rotationDeg: number;
+  flipX?: boolean;
+  flipY?: boolean;
+  zIndex: number;
+  opacity: number;
+  locked: boolean;
+  visible: boolean;
+  groupId?: string;
+  wrapMode: WrapMode;
+  anchorType: 'page' | 'block';
+  anchorBlockId?: string;
+  fillColor?: string;
+  strokeColor?: string;
+  strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadiusMm?: number;
+  shadow?: {
+    blur: number;
+    offsetX: number;
+    offsetY: number;
+    color: string;
+  };
+  animation?: ElementAnimation;
+  textData?: {
+    runs: TextRun[];
+    align: TextAlign;
+    verticalAlign: 'top' | 'middle' | 'bottom';
+    paddingMm: number;
+    lineHeight: number;
+    styleId?: string;
+  };
+  shapeData?: {
+    shapeKind: ShapeKind;
+    labelRuns?: TextRun[];
+  };
+  imageData?: {
+    src: string;
+    alt: string;
+    caption?: string;
+    frame: ImageFramePreset;
+    crop?: { x: number; y: number; w: number; h: number };
+    filters: {
+      brightness: number;
+      contrast: number;
+      saturate: number;
+    };
+  };
+  calloutData?: {
+    variant: CalloutVariant;
+    title: string;
+    runs: TextRun[];
+    stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+    color?: string;
+  };
+  tableData?: TableData;
+  chartData?: ChartData;
+  drawingData?: {
+    strokes: DrawingStroke[];
+  };
+  equationData?: {
+    latex: string;
+    fontSizePt: number;
+    color: string;
+  };
+  barcodeData?: {
+    isbn: string;
+    price?: string;
+    showText: boolean;
+  };
+}
+
+export interface PageMeta {
+  id: string;
+  sectionId: string;
+  label?: string;
+  groupName?: string;
+  isStandalone?: boolean;
+  isHidden?: boolean;
+  isBookmarked?: boolean;
+  isFavorite?: boolean;
+  hideHeader?: boolean;
+  hideFooter?: boolean;
+  customBackground?: string;
+  transition?: 'none' | 'fade' | 'slide' | 'zoom';
+}
+
+export interface CoverDesign {
+  enabled: boolean;
+  templateId: string;
+  title: string;
+  subtitle: string;
+  author: string;
+  publisher: string;
+  isbn: string;
+  editionLabel: string;
+  backBlurb: string;
+  primaryColor: string;
+  accentColor: string;
+  textColor: string;
+  bgColor: string;
+  coverImageSrc?: string;
+  paperWeightGsm: number;
+  coverType: 'paperback' | 'hardcover';
+  extraElements: CanvasElement[];
+}
+
+export interface FootnoteItem {
+  id: string;
+  number: number;
+  text: string;
+  blockId: string;
+}
+
+export interface BibliographyEntry {
+  id: string;
+  key: string;
+  author: string;
+  title: string;
+  year: string;
+  publisher?: string;
+  url?: string;
+}
+
+export interface GlossaryEntry {
+  id: string;
+  term: string;
+  definition: string;
+}
+
+export interface CommentItem {
+  id: string;
+  pageId: string;
+  blockId?: string;
+  author: string;
+  createdAt: string;
+  text: string;
+  resolved: boolean;
+  replies: { id: string; author: string; createdAt: string; text: string }[];
+}
+
+export interface DocumentSnapshot {
+  id: string;
+  label: string;
+  createdAt: string;
+  wordCount: number;
+  pageCount: number;
+  serializedDocument: string;
+}
+
+export interface NumberingSettings {
+  chapters: NumberingFormat;
+  figuresPrefix: string;
+  tablesPrefix: string;
+  exercisesPrefix: string;
+  equationsPrefix: string;
+}
+
+export interface BookDocument {
+  id: string;
+  version: number;
+  title: string;
+  subtitle: string;
+  author: string;
+  publisher: string;
+  isbn: string;
+  language: string;
+  category: ProjectCategory;
+  status: ProjectStatus;
+  isFavorite: boolean;
+  isShared: boolean;
+  createdAt: string;
+  updatedAt: string;
+  themeId: string;
+  styles: Record<string, StyleDefinition>;
+  sections: Section[];
+  chapters: Chapter[];
+  flow: FlowBlock[];
+  pageMetas: PageMeta[];
+  elements: CanvasElement[];
+  cover: CoverDesign;
+  footnotes: FootnoteItem[];
+  bibliography: BibliographyEntry[];
+  glossary: GlossaryEntry[];
+  comments: CommentItem[];
+  numbering: NumberingSettings;
+  snapshots: DocumentSnapshot[];
+}
+
+export interface LibraryAsset {
+  id: string;
+  name: string;
+  kind: 'image' | 'callout' | 'shape' | 'template-page' | 'palette' | 'diagram';
+  category: string;
+  favorite: boolean;
+  createdAt: string;
+  payload: unknown;
+}
+
+export interface UIPreferences {
+  uiTheme: 'light' | 'dark';
+  accentColor: string;
+  unit: 'mm' | 'cm' | 'pt';
+  showRulers: boolean;
+  showGrid: boolean;
+  gridStepMm: number;
+  snapToGrid: boolean;
+  snapToGuides: boolean;
+  showMargins: boolean;
+  showSafetyZone: boolean;
+  showBleed: boolean;
+  viewMode: 'single' | 'facing' | 'grid' | 'flow';
+  zoom: number;
+  autoSaveIntervalMs: number;
+  favoriteFonts: string[];
+  aiEndpoint?: string;
+  aiApiKey?: string;
+  aiModel?: string;
+}

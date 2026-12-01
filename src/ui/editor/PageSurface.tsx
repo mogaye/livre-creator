@@ -1,0 +1,1378 @@
+import React, { useMemo, useRef, useState } from 'react';
+import type {
+  CanvasElement,
+  DrawingPoint,
+  FlowBlock,
+  StyleDefinition,
+} from '../../core/model/types';
+import {
+  getPlainTextFromRuns,
+  type PlacedBlockSlice,
+  type ProjectedPage,
+} from '../../core/layout/paginator';
+import { mmToPx, pxToMm } from '../../core/layout/units';
+import { createId } from '../../core/model/defaults';
+import {
+  buildAlphabeticalIndex,
+  resolveHeaderFooterText,
+} from '../../core/editorial/editorialTools';
+import { getThemeById } from '../../core/themes/themes';
+import {
+  BarcodeSvgRenderer,
+  CalloutCardRenderer,
+  ChartSvgRenderer,
+  EquationRenderer,
+  ShapeSvgRenderer,
+  TableRenderer,
+  renderRunsInline,
+} from '../components/ElementRenderers';
+import { useBookStudio } from '../../state/useBookStudio';
+
+interface SnapGuide {
+  axis: 'x' | 'y';
+  posMm: number;
+}
+
+export const PageSurface: React.FC<{
+  page: ProjectedPage;
+  zoom: number;
+  interactive?: boolean;
+}> = ({ page, zoom, interactive = true }) => {
+  const {
+    doc,
+    layout,
+    preferences,
+    activePageIndex,
+    setActivePageIndex,
+    selectedBlockId,
+    setSelectedBlockId,
+    selectedElementIds,
+    setSelectedElementIds,
+    toggleElementSelection,
+    activeTool,
+    setActiveTool,
+    drawColor,
+    drawWidthPt,
+    mutateDoc,
+    updateBlock,
+    insertBlockAfter,
+    deleteBlock,
+    addCanvasElement,
+    updateCanvasElement,
+    setActiveModal,
+    showToast,
+  } = useBookStudio();
+
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [editingElementId, setEditingElementId] = useState<string | null>(null);
+  const [drawingPoints, setDrawingPoints] = useState<DrawingPoint[] | null>(null);
+
+  const section = doc.sections.find((s) => s.id === page.sectionId) ?? doc.sections[0];
+  const theme = getThemeById(doc.themeId);
+  const widthPx = mmToPx(page.widthMm, zoom);
+  const heightPx = mmToPx(page.heightMm, zoom);
+  const isActivePage = activePageIndex === page.pageIndex;
+
+  const isDrawingMode =
+    interactive &&
+    ['pencil', 'pen', 'brush', 'highlighter', 'line', 'arrow', 'connector'].includes(activeTool);
+
+  const hfVars = {
+    page: page.displayNumber || String(page.pageNumber),
+    totalPages: layout.pages.length,
+    bookTitle: doc.title,
+    chapterTitle: page.activeChapterTitle,
+    author: doc.author,
+  };
+
+  // Notes de bas de page référencées sur cette page
+  const pageFootnotes = useMemo(() => {
+    const blockIds = new Set(page.flowSlices.map((s) => s.block.id));
+    return doc.footnotes.filter((fn) => blockIds.has(fn.blockId));
+  }, [doc.footnotes, page.flowSlices]);
+
+  const alphaIndex = useMemo(() => {
+    const hasIndex = page.flowSlices.some((s) => s.block.type === 'index');
+    return hasIndex ? buildAlphabeticalIndex(doc, layout) : [];
+  }, [doc, layout, page.flowSlices]);
+
+  const snapValue = (valMm: number, candidates: number[]): { value: number; snappedTo?: number } => {
+    const thresholdMm = 2.2;
+    if (preferences.snapToGuides) {
+      for (const c of candidates) {
+        if (Math.abs(valMm - c) <= thresholdMm) {
+          return { value: c, snappedTo: c };
+        }
+      }
+    }
+    if (preferences.snapToGrid) {
+      const step = preferences.gridStepMm || 5;
+      const g = Math.round(valMm / step) * step;
+      if (Math.abs(valMm - g) <= thresholdMm) {
+        return { value: g };
+      }
+    }
+    return { value: Number(valMm.toFixed(1)) };
+  };
+
+  const startElementDrag = (e: React.PointerEvent, el: CanvasElement) => {
+    if (!interactive || isDrawingMode || el.locked) return;
+    e.stopPropagation();
+    setActivePageIndex(page.pageIndex);
+    toggleElementSelection(el.id, e.shiftKey || e.ctrlKey);
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = el.xMm;
+    const origY = el.yMm;
+
+    const otherX: number[] = [
+      page.leftMarginMm,
+      page.widthMm / 2,
+      page.widthMm - page.rightMarginMm,
+    ];
+    const otherY: number[] = [
+      page.topMarginMm,
+      page.heightMm / 2,
+      page.heightMm - page.bottomMarginMm,
+    ];
+    for (const o of page.elements) {
+      if (o.id === el.id) continue;
+      otherX.push(o.xMm, o.xMm + o.widthMm / 2, o.xMm + o.widthMm);
+      otherY.push(o.yMm, o.yMm + o.heightMm / 2, o.yMm + o.heightMm);
+    }
+
+    let moved = false;
+    const onMove = (ev: PointerEvent) => {
+      const dxMm = pxToMm(ev.clientX - startX, zoom);
+      const dyMm = pxToMm(ev.clientY - startY, zoom);
+      if (Math.abs(dxMm) > 0.3 || Math.abs(dyMm) > 0.3) moved = true;
+
+      const rawX = origX + dxMm;
+      const rawY = origY + dyMm;
+
+      const sxLeft = snapValue(rawX, otherX);
+      const sxCenter = snapValue(rawX + el.widthMm / 2, otherX);
+      const syTop = snapValue(rawY, otherY);
+      const syCenter = snapValue(rawY + el.heightMm / 2, otherY);
+
+      const finalX = sxLeft.snappedTo !== undefined ? sxLeft.value : sxCenter.snappedTo !== undefined ? sxCenter.value - el.widthMm / 2 : sxLeft.value;
+      const finalY = syTop.snappedTo !== undefined ? syTop.value : syCenter.snappedTo !== undefined ? syCenter.value - el.heightMm / 2 : syTop.value;
+
+      const guides: SnapGuide[] = [];
+      if (sxLeft.snappedTo !== undefined) guides.push({ axis: 'x', posMm: sxLeft.snappedTo });
+      else if (sxCenter.snappedTo !== undefined) guides.push({ axis: 'x', posMm: sxCenter.snappedTo });
+      if (syTop.snappedTo !== undefined) guides.push({ axis: 'y', posMm: syTop.snappedTo });
+      else if (syCenter.snappedTo !== undefined) guides.push({ axis: 'y', posMm: syCenter.snappedTo });
+      setSnapGuides(guides);
+
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((item) =>
+            item.id === el.id ? { ...item, xMm: Number(finalX.toFixed(1)), yMm: Number(finalY.toFixed(1)) } : item
+          ),
+        }),
+        'Déplacer objet',
+        true
+      );
+    };
+
+    const onUp = () => {
+      setSnapGuides([]);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (moved) {
+        updateCanvasElement(el.id, {}, 'Déplacement objet');
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startResize = (e: React.PointerEvent, el: CanvasElement, handle: string) => {
+    if (!interactive || el.locked) return;
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { x: el.xMm, y: el.yMm, w: el.widthMm, h: el.heightMm };
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = pxToMm(ev.clientX - startX, zoom);
+      const dy = pxToMm(ev.clientY - startY, zoom);
+      let { x, y, w, h } = orig;
+
+      if (handle.includes('e')) w = Math.max(8, orig.w + dx);
+      if (handle.includes('s')) h = Math.max(6, orig.h + dy);
+      if (handle.includes('w')) {
+        const nw = Math.max(8, orig.w - dx);
+        x = orig.x + (orig.w - nw);
+        w = nw;
+      }
+      if (handle.includes('n')) {
+        const nh = Math.max(6, orig.h - dy);
+        y = orig.y + (orig.h - nh);
+        h = nh;
+      }
+
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((item) =>
+            item.id === el.id
+              ? {
+                  ...item,
+                  xMm: Number(x.toFixed(1)),
+                  yMm: Number(y.toFixed(1)),
+                  widthMm: Number(w.toFixed(1)),
+                  heightMm: Number(h.toFixed(1)),
+                }
+              : item
+          ),
+        }),
+        'Redimensionner objet',
+        true
+      );
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      updateCanvasElement(el.id, {}, 'Redimensionner objet');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startRotate = (e: React.PointerEvent, el: CanvasElement) => {
+    if (!interactive || el.locked || !sheetRef.current) return;
+    e.stopPropagation();
+    const rect = sheetRef.current.getBoundingClientRect();
+    const cx = rect.left + mmToPx(el.xMm + el.widthMm / 2, zoom);
+    const cy = rect.top + mmToPx(el.yMm + el.heightMm / 2, zoom);
+
+    const onMove = (ev: PointerEvent) => {
+      let deg = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90;
+      if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
+      const norm = ((Math.round(deg) % 360) + 360) % 360;
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((item) => (item.id === el.id ? { ...item, rotationDeg: norm } : item)),
+        }),
+        'Pivoter objet',
+        true
+      );
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      updateCanvasElement(el.id, {}, 'Pivoter objet');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Dessin à main levée / ligne / flèche sur la page
+  const handleSheetPointerDown = (e: React.PointerEvent) => {
+    if (!interactive) return;
+    setActivePageIndex(page.pageIndex);
+
+    if (activeTool === 'text' && sheetRef.current) {
+      const rect = sheetRef.current.getBoundingClientRect();
+      const xMm = Math.max(10, Math.min(page.widthMm - 60, pxToMm(e.clientX - rect.left, zoom)));
+      const yMm = Math.max(10, Math.min(page.heightMm - 30, pxToMm(e.clientY - rect.top, zoom)));
+      addCanvasElement(
+        {
+          id: createId('txt'),
+          pageIndex: page.pageIndex,
+          pageId: page.id,
+          type: 'text',
+          layerName: 'Zone de texte libre',
+          xMm: Number(xMm.toFixed(1)),
+          yMm: Number(yMm.toFixed(1)),
+          widthMm: 80,
+          heightMm: 26,
+          rotationDeg: 0,
+          zIndex: doc.elements.length + 1,
+          opacity: 1,
+          locked: false,
+          visible: true,
+          wrapMode: 'in-front',
+          anchorType: 'page',
+          fillColor: '#FFFFFF',
+          strokeColor: '#CBD5E1',
+          strokeWidthPt: 0.8,
+          borderRadiusMm: 2,
+          textData: {
+            runs: [{ text: 'Saisissez votre texte…' }],
+            align: 'left',
+            verticalAlign: 'top',
+            paddingMm: 2.5,
+            lineHeight: 1.4,
+          },
+        },
+        'Zone de texte libre'
+      );
+      setActiveTool('select');
+      return;
+    }
+
+    if (!isDrawingMode || !sheetRef.current) {
+      if (e.target === sheetRef.current) {
+        setSelectedElementIds([]);
+      }
+      return;
+    }
+
+    const rect = sheetRef.current.getBoundingClientRect();
+    const firstPt: DrawingPoint = {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    };
+    const pts: DrawingPoint[] = [firstPt];
+    setDrawingPoints(pts);
+
+    const onMove = (ev: PointerEvent) => {
+      const pt: DrawingPoint = {
+        x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height)),
+      };
+      if (activeTool === 'line' || activeTool === 'arrow' || activeTool === 'connector') {
+        pts.splice(1, pts.length - 1, pt);
+      } else {
+        pts.push(pt);
+      }
+      setDrawingPoints([...pts]);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setDrawingPoints(null);
+      if (pts.length < 2) return;
+
+      const xs = pts.map((p) => p.x * page.widthMm);
+      const ys = pts.map((p) => p.y * page.heightMm);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      const maxX = Math.max(...xs);
+      const maxY = Math.max(...ys);
+      const wMm = Math.max(6, maxX - minX);
+      const hMm = Math.max(6, maxY - minY);
+
+      const normPts = pts.map((p) => ({
+        x: (p.x * page.widthMm - minX) / wMm,
+        y: (p.y * page.heightMm - minY) / hMm,
+      }));
+
+      addCanvasElement(
+        {
+          id: createId('drw'),
+          pageIndex: page.pageIndex,
+          pageId: page.id,
+          type: 'drawing',
+          layerName: `Tracé (${activeTool})`,
+          xMm: Number(minX.toFixed(1)),
+          yMm: Number(minY.toFixed(1)),
+          widthMm: Number(wMm.toFixed(1)),
+          heightMm: Number(hMm.toFixed(1)),
+          rotationDeg: 0,
+          zIndex: doc.elements.length + 1,
+          opacity: activeTool === 'highlighter' ? 0.42 : 1,
+          locked: false,
+          visible: true,
+          wrapMode: 'in-front',
+          anchorType: 'page',
+          drawingData: {
+            strokes: [
+              {
+                id: createId('stk'),
+                tool: activeTool as 'pencil' | 'pen' | 'brush' | 'highlighter' | 'line' | 'arrow' | 'connector',
+                points: normPts,
+                color: drawColor,
+                widthPt: activeTool === 'highlighter' ? Math.max(8, drawWidthPt * 3) : drawWidthPt,
+                opacity: activeTool === 'highlighter' ? 0.42 : 1,
+              },
+            ],
+          },
+        },
+        'Tracé à main levée'
+      );
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Glisser-déposer d'images depuis le poste
+  const handleDropFile = (e: React.DragEvent) => {
+    if (!interactive) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file || !file.type.startsWith('image/') || !sheetRef.current) return;
+    e.preventDefault();
+    const rect = sheetRef.current.getBoundingClientRect();
+    const dropX = Math.max(10, pxToMm(e.clientX - rect.left, zoom) - 35);
+    const dropY = Math.max(10, pxToMm(e.clientY - rect.top, zoom) - 25);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      addCanvasElement(
+        {
+          id: createId('img'),
+          pageIndex: page.pageIndex,
+          pageId: page.id,
+          type: 'image',
+          layerName: file.name,
+          xMm: Number(dropX.toFixed(1)),
+          yMm: Number(dropY.toFixed(1)),
+          widthMm: 80,
+          heightMm: 56,
+          rotationDeg: 0,
+          zIndex: doc.elements.length + 1,
+          opacity: 1,
+          locked: false,
+          visible: true,
+          wrapMode: 'top-bottom',
+          anchorType: 'page',
+          imageData: {
+            src: String(reader.result || ''),
+            alt: file.name,
+            frame: 'rounded',
+            filters: { brightness: 100, contrast: 100, saturate: 100 },
+          },
+        },
+        'Glisser-déposer image'
+      );
+      showToast(`Image « ${file.name} » ajoutée à la page ${page.pageNumber}`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const bgPatternCss: React.CSSProperties = useMemo(() => {
+    const baseColor = page.meta?.customBackground || section.backgroundColor || '#FFFFFF';
+    const pat = section.backgroundPattern ?? 'none';
+    if (pat === 'dots') {
+      return {
+        backgroundColor: baseColor,
+        backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
+        backgroundSize: `${mmToPx(5, zoom)}px ${mmToPx(5, zoom)}px`,
+      };
+    }
+    if (pat === 'grid') {
+      return {
+        backgroundColor: baseColor,
+        backgroundImage:
+          'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)',
+        backgroundSize: `${mmToPx(5, zoom)}px ${mmToPx(5, zoom)}px`,
+      };
+    }
+    if (pat === 'lined') {
+      return {
+        backgroundColor: baseColor,
+        backgroundImage: 'linear-gradient(to bottom, transparent 94%, rgba(148,163,184,0.35) 95%)',
+        backgroundSize: `100% ${mmToPx(7, zoom)}px`,
+      };
+    }
+    if (pat === 'parchment') {
+      return { backgroundColor: '#FDF8EE' };
+    }
+    return { backgroundColor: baseColor };
+  }, [page.meta?.customBackground, section.backgroundColor, section.backgroundPattern, zoom]);
+
+  const bleedPx = preferences.showBleed ? mmToPx(page.bleedMm, zoom) : 0;
+
+  return (
+    <div
+      id={`bs-page-${page.pageIndex}`}
+      className="relative shrink-0"
+      style={{ padding: bleedPx }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleDropFile}
+    >
+      {/* Zone Fond Perdu */}
+      {preferences.showBleed && page.bleedMm > 0 && (
+        <div
+          className="no-print absolute inset-0 border border-dashed border-rose-500/80 pointer-events-none"
+          title={`Fond perdu : ${page.bleedMm} mm`}
+        />
+      )}
+
+      {/* Feuille de page physique */}
+      <div
+        ref={sheetRef}
+        onPointerDown={handleSheetPointerDown}
+        style={{
+          width: widthPx,
+          height: heightPx,
+          ...bgPatternCss,
+          cursor: isDrawingMode ? 'crosshair' : activeTool === 'text' ? 'text' : 'default',
+        }}
+        className={`bs-page-sheet relative overflow-hidden shadow-xl transition-shadow select-text ${
+          isActivePage && interactive ? 'ring-2 ring-blue-500/60' : 'ring-1 ring-slate-300 dark:ring-slate-700'
+        }`}
+      >
+        {/* Grille magnétique visuelle */}
+        {interactive && preferences.showGrid && (
+          <div
+            className="no-print absolute inset-0 pointer-events-none opacity-35"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(59,130,246,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(59,130,246,0.22) 1px, transparent 1px)',
+              backgroundSize: `${mmToPx(preferences.gridStepMm, zoom)}px ${mmToPx(preferences.gridStepMm, zoom)}px`,
+            }}
+          />
+        )}
+
+        {/* Repères de marges */}
+        {interactive && preferences.showMargins && (
+          <div
+            className="no-print absolute border border-dashed border-sky-400/50 pointer-events-none"
+            style={{
+              left: mmToPx(page.leftMarginMm, zoom),
+              right: mmToPx(page.rightMarginMm, zoom),
+              top: mmToPx(page.topMarginMm, zoom),
+              bottom: mmToPx(page.bottomMarginMm, zoom),
+            }}
+          />
+        )}
+
+        {/* Zone de sécurité */}
+        {interactive && preferences.showSafetyZone && page.safetyMarginMm > 0 && (
+          <div
+            className="no-print absolute border border-dotted border-amber-500/75 pointer-events-none"
+            style={{
+              left: mmToPx(page.safetyMarginMm, zoom),
+              right: mmToPx(page.safetyMarginMm, zoom),
+              top: mmToPx(page.safetyMarginMm, zoom),
+              bottom: mmToPx(page.safetyMarginMm, zoom),
+            }}
+          />
+        )}
+
+        {/* En-tête */}
+        {page.showHeader && (
+          <div
+            style={{
+              left: mmToPx(page.leftMarginMm, zoom),
+              right: mmToPx(page.rightMarginMm, zoom),
+              top: mmToPx(page.topMarginMm, zoom),
+              fontSize: `${section.header.fontSizePt * zoom}pt`,
+              color: section.header.color,
+            }}
+            className={`absolute flex items-center justify-between pointer-events-none ${
+              section.header.showRule ? 'border-b border-slate-200 pb-1' : ''
+            }`}
+          >
+            <span>{resolveHeaderFooterText(section.header.leftText, hfVars)}</span>
+            <span>{resolveHeaderFooterText(section.header.centerText, hfVars)}</span>
+            <span>{resolveHeaderFooterText(section.header.rightText, hfVars)}</span>
+          </div>
+        )}
+
+        {/* Pied de page */}
+        {page.showFooter && (
+          <div
+            style={{
+              left: mmToPx(page.leftMarginMm, zoom),
+              right: mmToPx(page.rightMarginMm, zoom),
+              bottom: mmToPx(page.bottomMarginMm - 4, zoom),
+              fontSize: `${section.footer.fontSizePt * zoom}pt`,
+              color: section.footer.color,
+            }}
+            className={`absolute flex items-center justify-between pointer-events-none ${
+              section.footer.showRule ? 'border-t border-slate-200 pt-1' : ''
+            }`}
+          >
+            <span>{resolveHeaderFooterText(section.footer.leftText, hfVars)}</span>
+            <span>{resolveHeaderFooterText(section.footer.centerText, hfVars)}</span>
+            <span>{resolveHeaderFooterText(section.footer.rightText, hfVars)}</span>
+          </div>
+        )}
+
+        {/* Calques en arrière-plan (behind) */}
+        {page.elements
+          .filter((e) => e.visible && e.wrapMode === 'behind')
+          .map((el) => (
+            <CanvasElementNode
+              key={el.id}
+              el={el}
+              zoom={zoom}
+              interactive={interactive}
+              selected={selectedElementIds.includes(el.id)}
+              editing={editingElementId === el.id}
+              onStartDrag={(e) => startElementDrag(e, el)}
+              onStartResize={(e, h) => startResize(e, el, h)}
+              onStartRotate={(e) => startRotate(e, el)}
+              onDoubleClick={() => {
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
+                else if (el.type === 'table') setActiveModal('table-edit');
+                else if (el.type === 'chart') setActiveModal('chart-edit');
+                else if (el.type === 'equation') setActiveModal('equation');
+              }}
+              onFinishEdit={() => setEditingElementId(null)}
+              onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
+            />
+          ))}
+
+        {/* Contenu Fluide Paginé (Word) */}
+        {page.isParityBlank ? (
+          <div className="no-print absolute inset-0 flex items-center justify-center text-xs text-slate-400 italic pointer-events-none">
+            Page blanche d’alignement recto/verso
+          </div>
+        ) : (
+          page.flowSlices.map((slice, sIdx) => (
+            <FlowSliceNode
+              key={`${slice.block.id}_${sIdx}`}
+              slice={slice}
+              zoom={zoom}
+              interactive={interactive}
+              isSelected={selectedBlockId === slice.block.id}
+              styleDef={doc.styles[slice.block.styleId] ?? doc.styles.body}
+              themePrimary={theme.palette.primary}
+              tocEntries={layout.tocEntries}
+              bibliography={doc.bibliography}
+              glossary={doc.glossary}
+              alphaIndex={alphaIndex}
+              onSelect={() => {
+                setActivePageIndex(page.pageIndex);
+                setSelectedBlockId(slice.block.id);
+                setSelectedElementIds([]);
+              }}
+              onChangeText={(txt) => {
+                const firstRun = slice.block.runs[0] ?? {};
+                updateBlock(slice.block.id, { runs: [{ ...firstRun, text: txt }] }, 'Saisie texte');
+              }}
+              onInsertAfter={() => {
+                const newBlk: FlowBlock = {
+                  id: createId('blk'),
+                  sectionId: slice.block.sectionId,
+                  chapterId: slice.block.chapterId,
+                  type: 'paragraph',
+                  styleId: 'body',
+                  runs: [{ text: '' }],
+                };
+                insertBlockAfter(slice.block.id, newBlk, 'Nouveau paragraphe');
+              }}
+              onDeleteEmpty={() => deleteBlock(slice.block.id)}
+              onUpdateTable={(nextTable) => updateBlock(slice.block.id, { table: nextTable }, 'Édition tableau')}
+              onJumpPage={(idx) => {
+                setActivePageIndex(idx);
+                document.getElementById(`bs-page-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              onOpenEquation={() => setActiveModal('equation')}
+            />
+          ))
+        )}
+
+        {/* Notes de bas de page de la page */}
+        {pageFootnotes.length > 0 && (
+          <div
+            style={{
+              left: mmToPx(page.leftMarginMm, zoom),
+              right: mmToPx(page.rightMarginMm, zoom),
+              bottom: mmToPx(page.bottomMarginMm + 7, zoom),
+              fontSize: `${8.5 * zoom}pt`,
+            }}
+            className="absolute border-t border-slate-300 pt-1 text-slate-600 space-y-0.5"
+          >
+            {pageFootnotes.map((fn) => (
+              <div key={fn.id}>
+                <sup>{fn.number}</sup> {fn.text}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Calques libres (PowerPoint / InDesign) */}
+        {page.elements
+          .filter((e) => e.visible && e.wrapMode !== 'behind')
+          .map((el) => (
+            <CanvasElementNode
+              key={el.id}
+              el={el}
+              zoom={zoom}
+              interactive={interactive}
+              selected={selectedElementIds.includes(el.id)}
+              editing={editingElementId === el.id}
+              onStartDrag={(e) => startElementDrag(e, el)}
+              onStartResize={(e, h) => startResize(e, el, h)}
+              onStartRotate={(e) => startRotate(e, el)}
+              onDoubleClick={() => {
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
+                else if (el.type === 'table') setActiveModal('table-edit');
+                else if (el.type === 'chart') setActiveModal('chart-edit');
+                else if (el.type === 'equation') setActiveModal('equation');
+              }}
+              onFinishEdit={() => setEditingElementId(null)}
+              onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
+            />
+          ))}
+
+        {/* Aperçu du tracé en cours */}
+        {drawingPoints && drawingPoints.length >= 2 && (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none z-50">
+            <polyline
+              fill="none"
+              stroke={drawColor}
+              strokeWidth={drawWidthPt * 0.45}
+              strokeOpacity={activeTool === 'highlighter' ? 0.45 : 1}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={drawingPoints.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+            />
+          </svg>
+        )}
+
+        {/* Guides d'alignement dynamiques */}
+        {snapGuides.map((g, i) =>
+          g.axis === 'x' ? (
+            <div
+              key={i}
+              style={{ left: mmToPx(g.posMm, zoom) }}
+              className="no-print absolute top-0 bottom-0 w-px bg-fuchsia-500 z-50 pointer-events-none"
+            />
+          ) : (
+            <div
+              key={i}
+              style={{ top: mmToPx(g.posMm, zoom) }}
+              className="no-print absolute left-0 right-0 h-px bg-fuchsia-500 z-50 pointer-events-none"
+            />
+          )
+        )}
+      </div>
+    </div>
+  );
+};
+
+const FlowSliceNode: React.FC<{
+  slice: PlacedBlockSlice;
+  zoom: number;
+  interactive: boolean;
+  isSelected: boolean;
+  styleDef: StyleDefinition;
+  themePrimary: string;
+  tocEntries: ReturnType<typeof useBookStudio>['layout']['tocEntries'];
+  bibliography: ReturnType<typeof useBookStudio>['doc']['bibliography'];
+  glossary: ReturnType<typeof useBookStudio>['doc']['glossary'];
+  alphaIndex: { term: string; pages: number[] }[];
+  onSelect: () => void;
+  onChangeText: (txt: string) => void;
+  onInsertAfter: () => void;
+  onDeleteEmpty: () => void;
+  onUpdateTable: (table: NonNullable<FlowBlock['table']>) => void;
+  onJumpPage: (idx: number) => void;
+  onOpenEquation: () => void;
+}> = ({
+  slice,
+  zoom,
+  interactive,
+  isSelected,
+  styleDef,
+  themePrimary,
+  tocEntries,
+  bibliography,
+  glossary,
+  alphaIndex,
+  onSelect,
+  onChangeText,
+  onInsertAfter,
+  onDeleteEmpty,
+  onUpdateTable,
+  onJumpPage,
+  onOpenEquation,
+}) => {
+  const { block } = slice;
+  const firstRun = block.runs[0];
+  const fontSizePt = (firstRun?.fontSizePt ?? styleDef.fontSizePt ?? 11) * zoom;
+  const fontFamily = firstRun?.fontFamily ?? styleDef.fontFamily;
+  const color = firstRun?.color ?? styleDef.color;
+  const align = block.align ?? styleDef.align ?? 'left';
+  const lineHeight = block.lineHeight ?? styleDef.lineHeight ?? 1.45;
+  const indentLeftPx = mmToPx((block.leftIndentMm ?? 0) + (block.type === 'list-item' ? 6 : 0), zoom);
+  const fullText = getPlainTextFromRuns(block.runs);
+
+  const boxStyle: React.CSSProperties = {
+    left: mmToPx(slice.xMm, zoom),
+    top: mmToPx(slice.yMm, zoom),
+    width: mmToPx(slice.widthMm, zoom),
+    minHeight: mmToPx(slice.heightMm, zoom),
+    fontFamily,
+    fontSize: `${fontSizePt}pt`,
+    lineHeight,
+    color,
+    textAlign: align,
+    paddingLeft: indentLeftPx,
+    backgroundColor: block.paragraphBg ?? styleDef.bgColor,
+    borderLeft: styleDef.borderLeftColor ? `${3 * zoom}px solid ${styleDef.borderLeftColor}` : undefined,
+  };
+
+  if (block.type === 'callout' && block.callout) {
+    return (
+      <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+          minHeight: mmToPx(slice.heightMm, zoom),
+        }}
+        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md' : ''}`}
+      >
+        {isSelected && interactive ? (
+          <div className="p-2 bg-blue-50/90 border border-blue-400 rounded-md space-y-1">
+            <div className="text-[10px] font-bold text-blue-700">{block.callout.title}</div>
+            <textarea
+              autoFocus
+              rows={3}
+              value={fullText}
+              onChange={(e) => onChangeText(e.target.value)}
+              className="w-full text-xs bg-white p-1.5 rounded border border-blue-200 outline-none text-slate-800"
+            />
+          </div>
+        ) : (
+          <CalloutCardRenderer
+            variant={block.callout.variant}
+            title={block.callout.title}
+            runs={block.runs}
+            stylePreset={block.callout.stylePreset}
+            color={block.callout.color}
+            fontSizePt={10 * zoom}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (block.type === 'table' && block.table) {
+    return (
+      <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+        }}
+        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500' : ''}`}
+      >
+        <TableRenderer
+          table={block.table}
+          editable={interactive && isSelected}
+          onCellChange={(r, c, val) => {
+            const nextRows = block.table!.rows.map((row, rIdx) =>
+              rIdx === r ? row.map((cell, cIdx) => (cIdx === c ? { ...cell, runs: [{ text: val, bold: cell.bold }] } : cell)) : row
+            );
+            onUpdateTable({ ...block.table!, rows: nextRows });
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (block.type === 'equation' && block.equation) {
+    return (
+      <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
+        onDoubleClick={() => interactive && onOpenEquation()}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+          height: mmToPx(slice.heightMm, zoom),
+        }}
+        className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded' : ''}`}
+      >
+        <EquationRenderer latex={block.equation.latex} numberLabel={block.equation.numberLabel} fontSizePt={11 * zoom} />
+      </div>
+    );
+  }
+
+  if (block.type === 'image-inline' && block.image) {
+    const wPx = mmToPx(slice.widthMm * (block.image.widthPct / 100), zoom);
+    return (
+      <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+        }}
+        className={`absolute flex flex-col items-center ${isSelected && interactive ? 'ring-2 ring-blue-500' : ''}`}
+      >
+        <img src={block.image.src} alt={block.image.alt} style={{ width: wPx }} className="rounded object-contain max-h-60" />
+        {block.image.caption && (
+          <div style={{ fontSize: `${9 * zoom}pt` }} className="italic text-slate-500 mt-1">
+            {block.image.caption}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (block.type === 'toc') {
+    const maxLevel = block.tocConfig?.maxLevel ?? 3;
+    const entries = tocEntries.filter((e) => e.level <= maxLevel);
+    return (
+      <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+          fontSize: `${10 * zoom}pt`,
+        }}
+        className={`absolute text-slate-800 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1' : ''}`}
+      >
+        <h2 style={{ color: themePrimary, fontSize: `${15 * zoom}pt` }} className="font-bold mb-2">
+          {block.tocConfig?.title || 'Sommaire'}
+        </h2>
+        <div className="space-y-1">
+          {entries.map((entry) => (
+            <button
+              key={entry.blockId}
+              type="button"
+              onClick={() => onJumpPage(entry.pageIndex)}
+              style={{ paddingLeft: `${(entry.level - 1) * 14 * zoom}px` }}
+              className="w-full flex items-baseline gap-1.5 text-left hover:text-blue-600 transition"
+            >
+              <span className={entry.level === 1 ? 'font-bold' : ''}>{entry.title}</span>
+              {block.tocConfig?.leaderDots !== false && (
+                <span className="flex-1 border-b border-dotted border-slate-300 mx-1" />
+              )}
+              {block.tocConfig?.showPageNumbers !== false && (
+                <span className="font-semibold text-blue-700">{entry.displayPageNumber}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (block.type === 'bibliography') {
+    return (
+      <div
+        style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
+        className="absolute text-slate-800 space-y-1"
+      >
+        <h3 className="font-bold text-slate-900">Références bibliographiques</h3>
+        {bibliography.length === 0 ? (
+          <p className="text-slate-400 italic">Aucune référence ajoutée (onglet Références).</p>
+        ) : (
+          bibliography.map((b) => (
+            <div key={b.id}>
+              [{b.key}] {b.author} ({b.year}). <em>{b.title}</em>.
+            </div>
+          ))
+        )}
+      </div>
+    );
+  }
+
+  if (block.type === 'glossary') {
+    return (
+      <div
+        style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
+        className="absolute text-slate-800 space-y-1"
+      >
+        <h3 className="font-bold text-slate-900">Glossaire</h3>
+        {glossary.length === 0 ? (
+          <p className="text-slate-400 italic">Aucun terme défini.</p>
+        ) : (
+          glossary.map((g) => (
+            <div key={g.id}>
+              <strong>{g.term} :</strong> {g.definition}
+            </div>
+          ))
+        )}
+      </div>
+    );
+  }
+
+  if (block.type === 'index') {
+    return (
+      <div
+        style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${9.5 * zoom}pt` }}
+        className="absolute text-slate-800 space-y-0.5"
+      >
+        <h3 className="font-bold text-slate-900 mb-1">Index alphabétique</h3>
+        {alphaIndex.map((item) => (
+          <div key={item.term} className="flex justify-between">
+            <span>{item.term}</span>
+            <span className="text-slate-500">{item.pages.join(', ')}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Paragraphe / Titre / Liste
+  const canEditInline = interactive && isSelected && slice.isFirstSlice && slice.isLastSlice;
+  const lineText = slice.lines?.map((l) => l.text).join(' ') ?? fullText;
+
+  return (
+    <div
+      onClick={(e) => {
+        if (!interactive) return;
+        e.stopPropagation();
+        onSelect();
+      }}
+      style={boxStyle}
+      className={`absolute rounded-xs ${
+        isSelected && interactive ? 'ring-1 ring-blue-500/70 bg-blue-50/20' : 'hover:bg-blue-50/10'
+      } ${styleDef.borderLeftColor ? 'pl-2.5' : ''}`}
+    >
+      {slice.isFirstSlice && block.type === 'list-item' && (
+        <span style={{ left: mmToPx(1.5, zoom) }} className="absolute font-bold">
+          {block.listType === 'decimal' ? '1.' : block.customBullet || '•'}
+        </span>
+      )}
+
+      {canEditInline ? (
+        <textarea
+          autoFocus
+          value={fullText}
+          rows={Math.max(1, slice.lines?.length ?? 1)}
+          onChange={(e) => onChangeText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              onInsertAfter();
+            } else if (e.key === 'Backspace' && fullText.length === 0) {
+              e.preventDefault();
+              onDeleteEmpty();
+            }
+          }}
+          style={{
+            fontFamily,
+            fontSize: `${fontSizePt}pt`,
+            lineHeight,
+            color,
+            textAlign: align,
+            fontWeight: firstRun?.bold ?? styleDef.bold ? 700 : 400,
+            fontStyle: firstRun?.italic ?? styleDef.italic ? 'italic' : 'normal',
+          }}
+          className="w-full bg-transparent outline-none resize-none overflow-hidden p-0 m-0"
+        />
+      ) : (
+        <div
+          style={{
+            textIndent:
+              slice.isFirstSlice ? `${mmToPx(block.firstLineIndentMm ?? styleDef.firstLineIndentMm ?? 0, zoom)}px` : undefined,
+            fontWeight: styleDef.bold ? 700 : undefined,
+            fontStyle: styleDef.italic ? 'italic' : undefined,
+          }}
+        >
+          {slice.isFirstSlice && slice.isLastSlice ? renderRunsInline(block.runs) : lineText}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CanvasElementNode: React.FC<{
+  el: CanvasElement;
+  zoom: number;
+  interactive: boolean;
+  selected: boolean;
+  editing: boolean;
+  onStartDrag: (e: React.PointerEvent) => void;
+  onStartResize: (e: React.PointerEvent, handle: string) => void;
+  onStartRotate: (e: React.PointerEvent) => void;
+  onDoubleClick: () => void;
+  onFinishEdit: () => void;
+  onUpdateElement: (patch: Partial<CanvasElement>, label?: string) => void;
+}> = ({
+  el,
+  zoom,
+  interactive,
+  selected,
+  editing,
+  onStartDrag,
+  onStartResize,
+  onStartRotate,
+  onDoubleClick,
+  onFinishEdit,
+  onUpdateElement,
+}) => {
+  const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  const animCls =
+    !interactive && el.animation?.effect && el.animation.effect !== 'none'
+      ? `bs-anim-${el.animation.effect}`
+      : '';
+
+  const imgFrameCls = (frame: string | undefined) => {
+    switch (frame) {
+      case 'circle':
+        return 'rounded-full object-cover';
+      case 'oval':
+        return 'rounded-[50%] object-cover';
+      case 'rounded':
+        return 'rounded-lg object-cover';
+      case 'polaroid':
+        return 'p-2 pb-6 bg-white shadow-md border border-slate-200 object-cover';
+      case 'double':
+        return 'p-1 border-2 border-double border-slate-700 object-cover';
+      case 'shadow':
+        return 'rounded shadow-xl object-cover';
+      default:
+        return 'object-cover';
+    }
+  };
+
+  return (
+    <div
+      onPointerDown={onStartDrag}
+      onDoubleClick={(e) => {
+        if (!interactive) return;
+        e.stopPropagation();
+        onDoubleClick();
+      }}
+      style={{
+        left: mmToPx(el.xMm, zoom),
+        top: mmToPx(el.yMm, zoom),
+        width: mmToPx(el.widthMm, zoom),
+        height: mmToPx(el.heightMm, zoom),
+        zIndex: el.zIndex + 10,
+        opacity: el.opacity,
+        transform: [
+          el.rotationDeg ? `rotate(${el.rotationDeg}deg)` : '',
+          el.flipX ? 'scaleX(-1)' : '',
+          el.flipY ? 'scaleY(-1)' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        boxShadow: el.shadow
+          ? `${el.shadow.offsetX}px ${el.shadow.offsetY}px ${el.shadow.blur}px ${el.shadow.color}`
+          : undefined,
+      }}
+      className={`absolute ${animCls} ${interactive ? 'cursor-move' : ''} ${
+        selected && interactive ? 'ring-2 ring-blue-600' : ''
+      }`}
+    >
+      {/* Contenu par type d'élément */}
+      {el.type === 'text' && el.textData && (
+        <div
+          style={{
+            backgroundColor: el.fillColor || '#FFFFFF',
+            border: el.strokeWidthPt ? `${el.strokeWidthPt}px solid ${el.strokeColor || '#CBD5E1'}` : undefined,
+            borderRadius: `${mmToPx(el.borderRadiusMm ?? 0, zoom)}px`,
+            padding: `${mmToPx(el.textData.paddingMm, zoom)}px`,
+            textAlign: el.textData.align,
+            lineHeight: el.textData.lineHeight,
+            fontSize: `${(el.textData.runs[0]?.fontSizePt ?? 11) * zoom}pt`,
+            color: el.textData.runs[0]?.color ?? '#1E293B',
+          }}
+          className="w-full h-full overflow-hidden box-border"
+        >
+          {editing ? (
+            <textarea
+              autoFocus
+              value={getPlainTextFromRuns(el.textData.runs)}
+              onBlur={onFinishEdit}
+              onChange={(e) =>
+                onUpdateElement(
+                  { textData: { ...el.textData!, runs: [{ ...(el.textData!.runs[0] ?? {}), text: e.target.value }] } },
+                  'Texte libre'
+                )
+              }
+              className="w-full h-full bg-transparent outline-none resize-none"
+            />
+          ) : (
+            <div className="whitespace-pre-wrap">{renderRunsInline(el.textData.runs)}</div>
+          )}
+        </div>
+      )}
+
+      {el.type === 'shape' && el.shapeData && (
+        <div className="w-full h-full relative flex items-center justify-center">
+          <ShapeSvgRenderer
+            kind={el.shapeData.shapeKind}
+            fill={el.fillColor}
+            stroke={el.strokeColor}
+            strokeWidthPt={el.strokeWidthPt}
+            strokeStyle={el.strokeStyle}
+            borderRadiusMm={el.borderRadiusMm}
+          />
+          {editing ? (
+            <input
+              autoFocus
+              value={getPlainTextFromRuns(el.shapeData.labelRuns ?? [])}
+              onBlur={onFinishEdit}
+              onChange={(e) =>
+                onUpdateElement(
+                  { shapeData: { ...el.shapeData!, labelRuns: [{ text: e.target.value }] } },
+                  'Étiquette forme'
+                )
+              }
+              className="absolute inset-x-2 text-center text-xs font-bold bg-white/80 rounded px-1 outline-none"
+            />
+          ) : (
+            el.shapeData.labelRuns &&
+            el.shapeData.labelRuns.length > 0 && (
+              <span className="absolute inset-2 flex items-center justify-center text-center text-xs font-semibold text-slate-800 pointer-events-none">
+                {renderRunsInline(el.shapeData.labelRuns)}
+              </span>
+            )
+          )}
+        </div>
+      )}
+
+      {el.type === 'image' && el.imageData && (
+        <div className="w-full h-full flex flex-col">
+          {el.imageData.src ? (
+            <img
+              src={el.imageData.src}
+              alt={el.imageData.alt}
+              style={{
+                filter: `brightness(${el.imageData.filters.brightness}%) contrast(${el.imageData.filters.contrast}%) saturate(${el.imageData.filters.saturate}%)`,
+                borderRadius: el.borderRadiusMm ? `${mmToPx(el.borderRadiusMm, zoom)}px` : undefined,
+                border: el.strokeWidthPt ? `${el.strokeWidthPt}px solid ${el.strokeColor || '#CBD5E1'}` : undefined,
+              }}
+              className={`w-full flex-1 min-h-0 ${imgFrameCls(el.imageData.frame)}`}
+            />
+          ) : (
+            <div className="w-full flex-1 bg-slate-100 border border-dashed border-slate-400 flex items-center justify-center text-[10px] text-slate-500">
+              {el.imageData.alt || 'Image'}
+            </div>
+          )}
+          {el.imageData.caption && (
+            <div style={{ fontSize: `${8.5 * zoom}pt` }} className="text-center italic text-slate-600 mt-0.5 truncate">
+              {el.imageData.caption}
+            </div>
+          )}
+        </div>
+      )}
+
+      {el.type === 'callout' && el.calloutData && (
+        editing ? (
+          <textarea
+            autoFocus
+            value={getPlainTextFromRuns(el.calloutData.runs)}
+            onBlur={onFinishEdit}
+            onChange={(e) =>
+              onUpdateElement(
+                { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
+                'Édition encadré'
+              )
+            }
+            className="w-full h-full p-2 text-xs bg-white border-2 border-blue-500 rounded outline-none"
+          />
+        ) : (
+          <CalloutCardRenderer
+            variant={el.calloutData.variant}
+            title={el.calloutData.title}
+            runs={el.calloutData.runs}
+            stylePreset={el.calloutData.stylePreset}
+            color={el.calloutData.color}
+            fontSizePt={10 * zoom}
+          />
+        )
+      )}
+
+      {el.type === 'table' && el.tableData && (
+        <div className="w-full h-full overflow-hidden bg-white">
+          <TableRenderer table={el.tableData} />
+        </div>
+      )}
+
+      {el.type === 'chart' && el.chartData && (
+        <div
+          style={{
+            border: `${el.strokeWidthPt ?? 1}px solid ${el.strokeColor || '#CBD5E1'}`,
+            borderRadius: `${mmToPx(el.borderRadiusMm ?? 2, zoom)}px`,
+          }}
+          className="w-full h-full overflow-hidden bg-white"
+        >
+          <ChartSvgRenderer chart={el.chartData} />
+        </div>
+      )}
+
+      {el.type === 'drawing' && el.drawingData && (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">
+          {el.drawingData.strokes.map((stk) => {
+            const pts = stk.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
+            const last = stk.points[stk.points.length - 1];
+            const prev = stk.points[stk.points.length - 2];
+            return (
+              <g key={stk.id}>
+                <polyline
+                  fill="none"
+                  stroke={stk.color}
+                  strokeWidth={stk.widthPt * 1.4}
+                  strokeOpacity={stk.opacity}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  points={pts}
+                />
+                {stk.tool === 'arrow' && last && prev && (
+                  <circle cx={last.x * 100} cy={last.y * 100} r="3" fill={stk.color} />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+
+      {el.type === 'equation' && el.equationData && (
+        <EquationRenderer latex={el.equationData.latex} color={el.equationData.color} fontSizePt={el.equationData.fontSizePt * zoom} />
+      )}
+
+      {el.type === 'barcode' && el.barcodeData && (
+        <BarcodeSvgRenderer isbn={el.barcodeData.isbn} price={el.barcodeData.price} showText={el.barcodeData.showText} />
+      )}
+
+      {/* Poignées de redimensionnement & rotation */}
+      {selected && interactive && !el.locked && (
+        <>
+          <div
+            onPointerDown={onStartRotate}
+            title="Faire pivoter (Maintenir Maj pour pas de 15°)"
+            className="no-print absolute -top-6 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white shadow cursor-grab"
+          />
+          {handles.map((h) => {
+            const posCls: Record<string, string> = {
+              nw: '-top-1.5 -left-1.5 cursor-nwse-resize',
+              n: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+              ne: '-top-1.5 -right-1.5 cursor-nesw-resize',
+              e: 'top-1/2 -translate-y-1/2 -right-1.5 cursor-ew-resize',
+              se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
+              s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+              sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
+              w: 'top-1/2 -translate-y-1/2 -left-1.5 cursor-ew-resize',
+            };
+            return (
+              <div
+                key={h}
+                onPointerDown={(ev) => onStartResize(ev, h)}
+                className={`no-print absolute w-2.5 h-2.5 bg-white border-2 border-blue-600 rounded-xs ${posCls[h]}`}
+              />
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+};

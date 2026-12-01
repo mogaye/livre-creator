@@ -1,0 +1,699 @@
+import React, { useMemo } from 'react';
+import katex from 'katex';
+import type {
+  CalloutVariant,
+  ChartData,
+  ShapeKind,
+  TableData,
+  TextRun,
+} from '../../core/model/types';
+import { CALLOUT_PRESETS } from '../../core/model/defaults';
+import { getPlainTextFromRuns } from '../../core/layout/paginator';
+
+export function renderRunsInline(runs: TextRun[]): React.ReactNode {
+  if (!runs || runs.length === 0) return null;
+  return runs.map((run, idx) => {
+    let text = run.text;
+    if (run.textCase === 'upper') text = text.toUpperCase();
+    else if (run.textCase === 'lower') text = text.toLowerCase();
+    else if (run.textCase === 'title') {
+      text = text.replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+
+    const style: React.CSSProperties = {
+      fontWeight: run.bold ? 700 : undefined,
+      fontStyle: run.italic ? 'italic' : undefined,
+      textDecoration:
+        [run.underline ? 'underline' : '', run.strike ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
+      color: run.color,
+      backgroundColor: run.bgColor,
+      fontFamily: run.fontFamily,
+      fontSize: run.fontSizePt ? `${run.fontSizePt}pt` : undefined,
+      letterSpacing: run.letterSpacingPt ? `${run.letterSpacingPt}pt` : undefined,
+      fontVariant: run.smallCaps ? 'small-caps' : undefined,
+      WebkitTextStroke: run.textOutline ? `0.5px ${run.textOutline}` : undefined,
+    };
+
+    if (run.sup) {
+      return (
+        <sup key={idx} style={style}>
+          {text}
+        </sup>
+      );
+    }
+    if (run.sub) {
+      return (
+        <sub key={idx} style={style}>
+          {text}
+        </sub>
+      );
+    }
+    return (
+      <span key={idx} style={style}>
+        {text}
+      </span>
+    );
+  });
+}
+
+export const ShapeSvgRenderer: React.FC<{
+  kind: ShapeKind;
+  fill?: string;
+  stroke?: string;
+  strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadiusMm?: number;
+}> = ({
+  kind,
+  fill = '#DBEAFE',
+  stroke = '#2563EB',
+  strokeWidthPt = 1.5,
+  strokeStyle = 'solid',
+  borderRadiusMm = 2,
+}) => {
+  const dash = strokeStyle === 'dashed' ? '6 4' : strokeStyle === 'dotted' ? '2 3' : undefined;
+  const common = {
+    fill: fill === 'transparent' ? 'none' : fill,
+    stroke: stroke === 'transparent' ? 'none' : stroke,
+    strokeWidth: strokeWidthPt * 1.3,
+    strokeDasharray: dash,
+    vectorEffect: 'non-scaling-stroke' as const,
+  };
+
+  let body: React.ReactNode;
+  switch (kind) {
+    case 'circle':
+    case 'ellipse':
+      body = <ellipse cx="50" cy="50" rx="47" ry="47" {...common} />;
+      break;
+    case 'triangle':
+      body = <polygon points="50,4 96,94 4,94" {...common} />;
+      break;
+    case 'triangle-down':
+      body = <polygon points="4,6 96,6 50,96" {...common} />;
+      break;
+    case 'diamond':
+      body = <polygon points="50,4 96,50 50,96 4,50" {...common} />;
+      break;
+    case 'trapezoid':
+      body = <polygon points="18,10 82,10 96,90 4,90" {...common} />;
+      break;
+    case 'parallelogram':
+      body = <polygon points="20,10 96,10 80,90 4,90" {...common} />;
+      break;
+    case 'pentagon':
+      body = <polygon points="50,4 95,38 78,94 22,94 5,38" {...common} />;
+      break;
+    case 'hexagon':
+      body = <polygon points="25,6 75,6 96,50 75,94 25,94 4,50" {...common} />;
+      break;
+    case 'octagon':
+      body = <polygon points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30" {...common} />;
+      break;
+    case 'arrow-right':
+      body = <polygon points="4,30 62,30 62,12 96,50 62,88 62,70 4,70" {...common} />;
+      break;
+    case 'arrow-left':
+      body = <polygon points="96,30 38,30 38,12 4,50 38,88 38,70 96,70" {...common} />;
+      break;
+    case 'arrow-double':
+      body = <polygon points="4,50 28,16 28,34 72,34 72,16 96,50 72,84 72,66 28,66 28,84" {...common} />;
+      break;
+    case 'arrow-curved':
+      body = (
+        <path
+          d="M 10,82 Q 20,22 72,26 L 72,10 L 94,34 L 72,58 L 72,42 Q 36,40 24,82 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'ribbon':
+      body = <polygon points="4,20 96,20 84,50 96,80 4,80 16,50" {...common} />;
+      break;
+    case 'badge':
+      body = <rect x="4" y="16" width="92" height="68" rx="34" {...common} />;
+      break;
+    case 'speech-bubble':
+      body = (
+        <path
+          d="M 10,12 H 90 A 6,6 0 0 1 96,18 V 68 A 6,6 0 0 1 90,74 H 38 L 20,92 L 24,74 H 10 A 6,6 0 0 1 4,68 V 18 A 6,6 0 0 1 10,12 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'thought-bubble':
+      body = (
+        <>
+          <path
+            d="M 24,68 C 10,68 4,56 8,44 C 4,30 16,18 30,20 C 38,8 62,8 70,20 C 86,18 96,32 92,46 C 96,58 86,68 72,68 Z"
+            {...common}
+          />
+          <circle cx="24" cy="80" r="6" {...common} />
+          <circle cx="14" cy="91" r="3.5" {...common} />
+        </>
+      );
+      break;
+    case 'star':
+      body = (
+        <polygon
+          points="50,4 62,36 96,38 69,59 78,94 50,74 22,94 31,59 4,38 38,36"
+          {...common}
+        />
+      );
+      break;
+    case 'heart':
+      body = (
+        <path
+          d="M 50,88 C 20,66 6,46 6,28 C 6,14 18,6 30,6 C 40,6 47,12 50,20 C 53,12 60,6 70,6 C 82,6 94,14 94,28 C 94,46 80,66 50,88 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'cloud':
+      body = (
+        <path
+          d="M 22,78 H 78 A 18,18 0 0 0 82,42 A 22,22 0 0 0 42,26 A 20,20 0 0 0 14,46 A 16,16 0 0 0 22,78 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'lightning':
+      body = <polygon points="56,4 18,54 46,54 38,96 82,42 52,42" {...common} />;
+      break;
+    case 'sun':
+      body = (
+        <>
+          <circle cx="50" cy="50" r="24" {...common} />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            const x1 = 50 + Math.cos(rad) * 32;
+            const y1 = 50 + Math.sin(rad) * 32;
+            const x2 = 50 + Math.cos(rad) * 45;
+            const y2 = 50 + Math.sin(rad) * 45;
+            return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} {...common} strokeLinecap="round" />;
+          })}
+        </>
+      );
+      break;
+    case 'moon':
+      body = (
+        <path
+          d="M 62,10 A 40,40 0 1 0 90,68 A 30,30 0 1 1 62,10 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'wave':
+      body = (
+        <path
+          d="M 4,40 Q 26,10 50,40 T 96,40 V 88 H 4 Z"
+          {...common}
+        />
+      );
+      break;
+    case 'process-box':
+      body = <polygon points="4,16 82,16 96,50 82,84 4,84 18,50" {...common} />;
+      break;
+    case 'cycle-ring':
+      body = (
+        <>
+          <circle cx="50" cy="50" r="42" fill="none" stroke={stroke} strokeWidth={strokeWidthPt * 3} strokeDasharray="48 16" />
+          <polygon points="88,36 97,52 78,52" fill={stroke} />
+        </>
+      );
+      break;
+    case 'pyramid':
+      body = (
+        <>
+          <polygon points="50,6 94,92 6,92" {...common} />
+          <line x1="34" y1="36" x2="66" y2="36" stroke={stroke} strokeWidth={1.5} />
+          <line x1="20" y1="64" x2="80" y2="64" stroke={stroke} strokeWidth={1.5} />
+        </>
+      );
+      break;
+    case 'timeline-node':
+      body = (
+        <>
+          <line x1="6" y1="50" x2="94" y2="50" stroke={stroke} strokeWidth={3} />
+          <circle cx="22" cy="50" r="10" {...common} />
+          <circle cx="50" cy="50" r="10" {...common} />
+          <circle cx="78" cy="50" r="10" {...common} />
+        </>
+      );
+      break;
+    case 'rounded-rect':
+      body = <rect x="3" y="3" width="94" height="94" rx={Math.min(24, borderRadiusMm * 2.5)} {...common} />;
+      break;
+    default:
+      body = <rect x="3" y="3" width="94" height="94" rx={0} {...common} />;
+  }
+
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full block overflow-visible">
+      {body}
+    </svg>
+  );
+};
+
+export const CalloutCardRenderer: React.FC<{
+  variant: CalloutVariant;
+  title: string;
+  runs: TextRun[];
+  stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+  color?: string;
+  fontSizePt?: number;
+}> = ({ variant, title, runs, stylePreset, color, fontSizePt = 10 }) => {
+  const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
+  const accent = color || preset.defaultColor;
+
+  const containerStyle: React.CSSProperties =
+    stylePreset === 'filled'
+      ? { backgroundColor: preset.bgTint, border: `1.5px solid ${accent}`, borderRadius: '8px' }
+      : stylePreset === 'badge'
+      ? { backgroundColor: '#FFFFFF', border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
+      : stylePreset === 'accent-left'
+      ? { backgroundColor: preset.bgTint, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
+      : { backgroundColor: preset.bgTint, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
+
+  return (
+    <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800">
+      <div className="flex items-center gap-2 mb-1">
+        {stylePreset === 'badge' && (
+          <span
+            style={{ backgroundColor: accent }}
+            className="text-white text-[8pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+          >
+            {preset.badge}
+          </span>
+        )}
+        <span style={{ color: accent }} className="font-bold text-[10.5pt] leading-tight">
+          {title || preset.label}
+        </span>
+      </div>
+      <div style={{ fontSize: `${fontSizePt}pt` }} className="leading-snug whitespace-pre-wrap">
+        {runs.length > 0 ? renderRunsInline(runs) : 'Contenu de l’encadré pédagogique…'}
+      </div>
+    </div>
+  );
+};
+
+export const EquationRenderer: React.FC<{
+  latex: string;
+  numberLabel?: string;
+  color?: string;
+  fontSizePt?: number;
+}> = ({ latex, numberLabel, color = '#0F172A', fontSizePt = 11 }) => {
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(latex || 'x = 0', {
+        displayMode: true,
+        throwOnError: false,
+      });
+    } catch {
+      return null;
+    }
+  }, [latex]);
+
+  return (
+    <div
+      style={{ color, fontSize: `${fontSizePt}pt` }}
+      className="w-full h-full flex items-center justify-between px-3 py-1.5 rounded border border-slate-200 bg-slate-50/70"
+    >
+      <div className="flex-1 text-center overflow-hidden">
+        {html ? (
+          <div dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <code className="font-mono text-sm">{latex}</code>
+        )}
+      </div>
+      {numberLabel && <span className="text-xs text-slate-500 ml-2 shrink-0">({numberLabel})</span>}
+    </div>
+  );
+};
+
+export const TableRenderer: React.FC<{
+  table: TableData;
+  editable?: boolean;
+  onCellChange?: (rowIdx: number, colIdx: number, value: string) => void;
+}> = ({ table, editable = false, onCellChange }) => {
+  const presetHeaderBg: Record<string, string> = {
+    simple: '#F8FAFC',
+    academic: '#1E3A5F',
+    modern: '#2563EB',
+    colorful: '#4F46E5',
+    minimal: 'transparent',
+    comparative: '#991B1B',
+    administrative: '#334155',
+    pedagogical: '#059669',
+  };
+  const headerBg = presetHeaderBg[table.preset] ?? '#F1F5F9';
+  const darkHeader = ['academic', 'modern', 'colorful', 'comparative', 'administrative', 'pedagogical'].includes(
+    table.preset
+  );
+
+  return (
+    <table
+      className="w-full border-collapse text-[9.5pt]"
+      style={{ borderColor: table.borderColor || '#CBD5E1' }}
+    >
+      <tbody>
+        {table.rows.map((row, rIdx) => {
+          const isHeader = rIdx < table.headerRows;
+          return (
+            <tr key={rIdx}>
+              {row.map((cell, cIdx) => {
+                const bg = isHeader
+                  ? headerBg
+                  : rIdx % 2 === 1 && table.preset !== 'minimal'
+                  ? '#F8FAFC'
+                  : cell.bgColor || '#FFFFFF';
+                return (
+                  <td
+                    key={cell.id}
+                    colSpan={cell.colSpan}
+                    rowSpan={cell.rowSpan}
+                    style={{
+                      backgroundColor: bg,
+                      color: isHeader && darkHeader ? '#FFFFFF' : '#1E293B',
+                      border:
+                        table.preset === 'minimal'
+                          ? 'none'
+                          : `1px solid ${table.borderColor || '#CBD5E1'}`,
+                      borderBottom:
+                        table.preset === 'minimal'
+                          ? `1.5px solid ${isHeader ? '#0F172A' : '#E2E8F0'}`
+                          : undefined,
+                      padding: `${table.cellPaddingMm}mm`,
+                      textAlign: cell.align ?? 'left',
+                      fontWeight: isHeader || cell.bold ? 600 : 400,
+                    }}
+                  >
+                    {editable && onCellChange ? (
+                      <input
+                        type="text"
+                        value={getPlainTextFromRuns(cell.runs)}
+                        onChange={(e) => onCellChange(rIdx, cIdx, e.target.value)}
+                        className="w-full bg-transparent outline-none focus:ring-1 focus:ring-blue-400 rounded px-0.5"
+                      />
+                    ) : (
+                      renderRunsInline(cell.runs)
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+};
+
+export const ChartSvgRenderer: React.FC<{ chart: ChartData }> = ({ chart }) => {
+  const labels = chart.labels.length > 0 ? chart.labels : ['A', 'B', 'C'];
+  const series = chart.series.length > 0 ? chart.series : [{ id: 's', name: 'Série', color: '#2563EB', values: [10, 20, 15] }];
+  const allVals = series.flatMap((s) => s.values);
+  const maxVal = Math.max(1, ...allVals);
+
+  return (
+    <div className="w-full h-full flex flex-col p-2 bg-white text-slate-800 select-none box-border">
+      {chart.title && <div className="text-[10pt] font-bold text-center mb-1 truncate">{chart.title}</div>}
+      <div className="flex-1 min-h-0">
+        {chart.chartType === 'pie' || chart.chartType === 'donut' ? (
+          <PieOrDonutChart
+            labels={labels}
+            values={series[0].values}
+            isDonut={chart.chartType === 'donut'}
+            palette={['#2563EB', '#059669', '#F59E0B', '#E11D48', '#7C3AED', '#0EA5E9']}
+          />
+        ) : chart.chartType === 'radar' ? (
+          <RadarSvgChart labels={labels} series={series} maxVal={maxVal} />
+        ) : chart.chartType === 'bar' ? (
+          <HorizontalBarSvg labels={labels} series={series} maxVal={maxVal} showValues={chart.showValues} />
+        ) : (
+          <CartesianSvgChart chart={chart} labels={labels} series={series} maxVal={maxVal} />
+        )}
+      </div>
+      {chart.showLegend && (
+        <div className="flex flex-wrap justify-center gap-3 mt-1 text-[7.5pt] text-slate-600">
+          {series.map((s) => (
+            <span key={s.id} className="flex items-center gap-1">
+              <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
+              {s.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CartesianSvgChart: React.FC<{
+  chart: ChartData;
+  labels: string[];
+  series: ChartData['series'];
+  maxVal: number;
+}> = ({ chart, labels, series, maxVal }) => {
+  const W = 320;
+  const H = 170;
+  const padL = 32;
+  const padR = 12;
+  const padT = 14;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const n = labels.length;
+  const groupW = plotW / Math.max(1, n);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full">
+      {chart.showGrid &&
+        [0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const y = padT + plotH * (1 - t);
+          return (
+            <g key={t}>
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#E2E8F0" strokeWidth="1" />
+              <text x={padL - 4} y={y + 3} fontSize="8" textAnchor="end" fill="#64748B">
+                {Math.round(maxVal * t)}
+              </text>
+            </g>
+          );
+        })}
+
+      <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="#94A3B8" strokeWidth="1" />
+
+      {chart.chartType === 'column' &&
+        labels.map((lbl, i) => {
+          const barW = Math.max(4, (groupW - 8) / series.length);
+          return (
+            <g key={lbl + i}>
+              {series.map((s, sIdx) => {
+                const v = s.values[i] ?? 0;
+                const bh = (v / maxVal) * plotH;
+                const x = padL + i * groupW + 4 + sIdx * barW;
+                const y = padT + plotH - bh;
+                return (
+                  <g key={s.id}>
+                    <rect x={x} y={y} width={barW - 2} height={bh} rx="2" fill={s.color} />
+                    {chart.showValues && (
+                      <text x={x + (barW - 2) / 2} y={y - 3} fontSize="7.5" textAnchor="middle" fill="#334155">
+                        {v}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              <text x={padL + i * groupW + groupW / 2} y={H - 8} fontSize="8.5" textAnchor="middle" fill="#475569">
+                {lbl}
+              </text>
+            </g>
+          );
+        })}
+
+      {(chart.chartType === 'line' || chart.chartType === 'area') && (
+        <>
+          {series.map((s) => {
+            const pts = labels.map((_, i) => {
+              const x = padL + (i + 0.5) * groupW;
+              const y = padT + plotH - ((s.values[i] ?? 0) / maxVal) * plotH;
+              return { x, y, val: s.values[i] ?? 0 };
+            });
+            const polyStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
+            const areaStr = `${pts[0]?.x ?? padL},${padT + plotH} ${polyStr} ${pts[pts.length - 1]?.x ?? padL},${padT + plotH}`;
+            return (
+              <g key={s.id}>
+                {chart.chartType === 'area' && <polygon points={areaStr} fill={s.color} fillOpacity="0.18" />}
+                <polyline fill="none" stroke={s.color} strokeWidth="2.5" points={polyStr} />
+                {pts.map((p, idx) => (
+                  <g key={idx}>
+                    <circle cx={p.x} cy={p.y} r="3.5" fill="#FFFFFF" stroke={s.color} strokeWidth="2" />
+                    {chart.showValues && (
+                      <text x={p.x} y={p.y - 6} fontSize="7.5" textAnchor="middle" fill="#334155">
+                        {p.val}
+                      </text>
+                    )}
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+          {labels.map((lbl, i) => (
+            <text key={lbl + i} x={padL + (i + 0.5) * groupW} y={H - 8} fontSize="8.5" textAnchor="middle" fill="#475569">
+              {lbl}
+            </text>
+          ))}
+        </>
+      )}
+    </svg>
+  );
+};
+
+const HorizontalBarSvg: React.FC<{
+  labels: string[];
+  series: ChartData['series'];
+  maxVal: number;
+  showValues: boolean;
+}> = ({ labels, series, maxVal, showValues }) => {
+  const W = 320;
+  const H = 170;
+  const padL = 62;
+  const rowH = (H - 20) / Math.max(1, labels.length);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full">
+      {labels.map((lbl, i) => {
+        const val = series[0].values[i] ?? 0;
+        const bw = (val / maxVal) * (W - padL - 28);
+        const y = 10 + i * rowH;
+        return (
+          <g key={lbl + i}>
+            <text x={padL - 6} y={y + rowH / 2 + 3} fontSize="8.5" textAnchor="end" fill="#475569">
+              {lbl}
+            </text>
+            <rect x={padL} y={y + 3} width={Math.max(2, bw)} height={Math.max(6, rowH - 8)} rx="2" fill={series[0].color} />
+            {showValues && (
+              <text x={padL + bw + 4} y={y + rowH / 2 + 3} fontSize="8" fill="#334155">
+                {val}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
+const PieOrDonutChart: React.FC<{
+  labels: string[];
+  values: number[];
+  isDonut: boolean;
+  palette: string[];
+}> = ({ labels, values, isDonut, palette }) => {
+  const total = Math.max(1, values.reduce((a, b) => a + Math.max(0, b), 0));
+  let angle = -Math.PI / 2;
+  const cx = 80;
+  const cy = 75;
+  const r = 60;
+
+  return (
+    <svg viewBox="0 0 260 150" className="w-full h-full">
+      {values.map((v, i) => {
+        const sliceAngle = (Math.max(0, v) / total) * Math.PI * 2;
+        const x1 = cx + Math.cos(angle) * r;
+        const y1 = cy + Math.sin(angle) * r;
+        angle += sliceAngle;
+        const x2 = cx + Math.cos(angle) * r;
+        const y2 = cy + Math.sin(angle) * r;
+        const largeArc = sliceAngle > Math.PI ? 1 : 0;
+        const color = palette[i % palette.length];
+        const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+        return <path key={i} d={path} fill={color} stroke="#FFFFFF" strokeWidth="1.5" />;
+      })}
+      {isDonut && <circle cx={cx} cy={cy} r="30" fill="#FFFFFF" />}
+      {labels.map((lbl, i) => (
+        <g key={lbl + i} transform={`translate(155, ${20 + i * 18})`}>
+          <rect width="10" height="10" rx="2" fill={palette[i % palette.length]} />
+          <text x="15" y="9" fontSize="9" fill="#334155">
+            {lbl} ({values[i] ?? 0})
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+};
+
+const RadarSvgChart: React.FC<{ labels: string[]; series: ChartData['series']; maxVal: number }> = ({
+  labels,
+  series,
+  maxVal,
+}) => {
+  const cx = 130;
+  const cy = 85;
+  const r = 60;
+  const n = Math.max(3, labels.length);
+  return (
+    <svg viewBox="0 0 260 170" className="w-full h-full">
+      {[0.33, 0.66, 1].map((ratio) => {
+        const pts = Array.from({ length: n }, (_, i) => {
+          const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          return `${cx + Math.cos(a) * r * ratio},${cy + Math.sin(a) * r * ratio}`;
+        }).join(' ');
+        return <polygon key={ratio} points={pts} fill="none" stroke="#CBD5E1" strokeWidth="1" />;
+      })}
+      {series.map((s) => {
+        const pts = Array.from({ length: n }, (_, i) => {
+          const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const ratio = (s.values[i] ?? 0) / maxVal;
+          return `${cx + Math.cos(a) * r * ratio},${cy + Math.sin(a) * r * ratio}`;
+        }).join(' ');
+        return <polygon key={s.id} points={pts} fill={s.color} fillOpacity="0.25" stroke={s.color} strokeWidth="2" />;
+      })}
+      {labels.map((lbl, i) => {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        return (
+          <text
+            key={lbl + i}
+            x={cx + Math.cos(a) * (r + 14)}
+            y={cy + Math.sin(a) * (r + 14)}
+            fontSize="8.5"
+            textAnchor="middle"
+            fill="#475569"
+          >
+            {lbl}
+          </text>
+        );
+      })}
+    </svg>
+  );
+};
+
+export const BarcodeSvgRenderer: React.FC<{ isbn: string; price?: string; showText?: boolean }> = ({
+  isbn,
+  price,
+  showText = true,
+}) => {
+  const digits = isbn.replace(/[^0-9]/g, '').padEnd(13, '0').slice(0, 13);
+  const bars: { x: number; w: number }[] = [];
+  let cursor = 8;
+  for (let i = 0; i < digits.length; i++) {
+    const val = Number(digits[i]);
+    const w1 = (val % 3) + 1;
+    const gap = ((val + i) % 2) + 1.2;
+    bars.push({ x: cursor, w: w1 });
+    cursor += w1 + gap + 1.4;
+  }
+
+  return (
+    <div className="bg-white p-1.5 rounded border border-slate-300 flex flex-col items-center justify-center w-full h-full">
+      <svg viewBox={`0 0 ${cursor + 6} 44`} className="w-full h-full">
+        {bars.map((b, idx) => (
+          <rect key={idx} x={b.x} y="4" width={b.w} height="30" fill="#0F172A" />
+        ))}
+        {showText && (
+          <text x={(cursor + 6) / 2} y="42" fontSize="7.5" textAnchor="middle" fontFamily="monospace" fill="#0F172A">
+            ISBN {isbn} {price ? `· ${price}` : ''}
+          </text>
+        )}
+      </svg>
+    </div>
+  );
+};

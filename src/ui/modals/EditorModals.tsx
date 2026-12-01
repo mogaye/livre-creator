@@ -1,0 +1,1179 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  History,
+  Info,
+  MessageSquare,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  Sigma,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
+import type { BookDocument, ChartType, TableData } from '../../core/model/types';
+import { createId } from '../../core/model/defaults';
+import {
+  replaceAllInDocument,
+  searchInDocument,
+} from '../../core/editorial/editorialTools';
+import { autoFixTypography, runPreflightCheck } from '../../core/preflight/preflightEngine';
+import { exportDocumentToPdfBytes, pdfBytesToBlob, type PdfExportPreset } from '../../core/export/pdfExporter';
+import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
+import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
+import { getPlainTextFromRuns } from '../../core/layout/paginator';
+import { ChartSvgRenderer, EquationRenderer, TableRenderer } from '../components/ElementRenderers';
+import { useBookStudio } from '../../state/useBookStudio';
+
+const ModalShell: React.FC<{ title: string; subtitle?: string; onClose: () => void; maxW?: string; children: React.ReactNode }> = ({
+  title,
+  subtitle,
+  onClose,
+  maxW = 'max-w-3xl',
+  children,
+}) => (
+  <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className={`w-full ${maxW} max-h-[88vh] rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden`}>
+      <div className="px-5 py-3.5 border-b border-[var(--bs-border)] flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-bold">{title}</h2>
+          {subtitle && <p className="text-xs text-[var(--bs-muted)]">{subtitle}</p>}
+        </div>
+        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-5 text-xs">{children}</div>
+    </div>
+  </div>
+);
+
+/* 1. RECHERCHER ET REMPLACER */
+export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, showToast } = useBookStudio();
+  const [query, setQuery] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
+  const [scope, setScope] = useState<'all' | 'chapter' | 'headings' | 'notes'>('all');
+  const [chapterId, setChapterId] = useState(doc.chapters[0]?.id ?? '');
+
+  const matches = useMemo(
+    () => searchInDocument(doc, layout, { query, caseSensitive, wholeWord, scope, chapterId }),
+    [doc, layout, query, caseSensitive, wholeWord, scope, chapterId]
+  );
+
+  return (
+    <ModalShell title="Rechercher et remplacer" subtitle="Moteur avancé sur tout le document, un chapitre, les titres ou les notes" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block">
+            <span className="font-semibold">Rechercher</span>
+            <div className="relative mt-1">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[var(--bs-muted)]" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Mot ou phrase…"
+                className="w-full pl-8 pr-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              />
+            </div>
+          </label>
+          <label className="block">
+            <span className="font-semibold">Remplacer par</span>
+            <input
+              value={replacement}
+              onChange={(e) => setReplacement(e.target.value)}
+              placeholder="Nouveau texte…"
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} />
+            Respecter la casse
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} />
+            Mots entiers uniquement
+          </label>
+          <select
+            value={scope}
+            onChange={(e) => setScope(e.target.value as typeof scope)}
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+          >
+            <option value="all">Tout le document</option>
+            <option value="chapter">Dans un chapitre</option>
+            <option value="headings">Dans les titres uniquement</option>
+            <option value="notes">Dans les notes de bas de page</option>
+          </select>
+          {scope === 'chapter' && (
+            <select
+              value={chapterId}
+              onChange={(e) => setChapterId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              {doc.chapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.number}. {c.title}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            disabled={!query.trim() || matches.length === 0}
+            onClick={() => {
+              const res = replaceAllInDocument(doc, query, replacement, { query, caseSensitive, wholeWord, scope, chapterId });
+              mutateDoc(() => res.doc, `Remplacer « ${query} »`);
+              showToast(`${res.replacementsCount} occurrence(s) remplacée(s)`);
+            }}
+            className="ml-auto px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40"
+          >
+            Tout remplacer ({matches.length})
+          </button>
+        </div>
+
+        <div className="border-t border-[var(--bs-border)] pt-3 space-y-1.5 max-h-64 overflow-y-auto">
+          <div className="font-bold text-[var(--bs-muted)]">{matches.length} résultat(s) trouvé(s)</div>
+          {matches.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => {
+                setActivePageIndex(m.pageIndex);
+                setSelectedBlockId(m.blockId);
+                document.getElementById(`bs-page-${m.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                onClose();
+              }}
+              className="w-full text-left p-2.5 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 flex items-center justify-between gap-3"
+            >
+              <div>
+                <div className="font-semibold text-blue-600">
+                  {m.chapterTitle} — Page {m.pageIndex + 1}
+                </div>
+                <div className="text-[var(--bs-muted)] mt-0.5">{m.snippet}</div>
+              </div>
+              <span className="text-[10px] font-semibold shrink-0">Atteindre →</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 2. ÉDITEUR D'ÉQUATIONS MATHÉMATIQUES */
+export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, layout, activePageIndex, selectedBlockId, selectedElementIds, updateBlock, updateCanvasElement, insertBlockAfter, addCanvasElement } =
+    useBookStudio();
+
+  const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId && b.type === 'equation');
+  const selectedEl = doc.elements.find((e) => e.id === selectedElementIds[0] && e.type === 'equation');
+
+  const [latex, setLatex] = useState(
+    selectedBlock?.equation?.latex ?? selectedEl?.equationData?.latex ?? '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'
+  );
+  const [label, setLabel] = useState(selectedBlock?.equation?.numberLabel ?? 'Éq. 1');
+
+  const symbols = [
+    ['Fraction', '\\frac{a}{b}'],
+    ['Racine', '\\sqrt{x}'],
+    ['Puissance', 'x^{n}'],
+    ['Indice', 'u_{n}'],
+    ['Intégrale', '\\int_{a}^{b} f(x)\\,dx'],
+    ['Somme', '\\sum_{i=1}^{n} i'],
+    ['Matrice', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'],
+    ['α β γ', '\\alpha + \\beta = \\gamma'],
+    ['π Δ Ω ∞', '\\pi \\cdot \\Delta \\cdot \\Omega \\to \\infty'],
+    ['≤ ≥ ≠ ×', 'a \\le b \\ge c \\ne d \\times e'],
+  ];
+
+  const handleSave = (asFree: boolean) => {
+    if (selectedBlock) {
+      updateBlock(selectedBlock.id, { equation: { latex, displayMode: true, numberLabel: label } }, 'Édition équation');
+    } else if (selectedEl) {
+      updateCanvasElement(
+        selectedEl.id,
+        { equationData: { latex, fontSizePt: 12, color: '#0F172A' } },
+        'Édition équation libre'
+      );
+    } else if (asFree) {
+      addCanvasElement(
+        {
+          id: createId('eq'),
+          pageIndex: activePageIndex,
+          pageId: layout.pages[activePageIndex]?.id ?? 'page-1',
+          type: 'equation',
+          layerName: 'Équation mathématique',
+          xMm: 45,
+          yMm: 95,
+          widthMm: 100,
+          heightMm: 24,
+          rotationDeg: 0,
+          zIndex: doc.elements.length + 1,
+          opacity: 1,
+          locked: false,
+          visible: true,
+          wrapMode: 'top-bottom',
+          anchorType: 'page',
+          equationData: { latex, fontSizePt: 12, color: '#0F172A' },
+        },
+        'Insertion équation libre'
+      );
+    } else {
+      insertBlockAfter(
+        selectedBlockId,
+        {
+          id: createId('blk'),
+          sectionId: layout.pages[activePageIndex]?.sectionId ?? doc.sections[0].id,
+          type: 'equation',
+          styleId: 'body',
+          runs: [],
+          equation: { latex, displayMode: true, numberLabel: label },
+        },
+        'Insertion équation'
+      );
+    }
+    onClose();
+  };
+
+  return (
+    <ModalShell title="Éditeur d’équations & symboles scientifiques" subtitle="Rendu KaTeX haute précision" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-1.5">
+          {symbols.map(([name, code]) => (
+            <button
+              key={name}
+              onClick={() => setLatex((prev) => `${prev} ${code}`.trim())}
+              className="px-2.5 py-1 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 font-medium"
+            >
+              <Sigma className="w-3 h-3 inline mr-1" />
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <label className="sm:col-span-3 block">
+            <span className="font-semibold">Expression LaTeX</span>
+            <input
+              value={latex}
+              onChange={(e) => setLatex(e.target.value)}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] font-mono"
+            />
+          </label>
+          <label className="block">
+            <span className="font-semibold">Numéro</span>
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+        </div>
+
+        <div className="h-20">
+          <EquationRenderer latex={latex} numberLabel={label} />
+        </div>
+
+        <div className="flex justify-end gap-2">
+          {!selectedBlock && !selectedEl && (
+            <button onClick={() => handleSave(true)} className="px-3.5 py-2 rounded-lg border border-[var(--bs-border)] font-semibold">
+              Insérer comme objet libre
+            </button>
+          )}
+          <button onClick={() => handleSave(false)} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">
+            {selectedBlock || selectedEl ? 'Mettre à jour' : 'Insérer dans le texte'}
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 3. ÉDITEUR DE TABLEAUX AVANCÉ */
+export const TableEditorModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, selectedBlockId, selectedElementIds, updateBlock, updateCanvasElement } = useBookStudio();
+  const blk = doc.flow.find((b) => b.id === selectedBlockId && b.type === 'table');
+  const el = doc.elements.find((e) => e.id === selectedElementIds[0] && e.type === 'table');
+  const initialTable: TableData | undefined = blk?.table ?? el?.tableData;
+
+  const [table, setTable] = useState<TableData | undefined>(initialTable ? structuredClone(initialTable) : undefined);
+
+  if (!table) {
+    return (
+      <ModalShell title="Éditeur de tableau" onClose={onClose}>
+        <p>Sélectionnez d’abord un tableau dans votre document.</p>
+      </ModalShell>
+    );
+  }
+
+  const addRow = () => {
+    const cols = table.rows[0]?.length ?? 2;
+    setTable({
+      ...table,
+      rows: [...table.rows, Array.from({ length: cols }, () => ({ id: createId('c'), runs: [{ text: '' }] }))],
+    });
+  };
+
+  const addCol = () => {
+    setTable({
+      ...table,
+      rows: table.rows.map((r, rIdx) => [
+        ...r,
+        { id: createId('c'), runs: [{ text: rIdx === 0 ? 'Nouvelle col.' : '' }], bold: rIdx === 0 },
+      ]),
+    });
+  };
+
+  const sortRows = (asc: boolean) => {
+    const header = table.rows.slice(0, table.headerRows);
+    const body = table.rows.slice(table.headerRows).sort((a, b) => {
+      const va = getPlainTextFromRuns(a[0]?.runs ?? []);
+      const vb = getPlainTextFromRuns(b[0]?.runs ?? []);
+      return asc ? va.localeCompare(vb, 'fr', { numeric: true }) : vb.localeCompare(va, 'fr', { numeric: true });
+    });
+    setTable({ ...table, rows: [...header, ...body] });
+  };
+
+  const save = () => {
+    if (blk) updateBlock(blk.id, { table }, 'Modification tableau');
+    else if (el) updateCanvasElement(el.id, { tableData: table }, 'Modification tableau');
+    onClose();
+  };
+
+  return (
+    <ModalShell title="Éditeur de tableau professionnel" subtitle="Ajoutez lignes/colonnes, triez les données et modifiez chaque cellule" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={addRow} className="px-3 py-1.5 rounded border border-[var(--bs-border)] font-semibold">
+            + Ligne
+          </button>
+          <button
+            onClick={() => table.rows.length > 1 && setTable({ ...table, rows: table.rows.slice(0, -1) })}
+            className="px-3 py-1.5 rounded border border-[var(--bs-border)]"
+          >
+            - Dernière ligne
+          </button>
+          <button onClick={addCol} className="px-3 py-1.5 rounded border border-[var(--bs-border)] font-semibold">
+            + Colonne
+          </button>
+          <button
+            onClick={() => (table.rows[0]?.length ?? 0) > 1 && setTable({ ...table, rows: table.rows.map((r) => r.slice(0, -1)) })}
+            className="px-3 py-1.5 rounded border border-[var(--bs-border)]"
+          >
+            - Dernière col.
+          </button>
+          <button onClick={() => sortRows(true)} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+            Trier A→Z
+          </button>
+          <button onClick={() => sortRows(false)} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+            Trier Z→A
+          </button>
+        </div>
+
+        <div className="overflow-auto border border-[var(--bs-border)] rounded-lg p-2 bg-white">
+          <TableRenderer
+            table={table}
+            editable
+            onCellChange={(r, c, val) => {
+              const nextRows = table.rows.map((row, rIdx) =>
+                rIdx === r ? row.map((cell, cIdx) => (cIdx === c ? { ...cell, runs: [{ text: val, bold: cell.bold }] } : cell)) : row
+              );
+              setTable({ ...table, rows: nextRows });
+            }}
+          />
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+            Annuler
+          </button>
+          <button onClick={save} className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold">
+            Appliquer au tableau
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 4. ÉDITEUR DE GRAPHIQUES */
+export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, selectedElementIds, updateCanvasElement } = useBookStudio();
+  const el = doc.elements.find((e) => e.id === selectedElementIds[0] && e.type === 'chart');
+  const [chart, setChart] = useState(el?.chartData ? structuredClone(el.chartData) : undefined);
+
+  if (!el || !chart) {
+    return (
+      <ModalShell title="Éditeur de graphique" onClose={onClose}>
+        <p>Sélectionnez d’abord un graphique sur la page.</p>
+      </ModalShell>
+    );
+  }
+
+  return (
+    <ModalShell title="Données & Style du Graphique" onClose={onClose} maxW="max-w-4xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="space-y-3">
+          <label className="block">
+            <span className="font-semibold">Titre</span>
+            <input
+              value={chart.title}
+              onChange={(e) => setChart({ ...chart, title: e.target.value })}
+              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+          <label className="block">
+            <span className="font-semibold">Type de graphique</span>
+            <select
+              value={chart.chartType}
+              onChange={(e) => setChart({ ...chart, chartType: e.target.value as ChartType })}
+              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              <option value="column">Colonnes</option>
+              <option value="bar">Barres horizontales</option>
+              <option value="line">Courbes</option>
+              <option value="area">Aires</option>
+              <option value="pie">Circulaire</option>
+              <option value="donut">Anneau</option>
+              <option value="radar">Radar</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="font-semibold">Étiquettes (séparées par virgule)</span>
+            <input
+              value={chart.labels.join(', ')}
+              onChange={(e) => setChart({ ...chart, labels: e.target.value.split(',').map((s) => s.trim()) })}
+              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+          {chart.series.map((s, idx) => (
+            <div key={s.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] space-y-1.5">
+              <div className="flex items-center gap-2">
+                <input
+                  value={s.name}
+                  onChange={(e) =>
+                    setChart({
+                      ...chart,
+                      series: chart.series.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                    })
+                  }
+                  className="flex-1 px-2 py-1 rounded border border-[var(--bs-border)]"
+                />
+                <input
+                  type="color"
+                  value={s.color}
+                  onChange={(e) =>
+                    setChart({
+                      ...chart,
+                      series: chart.series.map((item, i) => (i === idx ? { ...item, color: e.target.value } : item)),
+                    })
+                  }
+                />
+              </div>
+              <input
+                value={s.values.join(', ')}
+                onChange={(e) =>
+                  setChart({
+                    ...chart,
+                    series: chart.series.map((item, i) =>
+                      i === idx
+                        ? { ...item, values: e.target.value.split(',').map((n) => Number(n.trim()) || 0) }
+                        : item
+                    ),
+                  })
+                }
+                placeholder="10, 20, 30, 40"
+                className="w-full px-2 py-1 rounded border border-[var(--bs-border)] font-mono"
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="border border-[var(--bs-border)] rounded-xl p-3 bg-white h-72">
+          <ChartSvgRenderer chart={chart} />
+        </div>
+      </div>
+
+      <div className="flex justify-end gap-2 mt-4">
+        <button onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+          Annuler
+        </button>
+        <button
+          onClick={() => {
+            updateCanvasElement(el.id, { chartData: chart }, 'Données graphique');
+            onClose();
+          }}
+          className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold"
+        >
+          Enregistrer le graphique
+        </button>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 5. CONTRÔLE QUALITÉ & PRÉPRESSE */
+export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, setSelectedElementIds, showToast } = useBookStudio();
+  const issues = useMemo(() => runPreflightCheck(doc, layout), [doc, layout]);
+
+  return (
+    <ModalShell
+      title="Contrôle Qualité, Typographie & Prépresse"
+      subtitle={`${issues.length} point(s) détecté(s) avant exportation ou impression`}
+      onClose={onClose}
+    >
+      <div className="space-y-3">
+        {issues.length === 0 ? (
+          <div className="p-8 text-center space-y-2">
+            <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+            <div className="font-bold text-sm">Document prêt pour la publication !</div>
+            <p className="text-[var(--bs-muted)]">Aucune erreur critique ni anomalie de mise en page détectée.</p>
+          </div>
+        ) : (
+          issues.map((issue) => (
+            <div key={issue.id} className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                {issue.severity === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                ) : issue.severity === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                ) : (
+                  <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="font-bold">
+                    {issue.title} <span className="text-[10px] font-normal text-[var(--bs-muted)]">· Page {issue.pageIndex + 1}</span>
+                  </div>
+                  <div className="text-[var(--bs-muted)] mt-0.5">{issue.description}</div>
+                  <div className="text-blue-600 mt-1 font-medium">Conseil : {issue.suggestion}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 shrink-0">
+                <button
+                  onClick={() => {
+                    setActivePageIndex(issue.pageIndex);
+                    if (issue.targetType === 'block' && issue.targetId) setSelectedBlockId(issue.targetId);
+                    if (issue.targetType === 'element' && issue.targetId) setSelectedElementIds([issue.targetId]);
+                    document.getElementById(`bs-page-${issue.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    onClose();
+                  }}
+                  className="px-2.5 py-1 rounded bg-blue-600 text-white font-semibold text-[11px]"
+                >
+                  Atteindre
+                </button>
+                {issue.autoFixKey && (
+                  <button
+                    onClick={() => {
+                      mutateDoc((prev) => autoFixTypography(prev, issue.autoFixKey!), 'Correction automatique');
+                      showToast('Correction typographique appliquée');
+                    }}
+                    className="px-2.5 py-1 rounded border border-emerald-500 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] flex items-center gap-1"
+                  >
+                    <Wrench className="w-3 h-3" /> Corriger
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 6. EXPORTATION & IMPRESSION */
+export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, layout, showToast } = useBookStudio();
+  const [preset, setPreset] = useState<PdfExportPreset>('print');
+  const [includeCover, setIncludeCover] = useState(true);
+  const [includeBleed, setIncludeBleed] = useState(true);
+  const [includeCropMarks, setIncludeCropMarks] = useState(true);
+  const [includeClickableToc, setIncludeClickableToc] = useState(true);
+  const [fromPage, setFromPage] = useState(1);
+  const [toPage, setToPage] = useState(layout.pages.length);
+  const [busy, setBusy] = useState(false);
+
+  const download = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportPdf = async () => {
+    setBusy(true);
+    try {
+      const bytes = await exportDocumentToPdfBytes(doc, {
+        preset,
+        includeCover,
+        includeBleed: preset === 'print' ? includeBleed : false,
+        includeCropMarks: preset === 'print' ? includeCropMarks : false,
+        includeClickableToc,
+        pageRange: { from: fromPage, to: toPage },
+      });
+      download(pdfBytesToBlob(bytes), `${doc.title}.pdf`);
+      showToast('PDF généré et téléchargé avec succès');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell title="Exportation & Impression Professionnelle" subtitle={`${layout.pages.length} pages prêtes à exporter`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="p-4 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-3">
+          <div className="font-bold text-sm">Exportation PDF Vectoriel</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                ['standard', 'PDF Standard'],
+                ['print', 'PDF Imprimerie'],
+                ['web', 'PDF Web'],
+                ['compressed', 'PDF Compressé'],
+              ] as [PdfExportPreset, string][]
+            ).map(([p, lbl]) => (
+              <button
+                key={p}
+                onClick={() => setPreset(p)}
+                className={`py-2 px-3 rounded-lg border font-semibold ${
+                  preset === p ? 'border-blue-600 bg-blue-600 text-white' : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={includeCover} onChange={(e) => setIncludeCover(e.target.checked)} />
+              Inclure la 1re de couverture
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={includeClickableToc} onChange={(e) => setIncludeClickableToc(e.target.checked)} />
+              Sommaire cliquable dans le PDF
+            </label>
+            {preset === 'print' && (
+              <>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={includeBleed} onChange={(e) => setIncludeBleed(e.target.checked)} />
+                  Fonds perdus ({doc.sections[0]?.bleedMm ?? 3} mm)
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={includeCropMarks} onChange={(e) => setIncludeCropMarks(e.target.checked)} />
+                  Traits de coupe imprimeur
+                </label>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 pt-1">
+            <span>Plage de pages :</span>
+            <input
+              type="number"
+              min={1}
+              max={layout.pages.length}
+              value={fromPage}
+              onChange={(e) => setFromPage(Number(e.target.value))}
+              className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
+            />
+            <span>à</span>
+            <input
+              type="number"
+              min={1}
+              max={layout.pages.length}
+              value={toPage}
+              onChange={(e) => setToPage(Number(e.target.value))}
+              className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
+            />
+            <button
+              disabled={busy}
+              onClick={() => void handleExportPdf()}
+              className="ml-auto px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> {busy ? 'Génération…' : 'Télécharger PDF'}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            onClick={async () => {
+              const blob = await exportDocumentToDocxBlob(doc);
+              download(blob, `${doc.title}.docx`);
+              showToast('Word (.docx) téléchargé');
+            }}
+            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+          >
+            <div className="font-bold">Microsoft Word (.docx)</div>
+            <div className="text-[var(--bs-muted)]">Conserve titres, styles, tableaux et en-têtes/pieds.</div>
+          </button>
+
+          <button
+            onClick={async () => {
+              const blob = await exportDocumentToPptxBlob(doc);
+              download(blob, `${doc.title}.pptx`);
+              showToast('PowerPoint (.pptx) téléchargé');
+            }}
+            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+          >
+            <div className="font-bold">PowerPoint (.pptx)</div>
+            <div className="text-[var(--bs-muted)]">Exporte les pages sous forme de diapositives modifiables.</div>
+          </button>
+
+          <button
+            onClick={() => {
+              onClose();
+              setTimeout(() => window.print(), 100);
+            }}
+            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+          >
+            <div className="font-bold flex items-center gap-1.5">
+              <Printer className="w-3.5 h-3.5 text-blue-600" /> Impression directe
+            </div>
+            <div className="text-[var(--bs-muted)]">Recto, recto-verso, pages paires/impaires ou livret via pilote système.</div>
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 7. HISTORIQUE & VERSIONS */
+export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, layout, historyTrail, createManualSnapshot, mutateDoc, showToast } = useBookStudio();
+  const [snapLabel, setSnapLabel] = useState(`Version ${doc.snapshots.length + 1}`);
+
+  return (
+    <ModalShell title="Historique des modifications & Versions" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex gap-2">
+          <input
+            value={snapLabel}
+            onChange={(e) => setSnapLabel(e.target.value)}
+            placeholder="Nom de l’instantané…"
+            className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+          />
+          <button
+            onClick={() => createManualSnapshot(snapLabel)}
+            className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+          >
+            Créer un instantané
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          <div className="font-bold text-[var(--bs-muted)] uppercase text-[11px]">Instantanés sauvegardés ({doc.snapshots.length})</div>
+          {doc.snapshots.map((snap) => (
+            <div key={snap.id} className="p-3 rounded-xl border border-[var(--bs-border)] flex items-center justify-between">
+              <div>
+                <div className="font-bold flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-blue-600" /> {snap.label}
+                </div>
+                <div className="text-[var(--bs-muted)] mt-0.5">
+                  {new Date(snap.createdAt).toLocaleString('fr-FR')} · {snap.pageCount} p. · {snap.wordCount} mots (Δ{' '}
+                  {layout.wordCount - snap.wordCount >= 0 ? `+${layout.wordCount - snap.wordCount}` : layout.wordCount - snap.wordCount} mots)
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  const restored = JSON.parse(snap.serializedDocument) as BookDocument;
+                  mutateDoc((prev) => ({ ...restored, snapshots: prev.snapshots }), `Restaurer « ${snap.label} »`);
+                  showToast(`Version « ${snap.label} » restaurée`);
+                  onClose();
+                }}
+                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" /> Restaurer
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t border-[var(--bs-border)] pt-3">
+          <div className="font-bold text-[var(--bs-muted)] uppercase text-[11px] mb-2">Actions récentes (pile Annuler)</div>
+          <div className="space-y-1 max-h-40 overflow-y-auto">
+            {historyTrail.length === 0 ? (
+              <p className="text-[var(--bs-muted)]">Aucune action récente dans cette session.</p>
+            ) : (
+              historyTrail.map((h, i) => (
+                <div key={i} className="flex justify-between py-1 border-b border-[var(--bs-border)]/50">
+                  <span>{h.label}</span>
+                  <span className="text-[var(--bs-muted)]">{new Date(h.timestamp).toLocaleTimeString('fr-FR')}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 8. NOTES, BIBLIOGRAPHIE, GLOSSAIRE & COMMENTAIRES */
+export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { doc, activePageIndex, selectedBlockId, mutateDoc, showToast } = useBookStudio();
+  const [tab, setTab] = useState<'footnotes' | 'biblio' | 'glossary' | 'comments'>('comments');
+  const [fnText, setFnText] = useState('');
+  const [bibAuthor, setBibAuthor] = useState('');
+  const [bibTitle, setBibTitle] = useState('');
+  const [bibYear, setBibYear] = useState('2025');
+  const [glTerm, setGlTerm] = useState('');
+  const [glDef, setGlDef] = useState('');
+  const [commentText, setCommentText] = useState('');
+
+  return (
+    <ModalShell title="Notes, Bibliographie, Glossaire & Commentaires" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex gap-2 border-b border-[var(--bs-border)] pb-2">
+          {[
+            ['comments', `Commentaires (${doc.comments.length})`],
+            ['footnotes', `Notes de bas de page (${doc.footnotes.length})`],
+            ['biblio', `Bibliographie (${doc.bibliography.length})`],
+            ['glossary', `Glossaire (${doc.glossary.length})`],
+          ].map(([id, lbl]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id as typeof tab)}
+              className={`px-3 py-1.5 rounded-lg font-semibold ${
+                tab === id ? 'bg-blue-600 text-white' : 'bg-[var(--bs-surface-alt)]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'comments' && (
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder={`Ajouter un commentaire sur la page ${activePageIndex + 1}…`}
+                className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              />
+              <button
+                onClick={() => {
+                  if (!commentText.trim()) return;
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      comments: [
+                        {
+                          id: createId('cmt'),
+                          pageId: `page-${activePageIndex + 1}`,
+                          blockId: selectedBlockId ?? undefined,
+                          author: prev.author,
+                          createdAt: new Date().toISOString(),
+                          text: commentText.trim(),
+                          resolved: false,
+                          replies: [],
+                        },
+                        ...prev.comments,
+                      ],
+                    }),
+                    'Ajout commentaire'
+                  );
+                  setCommentText('');
+                }}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+              >
+                Publier
+              </button>
+            </div>
+            {doc.comments.map((c) => (
+              <div key={c.id} className="p-3 rounded-xl border border-[var(--bs-border)] flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-bold flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-amber-500" /> {c.author} · {c.pageId}
+                  </div>
+                  <p className={`mt-1 ${c.resolved ? 'line-through opacity-60' : ''}`}>{c.text}</p>
+                </div>
+                <button
+                  onClick={() =>
+                    mutateDoc(
+                      (prev) => ({
+                        ...prev,
+                        comments: prev.comments.map((item) =>
+                          item.id === c.id ? { ...item, resolved: !item.resolved } : item
+                        ),
+                      }),
+                      'Résoudre commentaire'
+                    )
+                  }
+                  className="px-2.5 py-1 rounded border border-[var(--bs-border)]"
+                >
+                  {c.resolved ? 'Rouvrir' : 'Résoudre'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'footnotes' && (
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                value={fnText}
+                onChange={(e) => setFnText(e.target.value)}
+                placeholder="Texte de la note de bas de page liée au bloc sélectionné…"
+                className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              />
+              <button
+                onClick={() => {
+                  const targetBlock = selectedBlockId ?? doc.flow[0]?.id;
+                  if (!fnText.trim() || !targetBlock) return;
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      footnotes: [
+                        ...prev.footnotes,
+                        { id: createId('fn'), number: prev.footnotes.length + 1, text: fnText.trim(), blockId: targetBlock },
+                      ],
+                    }),
+                    'Note de bas de page'
+                  );
+                  setFnText('');
+                  showToast('Note ajoutée au pied de la page du bloc');
+                }}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5 inline" /> Ajouter
+              </button>
+            </div>
+            {doc.footnotes.map((fn) => (
+              <div key={fn.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+                <span>
+                  <strong>[{fn.number}]</strong> {fn.text}
+                </span>
+                <button
+                  onClick={() =>
+                    mutateDoc((prev) => ({ ...prev, footnotes: prev.footnotes.filter((f) => f.id !== fn.id) }), 'Supprimer note')
+                  }
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'biblio' && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input value={bibAuthor} onChange={(e) => setBibAuthor(e.target.value)} placeholder="Auteur" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
+              <input value={bibTitle} onChange={(e) => setBibTitle(e.target.value)} placeholder="Titre de l’ouvrage" className="sm:col-span-2 px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
+              <div className="flex gap-1">
+                <input value={bibYear} onChange={(e) => setBibYear(e.target.value)} placeholder="Année" className="w-20 px-2 py-1.5 rounded border border-[var(--bs-border)]" />
+                <button
+                  onClick={() => {
+                    if (!bibTitle.trim()) return;
+                    mutateDoc(
+                      (prev) => ({
+                        ...prev,
+                        bibliography: [
+                          ...prev.bibliography,
+                          {
+                            id: createId('bib'),
+                            key: `${(bibAuthor || 'REF').slice(0, 4).toUpperCase()}${bibYear}`,
+                            author: bibAuthor || 'Collectif',
+                            title: bibTitle.trim(),
+                            year: bibYear,
+                          },
+                        ],
+                      }),
+                      'Ajout référence'
+                    );
+                    setBibAuthor('');
+                    setBibTitle('');
+                  }}
+                  className="px-3 rounded bg-blue-600 text-white font-semibold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            {doc.bibliography.map((b) => (
+              <div key={b.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+                <span>
+                  <strong>[{b.key}]</strong> {b.author} ({b.year}) — <em>{b.title}</em>
+                </span>
+                <button
+                  onClick={() =>
+                    mutateDoc(
+                      (prev) => ({ ...prev, bibliography: prev.bibliography.filter((x) => x.id !== b.id) }),
+                      'Supprimer biblio'
+                    )
+                  }
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'glossary' && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input value={glTerm} onChange={(e) => setGlTerm(e.target.value)} placeholder="Terme" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
+              <input value={glDef} onChange={(e) => setGlDef(e.target.value)} placeholder="Définition" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
+              <button
+                onClick={() => {
+                  if (!glTerm.trim()) return;
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      glossary: [...prev.glossary, { id: createId('gl'), term: glTerm.trim(), definition: glDef.trim() }],
+                    }),
+                    'Ajout glossaire'
+                  );
+                  setGlTerm('');
+                  setGlDef('');
+                }}
+                className="px-3 py-1.5 rounded bg-blue-600 text-white font-semibold"
+              >
+                Ajouter au glossaire
+              </button>
+            </div>
+            {doc.glossary.map((g) => (
+              <div key={g.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+                <span>
+                  <strong>{g.term} :</strong> {g.definition}
+                </span>
+                <button
+                  onClick={() =>
+                    mutateDoc((prev) => ({ ...prev, glossary: prev.glossary.filter((x) => x.id !== g.id) }), 'Supprimer terme')
+                  }
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </ModalShell>
+  );
+};
+
+/* 9. PRÉFÉRENCES & RACCOURCIS CLAVIER */
+export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { preferences, updatePreferences } = useBookStudio();
+
+  return (
+    <ModalShell title="Préférences & Environnement BookStudio" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block">
+            <span className="font-semibold">Thème de l’interface</span>
+            <select
+              value={preferences.uiTheme}
+              onChange={(e) => updatePreferences({ uiTheme: e.target.value as 'light' | 'dark' })}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              <option value="light">Mode clair</option>
+              <option value="dark">Mode sombre</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="font-semibold">Unités de mesure</span>
+            <select
+              value={preferences.unit}
+              onChange={(e) => updatePreferences({ unit: e.target.value as 'mm' | 'cm' | 'pt' })}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            >
+              <option value="mm">Millimètres (mm)</option>
+              <option value="cm">Centimètres (cm)</option>
+              <option value="pt">Points typographiques (pt)</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block">
+            <span className="font-semibold">Pas de la grille magnétique (mm)</span>
+            <input
+              type="number"
+              min={2}
+              max={25}
+              value={preferences.gridStepMm}
+              onChange={(e) => updatePreferences({ gridStepMm: Number(e.target.value) })}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+          <label className="block">
+            <span className="font-semibold">Délai sauvegarde auto (ms)</span>
+            <input
+              type="number"
+              min={500}
+              max={10000}
+              step={200}
+              value={preferences.autoSaveIntervalMs}
+              onChange={(e) => updatePreferences({ autoSaveIntervalMs: Number(e.target.value) })}
+              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+        </div>
+
+        <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
+          <div className="font-bold">Connecteur IA externe (optionnel, format OpenAI Chat Completions)</div>
+          <input
+            placeholder="Endpoint (ex: https://api.openai.com/v1/chat/completions)"
+            value={preferences.aiEndpoint || ''}
+            onChange={(e) => updatePreferences({ aiEndpoint: e.target.value })}
+            className="w-full px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="password"
+              placeholder="Clé API (stockée localement)"
+              value={preferences.aiApiKey || ''}
+              onChange={(e) => updatePreferences({ aiApiKey: e.target.value })}
+              className="px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            />
+            <input
+              placeholder="Modèle (ex: gpt-4o-mini)"
+              value={preferences.aiModel || ''}
+              onChange={(e) => updatePreferences({ aiModel: e.target.value })}
+              className="px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            />
+          </div>
+        </div>
+
+        <div className="border-t border-[var(--bs-border)] pt-3">
+          <div className="font-bold mb-2">Raccourcis clavier intégrés</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] text-[var(--bs-muted)]">
+            <span>Ctrl+Z : Annuler</span>
+            <span>Ctrl+Y : Rétablir</span>
+            <span>Ctrl+S : Enregistrer</span>
+            <span>Ctrl+C / X / V : Copier/Couper/Coller</span>
+            <span>Ctrl+D : Dupliquer objet</span>
+            <span>Ctrl+G : Grouper objets</span>
+            <span>Ctrl+F / H : Rechercher/Remplacer</span>
+            <span>Ctrl+P : Exporter/Imprimer</span>
+            <span>Suppr / Échap : Supprimer/Désél.</span>
+          </div>
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
