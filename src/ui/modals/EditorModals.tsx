@@ -595,9 +595,11 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
 
 /* 6. EXPORTATION & IMPRESSION */
 export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, showToast } = useBookStudio();
+  const { doc, layout, showToast, setActiveModal } = useBookStudio();
   const [preset, setPreset] = useState<PdfExportPreset>('print');
   const [includeCover, setIncludeCover] = useState(true);
+  const [includeBackCover, setIncludeBackCover] = useState(true);
+  const [includeBookStructure, setIncludeBookStructure] = useState(true);
   const [includeBleed, setIncludeBleed] = useState(true);
   const [includeCropMarks, setIncludeCropMarks] = useState(true);
   const [includeClickableToc, setIncludeClickableToc] = useState(true);
@@ -620,6 +622,8 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       const bytes = await exportDocumentToPdfBytes(doc, {
         preset,
         includeCover,
+        includeBackCover,
+        includeBookStructure,
         includeBleed: preset === 'print' ? includeBleed : false,
         includeCropMarks: preset === 'print' ? includeCropMarks : false,
         includeClickableToc,
@@ -658,10 +662,18 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={includeCover} onChange={(e) => setIncludeCover(e.target.checked)} />
               Inclure la 1re de couverture
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={includeBackCover} onChange={(e) => setIncludeBackCover(e.target.checked)} />
+              Inclure la 4e de couverture (fin)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={includeBookStructure} onChange={(e) => setIncludeBookStructure(e.target.checked)} />
+              Inclure Sommaire, Avant-propos, Mode &amp; Index
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={includeClickableToc} onChange={(e) => setIncludeClickableToc(e.target.checked)} />
@@ -680,6 +692,19 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </>
             )}
           </div>
+          {doc.importedPdf?.useImportedPagesInPdf && (
+            <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[11px] flex items-center justify-between gap-2">
+              <span>
+                Livre PDF importé actif : <strong>{doc.importedPdf.fileName}</strong> ({doc.importedPdf.pageCount} p.)
+              </span>
+              <button
+                onClick={() => setActiveModal('cover-studio')}
+                className="text-blue-600 font-semibold hover:underline shrink-0"
+              >
+                Configurer dans Couverture
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center gap-3 pt-1">
             <span>Plage de pages :</span>

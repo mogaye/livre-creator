@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 import { createBlankDocument, createDefaultPreferences, createId, createPureBlankDocument } from '../model/defaults';
+import { createDefaultBookStructure } from '../editorial/coverPresets';
+import { bytesToBase64 } from '../import/pdfBookAnalyzer';
 import { calculateSpineWidthMm, formatNumber, getSectionDimensionsMm } from '../layout/units';
 import { paginateDocument } from '../layout/paginator';
 import { HistoryManager } from '../history/historyManager';
@@ -239,5 +242,46 @@ describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
     expect(layout.pages[0].showHeader).toBe(false);
     expect(layout.pages[0].showFooter).toBe(false);
     expect(createDefaultPreferences().showMargins).toBe(false);
+  });
+
+  it('assembles cover, TOC, foreword, how-to-use, imported PDF body, index, and back cover in exact book order', async () => {
+    // Créer un mini livre PDF de 2 pages simulant un PDF importé
+    const importedSrc = await PDFDocument.create();
+    importedSrc.addPage([595, 842]).drawText('Imported Page 1');
+    importedSrc.addPage([595, 842]).drawText('Imported Page 2');
+    const importedBytes = await importedSrc.save();
+
+    const doc = createPureBlankDocument('Livre Assemblé', 'documents-personnalises', 'minimaliste', 'Auteur');
+    doc.cover.enabled = true;
+    doc.cover.backCoverEnabled = true;
+    const struct = createDefaultBookStructure(doc);
+    struct.toc.enabled = true;
+    struct.foreword.enabled = true;
+    struct.howToUse.enabled = true;
+    struct.index.enabled = true;
+    doc.bookStructure = struct;
+    doc.importedPdf = {
+      fileName: 'mon-livre.pdf',
+      dataBase64: bytesToBase64(importedBytes),
+      pageCount: 2,
+      detectedToc: [
+        { id: 't1', title: 'Chapitre 1 : Bases', level: 1, pageNumber: 1 },
+        { id: 't2', title: 'Chapitre 2 : Pratique', level: 1, pageNumber: 2 },
+      ],
+      useImportedPagesInPdf: true,
+    };
+
+    const outBytes = await exportDocumentToPdfBytes(doc, {
+      preset: 'standard',
+      includeCover: true,
+      includeBackCover: true,
+      includeBookStructure: true,
+      includeCropMarks: false,
+      includeBleed: false,
+      includeClickableToc: true,
+    });
+    const outPdf = await PDFDocument.load(outBytes);
+    // 1re couv (1) + Sommaire (1) + Avant-propos (1) + Mode d'utilisation (1) + Livre importé (2) + Index (1) + 4e couv fin (1) = 8 pages
+    expect(outPdf.getPageCount()).toBe(8);
   });
 });

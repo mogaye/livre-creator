@@ -487,9 +487,30 @@ export interface PageMeta {
   transition?: 'none' | 'fade' | 'slide' | 'zoom';
 }
 
+export type CoverLayoutKind =
+  | 'classic-band'
+  | 'sidebar-stripe'
+  | 'double-frame'
+  | 'swiss-minimal'
+  | 'diagonal-modern'
+  | 'academic-crest'
+  | 'school-rounded'
+  | 'noir-thriller'
+  | 'luxury-gold'
+  | 'magazine-pop'
+  | 'nature-hero'
+  | 'cyber-grid'
+  | 'vintage-parchment'
+  | 'split-bicolor'
+  | 'editorial-clean'
+  | 'full-image-cover';
+
+export type CoverImageLayout = 'contained' | 'full-bleed' | 'pure-image';
+
 export interface CoverDesign {
   enabled: boolean;
   templateId: string;
+  layoutKind?: CoverLayoutKind;
   title: string;
   subtitle: string;
   author: string;
@@ -497,14 +518,93 @@ export interface CoverDesign {
   isbn: string;
   editionLabel: string;
   backBlurb: string;
+  backTitle?: string;
+  backCoverEnabled?: boolean;
+  backCoverImageSrc?: string;
+  backCoverImageLayout?: CoverImageLayout;
+  showBarcode?: boolean;
   primaryColor: string;
   accentColor: string;
   textColor: string;
   bgColor: string;
   coverImageSrc?: string;
+  coverImageLayout?: CoverImageLayout;
+  coverImageOverlayOpacity?: number;
   paperWeightGsm: number;
   coverType: 'paperback' | 'hardcover';
   extraElements: CanvasElement[];
+}
+
+export type TocPresetId = 'classic-dots' | 'modern-cards' | 'minimal-rules' | 'two-columns' | 'colored-badges';
+export type ForewordPresetId = 'editorial' | 'pedagogical' | 'author-note' | 'minimal';
+export type HowToUsePresetId = 'visual-guide' | 'numbered-steps' | 'pictograms' | 'compact';
+export type IndexPresetId = 'two-columns' | 'grouped-letters' | 'clean-list';
+export type FrontMatterSectionKey = 'toc' | 'foreword' | 'howToUse';
+
+export interface BookTocEntryOverride {
+  id: string;
+  title: string;
+  level: 1 | 2 | 3;
+  pageNumber: number;
+}
+
+export interface HowToUseStep {
+  id: string;
+  badge: string;
+  title: string;
+  description: string;
+  color: string;
+}
+
+export interface BookIndexCustomEntry {
+  id: string;
+  term: string;
+  pages: string;
+}
+
+export interface BookStructureSettings {
+  frontOrder: FrontMatterSectionKey[];
+  toc: {
+    enabled: boolean;
+    presetId: TocPresetId;
+    title: string;
+    maxLevel: 1 | 2 | 3;
+    showPageNumbers: boolean;
+    leaderDots: boolean;
+    accentColor?: string;
+    customEntries?: BookTocEntryOverride[];
+  };
+  foreword: {
+    enabled: boolean;
+    presetId: ForewordPresetId;
+    title: string;
+    subtitle: string;
+    body: string;
+    signature: string;
+  };
+  howToUse: {
+    enabled: boolean;
+    presetId: HowToUsePresetId;
+    title: string;
+    intro: string;
+    items: HowToUseStep[];
+  };
+  index: {
+    enabled: boolean;
+    presetId: IndexPresetId;
+    title: string;
+    columns: 1 | 2;
+    placeAfterBook: boolean;
+    customEntries?: BookIndexCustomEntry[];
+  };
+}
+
+export interface ImportedPdfBook {
+  fileName: string;
+  dataBase64: string;
+  pageCount: number;
+  detectedToc: BookTocEntryOverride[];
+  useImportedPagesInPdf: boolean;
 }
 
 export interface FootnoteItem {
@@ -581,6 +681,8 @@ export interface BookDocument {
   pageMetas: PageMeta[];
   elements: CanvasElement[];
   cover: CoverDesign;
+  bookStructure?: BookStructureSettings;
+  importedPdf?: ImportedPdfBook;
   footnotes: FootnoteItem[];
   bibliography: BibliographyEntry[];
   glossary: GlossaryEntry[];

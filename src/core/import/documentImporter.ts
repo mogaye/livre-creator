@@ -1,6 +1,8 @@
 import mammoth from 'mammoth';
 import type { BookDocument, Chapter, FlowBlock, TableCell, TableData } from '../model/types';
 import { createBlankDocument, createId } from '../model/defaults';
+import { createDefaultBookStructure } from '../editorial/coverPresets';
+import { analyzePdfBook } from './pdfBookAnalyzer';
 
 export interface ImportResult {
   document: BookDocument;
@@ -58,11 +60,35 @@ export async function importFileToDocument(file: File): Promise<ImportResult> {
   }
 
   if (lower.endsWith('.pdf')) {
-    const buffer = await file.arrayBuffer();
-    const extracted = extractReadableTextFromPdfBuffer(new Uint8Array(buffer));
-    return markdownOrTextToBookDocument(baseTitle, extracted, [
-      'Importation PDF : le texte lisible a été extrait en flux éditable. Les positionnements graphiques complexes d’un PDF figé ne peuvent pas être reproduits à l’identique.',
-    ]);
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    const analysis = await analyzePdfBook(buffer, baseTitle);
+    const parsed = markdownOrTextToBookDocument(baseTitle, analysis.extractedMarkdown, []);
+    const struct = createDefaultBookStructure(parsed.document);
+    struct.toc.enabled = true;
+    struct.index.enabled = true;
+    return {
+      ...parsed,
+      document: {
+        ...parsed.document,
+        cover: {
+          ...parsed.document.cover,
+          enabled: true,
+          backCoverEnabled: true,
+        },
+        bookStructure: struct,
+        importedPdf: {
+          fileName: file.name,
+          dataBase64: analysis.dataBase64,
+          pageCount: analysis.pageCount,
+          detectedToc: analysis.detectedToc,
+          useImportedPagesInPdf: true,
+        },
+      },
+      warnings:
+        analysis.detectedToc.length > 0
+          ? []
+          : ['PDF importé : les pages originales sont conservées intégralement. Ajoutez ou ajustez les entrées du sommaire dans Couverture.'],
+    };
   }
 
   throw new Error(`Format non pris en charge pour l’importation directe : ${file.name}`);
@@ -362,19 +388,4 @@ function stripBasicRtf(rtf: string): string {
     .replace(/\\[a-z]+\d*\s?/gi, '')
     .replace(/[{}]/g, '')
     .trim();
-}
-
-function extractReadableTextFromPdfBuffer(bytes: Uint8Array): string {
-  const decoder = new TextDecoder('latin1');
-  const raw = decoder.decode(bytes);
-  const chunks: string[] = [];
-  const regex = /\(([^()\\]{2,200})\)\s*Tj/g;
-  let m: RegExpExecArray | null;
-  while ((m = regex.exec(raw)) !== null) {
-    const clean = m[1].replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ').trim();
-    if (clean) chunks.push(clean);
-  }
-  return chunks.length > 0
-    ? chunks.join('\n')
-    : '# Document PDF importé\n\nLe texte vectoriel compressé de ce PDF n’a pas pu être lu directement sans moteur OCR. Vous pouvez coller ou compléter votre texte ici.';
 }
