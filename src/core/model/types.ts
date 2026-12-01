@@ -1,10 +1,17 @@
 export type PageFormatKey =
+  | 'A3'
   | 'A4'
   | 'A5'
   | 'A6'
+  | 'B4'
   | 'B5'
+  | 'POCHE'
+  | 'ROMAN'
+  | 'ROYAL'
+  | 'TRADE_6X9'
   | 'LETTER'
   | 'LEGAL'
+  | 'TABLOID'
   | 'SQUARE'
   | 'CUSTOM';
 

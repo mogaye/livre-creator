@@ -89,6 +89,74 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     expect(zoomSelect!.value).toBe('100');
 
+    // Cliquer sur le fond de la page active pour afficher les propriétés "Page active" dans l'inspecteur droit
+    const pageSheet = container.querySelector('.bs-page-sheet') as HTMLElement | null;
+    expect(pageSheet).not.toBeNull();
+    await act(async () => {
+      pageSheet!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+
+    const setSelectValue = (el: HTMLSelectElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const getSheetDims = () => {
+      const el = container.querySelector('.bs-page-sheet') as HTMLElement | null;
+      return {
+        w: Number.parseFloat(el?.style.width || '0'),
+        h: Number.parseFloat(el?.style.height || '0'),
+      };
+    };
+    const footerFormatSelect = container.querySelector('select[aria-label="Format de page"]') as HTMLSelectElement | null;
+    const inspectorFormatSelect = container.querySelector('select[aria-label="Format de la page active"]') as HTMLSelectElement | null;
+    const orientationBtn = container.querySelector('button[aria-label="Orientation de la page"]') as HTMLButtonElement | null;
+    expect(footerFormatSelect).not.toBeNull();
+    expect(inspectorFormatSelect).not.toBeNull();
+    expect(orientationBtn).not.toBeNull();
+
+    await act(async () => {
+      setSelectValue(footerFormatSelect!, 'A4');
+    });
+    const a4Dims = getSheetDims();
+    expect(a4Dims.w).toBeCloseTo((210 * 96) / 25.4, 1);
+    expect(inspectorFormatSelect!.value).toBe('A4');
+
+    await act(async () => {
+      setSelectValue(footerFormatSelect!, 'A5');
+    });
+    const a5Dims = getSheetDims();
+    expect(a5Dims.w).toBeLessThan(a4Dims.w);
+    expect(inspectorFormatSelect!.value).toBe('A5');
+
+    await act(async () => {
+      setSelectValue(footerFormatSelect!, 'A3');
+    });
+    const a3Dims = getSheetDims();
+    expect(a3Dims.w).toBeGreaterThan(a4Dims.w);
+
+    await act(async () => {
+      orientationBtn!.click();
+    });
+    const a3LandscapeDims = getSheetDims();
+    expect(a3LandscapeDims.w).toBeCloseTo(a3Dims.h, 1);
+    expect(a3LandscapeDims.h).toBeCloseTo(a3Dims.w, 1);
+
+    // Vérifier aussi l'onglet Mise en page du ruban
+    const layoutTab = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Mise en page');
+    await act(async () => {
+      layoutTab!.click();
+    });
+    const ribbonFormatSelect = container.querySelector('select[aria-label="Format de page (ruban)"]') as HTMLSelectElement | null;
+    expect(ribbonFormatSelect).not.toBeNull();
+    expect(ribbonFormatSelect!.value).toBe('A3');
+
+    await act(async () => {
+      orientationBtn!.click();
+      setSelectValue(footerFormatSelect!, 'A4');
+    });
+
     // Ouvrir le Studio Couverture et vérifier reliure/grammage + zoom aperçu
     const coverBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Couverture'));
     await act(async () => {

@@ -22,11 +22,13 @@ import {
 import type {
   CalloutVariant,
   ImageFramePreset,
+  PageFormatKey,
   ShapeKind,
   StyleDefinition,
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { buildSectionFormatPatch, PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
@@ -1847,6 +1849,138 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   <div className="text-[10px] uppercase font-bold text-blue-600">Page active</div>
                   <div className="font-bold text-sm">
                     Page {activePage?.pageNumber} ({activePage?.widthMm} × {activePage?.heightMm} mm)
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-b border-[var(--bs-border)] pb-2.5">
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-[var(--bs-muted)]">Format de page</span>
+                    <select
+                      aria-label="Format de la page active"
+                      value={activeSection.format}
+                      onChange={(e) => {
+                        const nextFmt = e.target.value as PageFormatKey;
+                        const patch = buildSectionFormatPatch(nextFmt, activeSection);
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            sections: prev.sections.map((s) => (s.id === activeSection.id ? { ...s, ...patch } : s)),
+                          }),
+                          `Format ${PAGE_FORMATS[nextFmt].shortLabel}`
+                        );
+                      }}
+                      className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                    >
+                      {PAGE_FORMAT_GROUPS.map((grp) => (
+                        <optgroup key={grp.label} label={grp.label}>
+                          {grp.keys.map((k) => (
+                            <option key={k} value={k}>
+                              {PAGE_FORMATS[k].label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+
+                  {activeSection.format === 'CUSTOM' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="text-[10px] text-[var(--bs-muted)]">Largeur (mm)</span>
+                        <input
+                          type="number"
+                          aria-label="Largeur personnalisée page active"
+                          min={50}
+                          max={800}
+                          value={activeSection.customWidthMm}
+                          onChange={(e) => {
+                            const raw = Number(e.target.value);
+                            if (!Number.isFinite(raw)) return;
+                            const clamped = Math.max(50, Math.min(800, raw));
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                sections: prev.sections.map((s) =>
+                                  s.id === activeSection.id ? { ...s, customWidthMm: clamped } : s
+                                ),
+                              }),
+                              'Largeur perso'
+                            );
+                          }}
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[10px] text-[var(--bs-muted)]">Hauteur (mm)</span>
+                        <input
+                          type="number"
+                          aria-label="Hauteur personnalisée page active"
+                          min={50}
+                          max={800}
+                          value={activeSection.customHeightMm}
+                          onChange={(e) => {
+                            const raw = Number(e.target.value);
+                            if (!Number.isFinite(raw)) return;
+                            const clamped = Math.max(50, Math.min(800, raw));
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                sections: prev.sections.map((s) =>
+                                  s.id === activeSection.id ? { ...s, customHeightMm: clamped } : s
+                                ),
+                              }),
+                              'Hauteur perso'
+                            );
+                          }}
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            sections: prev.sections.map((s) =>
+                              s.id === activeSection.id ? { ...s, orientation: 'portrait' } : s
+                            ),
+                          }),
+                          'Orientation portrait'
+                        )
+                      }
+                      className={`py-1 rounded-lg border text-[11px] font-semibold transition ${
+                        activeSection.orientation === 'portrait'
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-[var(--bs-surface-alt)] border-[var(--bs-border)] hover:border-blue-500'
+                      }`}
+                    >
+                      Portrait
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            sections: prev.sections.map((s) =>
+                              s.id === activeSection.id ? { ...s, orientation: 'landscape' } : s
+                            ),
+                          }),
+                          'Orientation paysage'
+                        )
+                      }
+                      className={`py-1 rounded-lg border text-[11px] font-semibold transition ${
+                        activeSection.orientation === 'landscape'
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-[var(--bs-surface-alt)] border-[var(--bs-border)] hover:border-blue-500'
+                      }`}
+                    >
+                      Paysage
+                    </button>
                   </div>
                 </div>
 

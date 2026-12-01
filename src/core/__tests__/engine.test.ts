@@ -4,11 +4,13 @@ import { createBlankDocument, createDefaultPreferences, createId, createPureBlan
 import { createDefaultBookStructure } from '../editorial/coverPresets';
 import { bytesToBase64 } from '../import/pdfBookAnalyzer';
 import {
+  buildSectionFormatPatch,
   calculateSpineWidthMm,
   clampZoom,
   computeFitZoom,
   formatNumber,
   getSectionDimensionsMm,
+  PAGE_FORMATS,
 } from '../layout/units';
 import { paginateDocument } from '../layout/paginator';
 import { HistoryManager } from '../history/historyManager';
@@ -52,6 +54,49 @@ describe('BookStudio Core Units & Formats', () => {
     expect(clampZoom(Number.NaN)).toBe(0.85);
     expect(computeFitZoom(900, 210, 'single')).toBeGreaterThan(0.8);
     expect(computeFitZoom(900, 210, 'facing')).toBeLessThan(computeFitZoom(900, 210, 'single'));
+  });
+
+  it('supports A3, A4, A5, A6, B4, B5, Poche, Letter, Tabloid, Square and Custom format patches', () => {
+    expect(PAGE_FORMATS.A3).toMatchObject({ widthMm: 297, heightMm: 420 });
+    expect(PAGE_FORMATS.B4).toMatchObject({ widthMm: 250, heightMm: 353 });
+    expect(PAGE_FORMATS.POCHE).toMatchObject({ widthMm: 110, heightMm: 178 });
+    expect(PAGE_FORMATS.LETTER).toMatchObject({ widthMm: 215.9, heightMm: 279.4 });
+    expect(PAGE_FORMATS.TABLOID).toMatchObject({ widthMm: 279.4, heightMm: 431.8 });
+    expect(PAGE_FORMATS.SQUARE).toMatchObject({ widthMm: 210, heightMm: 210 });
+
+    const patchA3 = buildSectionFormatPatch('A3');
+    expect(patchA3).toEqual({ format: 'A3', customWidthMm: 297, customHeightMm: 420 });
+
+    const customFromPoche = buildSectionFormatPatch('CUSTOM', {
+      format: 'POCHE',
+      customWidthMm: 110,
+      customHeightMm: 178,
+    });
+    expect(customFromPoche).toEqual({ format: 'CUSTOM', customWidthMm: 110, customHeightMm: 178 });
+
+    const blankA5 = createPureBlankDocument('Carnet A5', 'litterature', 'elegant', 'Auteur', {
+      format: 'A5',
+      orientation: 'landscape',
+    });
+    expect(blankA5.sections[0].format).toBe('A5');
+    expect(blankA5.sections[0].orientation).toBe('landscape');
+    expect(getSectionDimensionsMm(blankA5.sections[0])).toEqual({ widthMm: 210, heightMm: 148 });
+
+    const guidedPoche = generateStructuredBook({
+      title: 'Roman Poche',
+      subtitle: '',
+      author: 'Écrivain',
+      category: 'litterature',
+      themeId: 'elegant',
+      chapterTitles: ['Chapitre Un'],
+      includeToc: false,
+      includeExercises: false,
+      includeGlossary: false,
+      format: 'POCHE',
+      orientation: 'portrait',
+    });
+    expect(guidedPoche.sections[0].format).toBe('POCHE');
+    expect(getSectionDimensionsMm(guidedPoche.sections[0])).toEqual({ widthMm: 110, heightMm: 178 });
   });
 });
 

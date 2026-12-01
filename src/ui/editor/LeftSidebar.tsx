@@ -21,7 +21,14 @@ import {
   Table2,
   Trash2,
 } from 'lucide-react';
-import type { CanvasElement, HeaderFooterSlot, NumberingFormat, Section } from '../../core/model/types';
+import type {
+  CanvasElement,
+  HeaderFooterSlot,
+  NumberingFormat,
+  PageFormatKey,
+  PageOrientation,
+  Section,
+} from '../../core/model/types';
 import { createDefaultSection, createId } from '../../core/model/defaults';
 import {
   addChapterToDocument,
@@ -29,6 +36,7 @@ import {
 } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
+import { buildSectionFormatPatch, PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
 import { type LeftSidebarTab, useBookStudio } from '../../state/useBookStudio';
 import { RIBBON_TABS } from './Ribbon';
 import { SideToolPanel } from './SideToolPanel';
@@ -352,7 +360,10 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     } ${hidden ? 'opacity-50' : ''}`}
                   >
                     {/* Miniature réelle */}
-                    <div className="mx-auto w-28 aspect-[210/297] bg-white rounded-md shadow-sm border border-slate-200/80 p-2 overflow-hidden flex flex-col gap-1 relative text-[5px] text-slate-700 leading-tight">
+                    <div
+                      style={{ aspectRatio: `${page.widthMm} / ${page.heightMm}` }}
+                      className="mx-auto w-28 max-h-40 bg-white rounded-md shadow-sm border border-slate-200/80 p-2 overflow-hidden flex flex-col gap-1 relative text-[5px] text-slate-700 leading-tight"
+                    >
                       {page.isParityBlank ? (
                         <div className="m-auto text-center text-[7px] text-slate-400 italic">Page paire/impaire blanche</div>
                       ) : (
@@ -852,6 +863,70 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                       </button>
                     )}
                   </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <select
+                      aria-label={`Format page ${sec.title}`}
+                      value={sec.format}
+                      onChange={(e) => {
+                        const nextFmt = e.target.value as PageFormatKey;
+                        updateSec(buildSectionFormatPatch(nextFmt, sec), `Format ${PAGE_FORMATS[nextFmt].shortLabel}`);
+                      }}
+                      className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] truncate"
+                    >
+                      {PAGE_FORMAT_GROUPS.map((grp) => (
+                        <optgroup key={grp.label} label={grp.label}>
+                          {grp.keys.map((k) => (
+                            <option key={k} value={k}>
+                              {PAGE_FORMATS[k].label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`Orientation ${sec.title}`}
+                      value={sec.orientation}
+                      onChange={(e) =>
+                        updateSec({ orientation: e.target.value as PageOrientation }, 'Orientation section')
+                      }
+                      className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      <option value="portrait">Portrait</option>
+                      <option value="landscape">Paysage</option>
+                    </select>
+                  </div>
+
+                  {sec.format === 'CUSTOM' && (
+                    <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                      <input
+                        type="number"
+                        aria-label={`Largeur ${sec.title}`}
+                        min={50}
+                        max={800}
+                        value={sec.customWidthMm}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (!Number.isFinite(v)) return;
+                          updateSec({ customWidthMm: Math.max(50, Math.min(800, v)) }, 'Largeur section');
+                        }}
+                        className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      />
+                      <input
+                        type="number"
+                        aria-label={`Hauteur ${sec.title}`}
+                        min={50}
+                        max={800}
+                        value={sec.customHeightMm}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (!Number.isFinite(v)) return;
+                          updateSec({ customHeightMm: Math.max(50, Math.min(800, v)) }, 'Hauteur section');
+                        }}
+                        className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      />
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                     <select

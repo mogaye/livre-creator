@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { BookPlus, FilePlus2, Sparkles, Upload, Wand2, X } from 'lucide-react';
-import type { ProjectCategory } from '../../core/model/types';
+import type { PageFormatKey, PageOrientation, ProjectCategory } from '../../core/model/types';
 import { createPureBlankDocument } from '../../core/model/defaults';
+import { PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
 import {
   generateStructuredBook,
   PROJECT_CATEGORIES,
@@ -30,6 +31,21 @@ export const NewProjectModal: React.FC<{
   const [includeToc, setIncludeToc] = useState(true);
   const [includeExercises, setIncludeExercises] = useState(true);
   const [includeGlossary, setIncludeGlossary] = useState(true);
+  const [pageFormat, setPageFormat] = useState<PageFormatKey>('A4');
+  const [pageOrientation, setPageOrientation] = useState<PageOrientation>('portrait');
+  const [customWidthMm, setCustomWidthMm] = useState(210);
+  const [customHeightMm, setCustomHeightMm] = useState(297);
+
+  const handleFormatChange = (nextFmt: PageFormatKey) => {
+    setPageFormat(nextFmt);
+    if (nextFmt !== 'CUSTOM') {
+      const spec = PAGE_FORMATS[nextFmt];
+      if (spec) {
+        setCustomWidthMm(spec.widthMm);
+        setCustomHeightMm(spec.heightMm);
+      }
+    }
+  };
 
   const visibleTemplates =
     selectedCategory === 'all'
@@ -48,6 +64,10 @@ export const NewProjectModal: React.FC<{
       includeToc,
       includeExercises,
       includeGlossary,
+      format: pageFormat,
+      orientation: pageOrientation,
+      customWidthMm,
+      customHeightMm,
     });
     await createNewProject(doc);
     onClose();
@@ -57,9 +77,103 @@ export const NewProjectModal: React.FC<{
     const cat: ProjectCategory = selectedCategory === 'all' ? 'documents-personnalises' : selectedCategory;
     const cleanTitle = title.trim() === 'Mon Nouvel Ouvrage' || !title.trim() ? 'Document vierge' : title.trim();
     const cleanAuthor = author.trim() === 'Prénom Nom' ? '' : author.trim();
-    await createNewProject(createPureBlankDocument(cleanTitle, cat, themeId, cleanAuthor));
+    await createNewProject(
+      createPureBlankDocument(cleanTitle, cat, themeId, cleanAuthor, {
+        format: pageFormat,
+        orientation: pageOrientation,
+        customWidthMm,
+        customHeightMm,
+      })
+    );
     onClose();
   };
+
+  const renderFormatControls = () => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label className="block">
+        <span className="font-semibold block mb-1">Format de page</span>
+        <select
+          aria-label="Format de page initial"
+          value={pageFormat}
+          onChange={(e) => handleFormatChange(e.target.value as PageFormatKey)}
+          className="w-full px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+        >
+          {PAGE_FORMAT_GROUPS.map((grp) => (
+            <optgroup key={grp.label} label={grp.label}>
+              {grp.keys.map((k) => (
+                <option key={k} value={k}>
+                  {PAGE_FORMATS[k].label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+
+      <div>
+        <span className="font-semibold block mb-1">Orientation</span>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPageOrientation('portrait')}
+            className={`py-2 rounded-lg border font-semibold transition ${
+              pageOrientation === 'portrait'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500'
+            }`}
+          >
+            Portrait
+          </button>
+          <button
+            type="button"
+            onClick={() => setPageOrientation('landscape')}
+            className={`py-2 rounded-lg border font-semibold transition ${
+              pageOrientation === 'landscape'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500'
+            }`}
+          >
+            Paysage
+          </button>
+        </div>
+      </div>
+
+      {pageFormat === 'CUSTOM' && (
+        <div className="sm:col-span-2 grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="font-semibold block mb-1">Largeur sur mesure (mm)</span>
+            <input
+              type="number"
+              aria-label="Largeur sur mesure (mm)"
+              min={50}
+              max={800}
+              value={customWidthMm}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) setCustomWidthMm(Math.max(50, Math.min(800, v)));
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+          <label className="block">
+            <span className="font-semibold block mb-1">Hauteur sur mesure (mm)</span>
+            <input
+              type="number"
+              aria-label="Hauteur sur mesure (mm)"
+              min={50}
+              max={800}
+              value={customHeightMm}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v)) setCustomHeightMm(Math.max(50, Math.min(800, v)));
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
@@ -226,6 +340,8 @@ export const NewProjectModal: React.FC<{
                   </label>
                 </div>
 
+                {renderFormatControls()}
+
                 <label className="block">
                   <span className="font-semibold block mb-1">Chapitres à générer (un par ligne)</span>
                   <textarea
@@ -302,6 +418,7 @@ export const NewProjectModal: React.FC<{
                     ))}
                   </select>
                 </label>
+                {renderFormatControls()}
                 <div className="pt-2 flex justify-end">
                   <button
                     onClick={() => void handleCreateBlank()}

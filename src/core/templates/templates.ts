@@ -3,8 +3,11 @@ import type {
   CanvasElement,
   Chapter,
   FlowBlock,
+  PageFormatKey,
+  PageOrientation,
   ProjectCategory,
 } from '../model/types';
+import { buildSectionFormatPatch } from '../layout/units';
 import { createBlankDocument, createDefaultSection, createId, createPureBlankDocument } from '../model/defaults';
 import { buildStylesForTheme, getThemeById } from '../themes/themes';
 
@@ -913,11 +916,33 @@ export interface StructureGeneratorInput {
   includeToc: boolean;
   includeExercises: boolean;
   includeGlossary: boolean;
+  format?: PageFormatKey;
+  orientation?: PageOrientation;
+  customWidthMm?: number;
+  customHeightMm?: number;
 }
 
 export function generateStructuredBook(input: StructureGeneratorInput): BookDocument {
   const theme = getThemeById(input.themeId);
   const base = createBlankDocument(input.title, input.category, theme.id, input.author);
+  if (input.format || input.orientation) {
+    const fmtPatch = input.format
+      ? buildSectionFormatPatch(input.format, {
+          format: 'CUSTOM',
+          customWidthMm: input.customWidthMm ?? 210,
+          customHeightMm: input.customHeightMm ?? 297,
+        })
+      : {};
+    base.sections = base.sections.map((s, idx) =>
+      idx === 0
+        ? {
+            ...s,
+            ...fmtPatch,
+            ...(input.orientation ? { orientation: input.orientation } : {}),
+          }
+        : s
+    );
+  }
   const secId = base.sections[0].id;
 
   const chapters: Chapter[] = [];

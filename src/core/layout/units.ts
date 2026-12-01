@@ -4,16 +4,65 @@ export const MM_TO_PX = 96 / 25.4;
 export const MM_TO_PT = 72 / 25.4;
 export const PT_TO_MM = 25.4 / 72;
 
-export const PAGE_FORMATS: Record<PageFormatKey, { label: string; widthMm: number; heightMm: number }> = {
-  A4: { label: 'A4 (210 × 297 mm)', widthMm: 210, heightMm: 297 },
-  A5: { label: 'A5 (148 × 210 mm)', widthMm: 148, heightMm: 210 },
-  A6: { label: 'A6 (105 × 148 mm)', widthMm: 105, heightMm: 148 },
-  B5: { label: 'B5 (176 × 250 mm)', widthMm: 176, heightMm: 250 },
-  LETTER: { label: 'US Letter (215,9 × 279,4 mm)', widthMm: 215.9, heightMm: 279.4 },
-  LEGAL: { label: 'US Legal (215,9 × 355,6 mm)', widthMm: 215.9, heightMm: 355.6 },
-  SQUARE: { label: 'Format Carré (210 × 210 mm)', widthMm: 210, heightMm: 210 },
-  CUSTOM: { label: 'Format personnalisé', widthMm: 170, heightMm: 240 },
+export interface PageFormatMeta {
+  label: string;
+  shortLabel: string;
+  category: 'iso' | 'edition' | 'us' | 'custom';
+  widthMm: number;
+  heightMm: number;
+}
+
+export const PAGE_FORMATS: Record<PageFormatKey, PageFormatMeta> = {
+  A4: { label: 'A4 (210 × 297 mm)', shortLabel: 'A4', category: 'iso', widthMm: 210, heightMm: 297 },
+  A5: { label: 'A5 (148 × 210 mm)', shortLabel: 'A5', category: 'iso', widthMm: 148, heightMm: 210 },
+  A6: { label: 'A6 (105 × 148 mm)', shortLabel: 'A6', category: 'iso', widthMm: 105, heightMm: 148 },
+  A3: { label: 'A3 (297 × 420 mm)', shortLabel: 'A3', category: 'iso', widthMm: 297, heightMm: 420 },
+  B5: { label: 'B5 (176 × 250 mm)', shortLabel: 'B5', category: 'iso', widthMm: 176, heightMm: 250 },
+  B4: { label: 'B4 (250 × 353 mm)', shortLabel: 'B4', category: 'iso', widthMm: 250, heightMm: 353 },
+  POCHE: { label: 'Livre de poche (110 × 178 mm)', shortLabel: 'Poche', category: 'edition', widthMm: 110, heightMm: 178 },
+  ROMAN: { label: 'Roman / Broché (140 × 216 mm)', shortLabel: 'Roman', category: 'edition', widthMm: 140, heightMm: 216 },
+  ROYAL: { label: 'Grand format Royal (160 × 240 mm)', shortLabel: 'Royal', category: 'edition', widthMm: 160, heightMm: 240 },
+  TRADE_6X9: { label: 'US Trade 6×9" (152,4 × 228,6 mm)', shortLabel: '6×9"', category: 'edition', widthMm: 152.4, heightMm: 228.6 },
+  SQUARE: { label: 'Format Carré (210 × 210 mm)', shortLabel: 'Carré', category: 'edition', widthMm: 210, heightMm: 210 },
+  LETTER: { label: 'US Letter (215,9 × 279,4 mm)', shortLabel: 'Letter', category: 'us', widthMm: 215.9, heightMm: 279.4 },
+  LEGAL: { label: 'US Legal (215,9 × 355,6 mm)', shortLabel: 'Legal', category: 'us', widthMm: 215.9, heightMm: 355.6 },
+  TABLOID: { label: 'Tabloïd / Ledger (279,4 × 431,8 mm)', shortLabel: 'Tabloïd', category: 'us', widthMm: 279.4, heightMm: 431.8 },
+  CUSTOM: { label: 'Format personnalisé (mm)', shortLabel: 'Perso', category: 'custom', widthMm: 170, heightMm: 240 },
 };
+
+export const QUICK_PAGE_FORMATS: PageFormatKey[] = ['A4', 'A5', 'A3', 'B5', 'POCHE', 'LETTER'];
+
+export const PAGE_FORMAT_GROUPS: { label: string; keys: PageFormatKey[] }[] = [
+  { label: 'Formats ISO (A / B)', keys: ['A4', 'A5', 'A6', 'A3', 'B5', 'B4'] },
+  { label: 'Édition & Livres', keys: ['POCHE', 'ROMAN', 'ROYAL', 'TRADE_6X9', 'SQUARE'] },
+  { label: 'Nord-Américains', keys: ['LETTER', 'LEGAL', 'TABLOID'] },
+  { label: 'Sur mesure', keys: ['CUSTOM'] },
+];
+
+export function buildSectionFormatPatch(
+  nextFormat: PageFormatKey,
+  currentSection?: Pick<Section, 'format' | 'customWidthMm' | 'customHeightMm'>
+): Pick<Section, 'format' | 'customWidthMm' | 'customHeightMm'> {
+  if (nextFormat === 'CUSTOM') {
+    const prevBase =
+      currentSection && currentSection.format !== 'CUSTOM'
+        ? PAGE_FORMATS[currentSection.format]
+        : undefined;
+    const widthMm = prevBase?.widthMm ?? Math.max(50, Math.min(800, currentSection?.customWidthMm ?? 170));
+    const heightMm = prevBase?.heightMm ?? Math.max(50, Math.min(800, currentSection?.customHeightMm ?? 240));
+    return {
+      format: 'CUSTOM',
+      customWidthMm: widthMm,
+      customHeightMm: heightMm,
+    };
+  }
+  const spec = PAGE_FORMATS[nextFormat] ?? PAGE_FORMATS.A4;
+  return {
+    format: nextFormat,
+    customWidthMm: spec.widthMm,
+    customHeightMm: spec.heightMm,
+  };
+}
 
 export function getSectionDimensionsMm(section: Pick<Section, 'format' | 'customWidthMm' | 'customHeightMm' | 'orientation'>): {
   widthMm: number;
@@ -21,7 +70,10 @@ export function getSectionDimensionsMm(section: Pick<Section, 'format' | 'custom
 } {
   const base =
     section.format === 'CUSTOM'
-      ? { widthMm: Math.max(50, section.customWidthMm), heightMm: Math.max(50, section.customHeightMm) }
+      ? {
+          widthMm: Math.max(50, Math.min(800, section.customWidthMm || 170)),
+          heightMm: Math.max(50, Math.min(800, section.customHeightMm || 240)),
+        }
       : PAGE_FORMATS[section.format] ?? PAGE_FORMATS.A4;
 
   const orientation: PageOrientation = section.orientation;

@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Maximize2, Minus, Plus, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
+import type { PageFormatKey } from '../../core/model/types';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { computeListMarkersMap } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import {
+  buildSectionFormatPatch,
   computeFitZoom,
   MAX_ZOOM,
   MIN_ZOOM,
   mmToPt,
   mmToPx,
+  PAGE_FORMAT_GROUPS,
+  PAGE_FORMATS,
   ZOOM_PRESETS,
 } from '../../core/layout/units';
 import { useBookStudio } from '../../state/useBookStudio';
@@ -31,6 +35,7 @@ export const PageViewport: React.FC = () => {
     setActivePageIndex,
     setSelectedBlockId,
     setSelectedElementIds,
+    mutateDoc,
     updateBlock,
     deleteBlock,
     setActiveModal,
@@ -124,6 +129,7 @@ export const PageViewport: React.FC = () => {
   }, [layout.pages, preferences.viewMode]);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
+  const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
 
   const formatRulerTick = (cm: number) => {
     if (preferences.unit === 'cm') return cm;
@@ -367,18 +373,74 @@ export const PageViewport: React.FC = () => {
         )}
       </div>
 
-      {/* Barre d'état inférieure avec contrôle complet zoom / dézoom */}
+      {/* Barre d'état inférieure avec format de page et contrôle zoom / dézoom */}
       <footer className="no-print h-9 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-4 sm:px-6 flex items-center justify-between gap-3 text-xs text-[var(--bs-muted)] shrink-0">
-        <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
           <span className="whitespace-nowrap">
             Page <strong className="text-[var(--bs-text)]">{activePageIndex + 1}</strong> / {layout.pages.length}
           </span>
-          {activePage && (
-            <span className="hidden sm:inline whitespace-nowrap">
-              {activePage.widthMm} × {activePage.heightMm} mm · {activePage.columns} col.
-            </span>
+          {activePage && activeSection && (
+            <div className="flex items-center gap-1 bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] rounded-lg px-1.5 py-0.5 shrink-0">
+              <select
+                aria-label="Format de page"
+                title="Changer le format de la page"
+                value={activeSection.format}
+                onChange={(e) => {
+                  const nextFmt = e.target.value as PageFormatKey;
+                  const patch = buildSectionFormatPatch(nextFmt, activeSection);
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      sections: prev.sections.map((s) => (s.id === activeSection.id ? { ...s, ...patch } : s)),
+                    }),
+                    `Format ${PAGE_FORMATS[nextFmt].shortLabel}`
+                  );
+                }}
+                className="bg-transparent text-[11px] font-semibold text-[var(--bs-text)] outline-none cursor-pointer max-w-[140px] sm:max-w-[180px]"
+              >
+                {PAGE_FORMAT_GROUPS.map((grp) => (
+                  <optgroup key={grp.label} label={grp.label}>
+                    {grp.keys.map((k) => (
+                      <option key={k} value={k}>
+                        {PAGE_FORMATS[k].label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Orientation de la page"
+                title={
+                  activeSection.orientation === 'portrait'
+                    ? 'Orientation Portrait — cliquer pour passer en Paysage'
+                    : 'Orientation Paysage — cliquer pour passer en Portrait'
+                }
+                onClick={() => {
+                  const nextOrientation = activeSection.orientation === 'portrait' ? 'landscape' : 'portrait';
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      sections: prev.sections.map((s) =>
+                        s.id === activeSection.id ? { ...s, orientation: nextOrientation } : s
+                      ),
+                    }),
+                    `Orientation ${nextOrientation === 'portrait' ? 'portrait' : 'paysage'}`
+                  );
+                }}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[var(--bs-surface)] text-[10.5px] font-medium text-[var(--bs-text)] transition"
+              >
+                <RotateCw className="w-3 h-3" />
+                <span className="hidden md:inline">
+                  {activeSection.orientation === 'portrait' ? 'Portrait' : 'Paysage'}
+                </span>
+              </button>
+              <span className="hidden lg:inline text-[10.5px] text-[var(--bs-muted)] pl-1 border-l border-[var(--bs-border)] whitespace-nowrap">
+                {activePage.widthMm} × {activePage.heightMm} mm · {activePage.columns} col.
+              </span>
+            </div>
           )}
-          <span className="hidden md:inline truncate max-w-[240px]">{activePage?.activeChapterTitle}</span>
+          <span className="hidden xl:inline truncate max-w-[200px]">{activePage?.activeChapterTitle}</span>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">

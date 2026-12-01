@@ -74,7 +74,15 @@ import {
   THEMES,
   type FontCategory,
 } from '../../core/themes/themes';
-import { computeFitZoom, MAX_ZOOM, MIN_ZOOM, PAGE_FORMATS } from '../../core/layout/units';
+import {
+  buildSectionFormatPatch,
+  computeFitZoom,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  PAGE_FORMAT_GROUPS,
+  PAGE_FORMATS,
+  QUICK_PAGE_FORMATS,
+} from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
 import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
 import {
@@ -1084,36 +1092,75 @@ export const SideToolPanel: React.FC = () => {
       {activeRibbonTab === 'mise-en-page' && (
         <>
           <SideSection title="Format & Orientation">
+            <div className="grid grid-cols-3 gap-1">
+              {QUICK_PAGE_FORMATS.map((fmtKey) => {
+                const meta = PAGE_FORMATS[fmtKey];
+                return (
+                  <SideBtn
+                    key={fmtKey}
+                    active={activeSection.format === fmtKey}
+                    onClick={() => updateSection(buildSectionFormatPatch(fmtKey, activeSection), `Format ${meta.shortLabel}`)}
+                    title={meta.label}
+                    className="justify-center px-1.5 py-1 text-[11px]"
+                  >
+                    {meta.shortLabel}
+                  </SideBtn>
+                );
+              })}
+            </div>
             <select
+              aria-label="Format de page (ruban)"
               value={activeSection.format}
-              onChange={(e) => updateSection({ format: e.target.value as PageFormatKey }, 'Format de page')}
+              onChange={(e) => {
+                const nextFmt = e.target.value as PageFormatKey;
+                updateSection(buildSectionFormatPatch(nextFmt, activeSection), `Format ${PAGE_FORMATS[nextFmt].shortLabel}`);
+              }}
               className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
             >
-              {Object.entries(PAGE_FORMATS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
+              {PAGE_FORMAT_GROUPS.map((grp) => (
+                <optgroup key={grp.label} label={grp.label}>
+                  {grp.keys.map((k) => (
+                    <option key={k} value={k}>
+                      {PAGE_FORMATS[k].label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             {activeSection.format === 'CUSTOM' && (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min={60}
-                  max={500}
-                  value={activeSection.customWidthMm}
-                  onChange={(e) => updateSection({ customWidthMm: Number(e.target.value) }, 'Largeur perso')}
-                  className="w-full px-2 py-1 border border-[var(--bs-border)] rounded-lg"
-                />
-                <span>×</span>
-                <input
-                  type="number"
-                  min={60}
-                  max={600}
-                  value={activeSection.customHeightMm}
-                  onChange={(e) => updateSection({ customHeightMm: Number(e.target.value) }, 'Hauteur perso')}
-                  className="w-full px-2 py-1 border border-[var(--bs-border)] rounded-lg"
-                />
+              <div className="grid grid-cols-2 gap-1.5">
+                <label className="block">
+                  <span className="text-[10px] text-[var(--bs-muted)]">Larg. (mm)</span>
+                  <input
+                    type="number"
+                    aria-label="Largeur personnalisée (mm)"
+                    min={50}
+                    max={800}
+                    value={activeSection.customWidthMm}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (!Number.isFinite(v)) return;
+                      updateSection({ customWidthMm: Math.max(50, Math.min(800, v)) }, 'Largeur perso');
+                    }}
+                    className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] text-[var(--bs-muted)]">Haut. (mm)</span>
+                  <input
+                    type="number"
+                    aria-label="Hauteur personnalisée (mm)"
+                    min={50}
+                    max={800}
+                    value={activeSection.customHeightMm}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (!Number.isFinite(v)) return;
+                      updateSection({ customHeightMm: Math.max(50, Math.min(800, v)) }, 'Hauteur perso');
+                    }}
+                    className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
+                  />
+                </label>
               </div>
             )}
             <div className="grid grid-cols-2 gap-1.5">

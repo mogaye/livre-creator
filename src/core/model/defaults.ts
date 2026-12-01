@@ -3,10 +3,13 @@ import type {
   CalloutVariant,
   CoverDesign,
   FlowBlock,
+  PageFormatKey,
+  PageOrientation,
   ProjectCategory,
   Section,
   UIPreferences,
 } from '../model/types';
+import { buildSectionFormatPatch } from '../layout/units';
 import { buildStylesForTheme, getThemeById } from '../themes/themes';
 
 export function createId(prefix = 'id'): string {
@@ -236,11 +239,26 @@ export function createPureBlankDocument(
   title = 'Document vierge',
   category: ProjectCategory = 'documents-personnalises',
   themeId = 'minimaliste',
-  author = ''
+  author = '',
+  pageOptions?: {
+    format?: PageFormatKey;
+    orientation?: PageOrientation;
+    customWidthMm?: number;
+    customHeightMm?: number;
+  }
 ): BookDocument {
   const now = new Date().toISOString();
   const theme = getThemeById(themeId);
+  const formatPatch = pageOptions?.format
+    ? buildSectionFormatPatch(pageOptions.format, {
+        format: 'CUSTOM',
+        customWidthMm: pageOptions.customWidthMm ?? 210,
+        customHeightMm: pageOptions.customHeightMm ?? 297,
+      })
+    : {};
   const section = createDefaultSection({
+    ...formatPatch,
+    ...(pageOptions?.orientation ? { orientation: pageOptions.orientation } : {}),
     header: {
       enabled: false,
       leftText: '{bookTitle}',
