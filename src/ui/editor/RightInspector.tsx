@@ -257,6 +257,48 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence, Fond &amp; Contour</div>
 
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          { strokeColor: 'transparent', strokeWidthPt: 0 },
+                          'Retirer le contour'
+                        )
+                      }
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                    >
+                      Retirer contour
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          { fillColor: 'transparent' },
+                          'Retirer le fond'
+                        )
+                      }
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                    >
+                      Sans fond
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          { fillColor: 'transparent', strokeColor: 'transparent', strokeWidthPt: 0 },
+                          'Texte/élément nu sans contour ni fond'
+                        )
+                      }
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                    >
+                      Tout nu
+                    </button>
+                  </div>
+
                   <div className="p-2 rounded-lg border border-[var(--bs-border)] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span>Fond</span>
@@ -758,14 +800,56 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 {/* Propriétés spécifiques TEXTE LIBRE */}
                 {selectedElement.type === 'text' && selectedElement.textData && (
                   <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
-                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Zone de texte</div>
+                    <div className="flex items-center justify-between">
+                      <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Zone de texte</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const noBorder =
+                            selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0;
+                          updateCanvasElement(
+                            selectedElement.id,
+                            noBorder
+                              ? { strokeColor: '#CBD5E1', strokeWidthPt: 0.8, fillColor: '#FFFFFF' }
+                              : { strokeColor: 'transparent', strokeWidthPt: 0, fillColor: 'transparent' },
+                            noBorder ? 'Remettre cadre texte' : 'Retirer contour et fond'
+                          );
+                        }}
+                        className="px-2 py-0.5 rounded border border-[var(--bs-border)] text-[10.5px] font-semibold hover:border-blue-500"
+                      >
+                        {selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0
+                          ? 'Remettre contour'
+                          : 'Retirer contour'}
+                      </button>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      value={getPlainTextFromRuns(selectedElement.textData.runs)}
+                      onChange={(e) => {
+                        const r0 = selectedElement.textData!.runs[0] ?? {};
+                        updateCanvasElement(
+                          selectedElement.id,
+                          {
+                            textData: {
+                              ...selectedElement.textData!,
+                              runs: [{ ...r0, text: e.target.value }],
+                            },
+                          },
+                          'Texte zone libre'
+                        );
+                      }}
+                      placeholder="Saisissez votre texte…"
+                      className="w-full px-2 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs outline-none"
+                    />
+
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
                         <span>Taille (pt)</span>
                         <input
                           type="number"
                           min={7}
-                          max={48}
+                          max={72}
                           value={selectedElement.textData.runs[0]?.fontSizePt ?? 11}
                           onChange={(e) => {
                             const pt = Number(e.target.value) || 11;
@@ -801,6 +885,126 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             )
                           }
                           className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ['bold', 'Gras', 'font-bold'],
+                          ['italic', 'Italique', 'italic'],
+                          ['underline', 'Souligné', 'underline'],
+                        ] as const
+                      ).map(([prop, lbl, cls]) => {
+                        const active = Boolean(selectedElement.textData!.runs[0]?.[prop]);
+                        return (
+                          <button
+                            key={prop}
+                            type="button"
+                            onClick={() =>
+                              updateCanvasElement(
+                                selectedElement.id,
+                                {
+                                  textData: {
+                                    ...selectedElement.textData!,
+                                    runs: selectedElement.textData!.runs.map((r) => ({ ...r, [prop]: !active })),
+                                  },
+                                },
+                                lbl
+                              )
+                            }
+                            className={`py-1 rounded border text-[11px] ${cls} ${
+                              active
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={selectedElement.textData.align}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              textData: {
+                                ...selectedElement.textData!,
+                                align: e.target.value as 'left' | 'center' | 'right' | 'justify',
+                              },
+                            },
+                            'Alignement texte'
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      >
+                        <option value="left">Aligné gauche</option>
+                        <option value="center">Centré</option>
+                        <option value="right">Aligné droite</option>
+                        <option value="justify">Justifié</option>
+                      </select>
+                      <select
+                        value={selectedElement.textData.verticalAlign}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              textData: {
+                                ...selectedElement.textData!,
+                                verticalAlign: e.target.value as 'top' | 'middle' | 'bottom',
+                              },
+                            },
+                            'Alignement vertical'
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      >
+                        <option value="top">En haut</option>
+                        <option value="middle">Centré vert.</option>
+                        <option value="bottom">En bas</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Marge (mm)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={20}
+                          step={0.5}
+                          value={selectedElement.textData.paddingMm}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { textData: { ...selectedElement.textData!, paddingMm: Number(e.target.value) } },
+                              'Marge interne'
+                            )
+                          }
+                          className="w-10 text-right bg-transparent outline-none"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Interligne</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={2.5}
+                          step={0.1}
+                          value={selectedElement.textData.lineHeight}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { textData: { ...selectedElement.textData!, lineHeight: Number(e.target.value) || 1.4 } },
+                              'Interligne texte libre'
+                            )
+                          }
+                          className="w-10 text-right bg-transparent outline-none"
                         />
                       </label>
                     </div>

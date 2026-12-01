@@ -1328,14 +1328,22 @@ const CanvasElementNode: React.FC<{
               padding: `${mmToPx(el.textData.paddingMm, zoom)}px`,
               textAlign: el.textData.align,
               lineHeight: el.textData.lineHeight,
+              fontFamily: el.textData.runs[0]?.fontFamily,
               fontSize: `${(el.textData.runs[0]?.fontSizePt ?? 11) * zoom}pt`,
               color: el.textData.runs[0]?.color ?? '#1E293B',
             }}
-            className="w-full h-full overflow-hidden box-border"
+            className={`w-full h-full overflow-hidden box-border flex flex-col ${
+              el.textData.verticalAlign === 'middle'
+                ? 'justify-center'
+                : el.textData.verticalAlign === 'bottom'
+                ? 'justify-end'
+                : 'justify-start'
+            }`}
           >
             {editing ? (
               <textarea
                 autoFocus
+                onPointerDown={(e) => e.stopPropagation()}
                 value={getPlainTextFromRuns(el.textData.runs)}
                 onBlur={onFinishEdit}
                 onChange={(e) =>
@@ -1344,6 +1352,12 @@ const CanvasElementNode: React.FC<{
                     'Texte libre'
                   )
                 }
+                style={{
+                  fontWeight: el.textData.runs[0]?.bold ? 700 : undefined,
+                  fontStyle: el.textData.runs[0]?.italic ? 'italic' : undefined,
+                  textDecoration: el.textData.runs[0]?.underline ? 'underline' : undefined,
+                  textAlign: el.textData.align,
+                }}
                 className="w-full h-full bg-transparent outline-none resize-none"
               />
             ) : (
@@ -1376,6 +1390,7 @@ const CanvasElementNode: React.FC<{
             {editing ? (
               <input
                 autoFocus
+                onPointerDown={(e) => e.stopPropagation()}
                 value={getPlainTextFromRuns(el.shapeData.labelRuns ?? [])}
                 onBlur={onFinishEdit}
                 onChange={(e) =>
@@ -1479,13 +1494,17 @@ const CanvasElementNode: React.FC<{
               color={el.calloutData.color}
               bgColorOverride={el.fillColor}
               fillOpacity={el.fillOpacity ?? 1}
+              borderless={el.strokeColor === 'transparent' || el.strokeWidthPt === 0}
               fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
             />
           )
         )}
 
         {el.type === 'table' && el.tableData && (
-          <div className="w-full h-full overflow-hidden bg-white">
+          <div
+            style={{ backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF') }}
+            className="w-full h-full overflow-hidden"
+          >
             <TableRenderer table={el.tableData} />
           </div>
         )}
@@ -1493,13 +1512,14 @@ const CanvasElementNode: React.FC<{
         {el.type === 'chart' && el.chartData && (
           <div
             style={{
+              backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF'),
               border:
                 el.strokeWidthPt && el.strokeColor !== 'transparent'
                   ? `${el.strokeWidthPt ?? 1}px solid ${el.strokeColor || '#CBD5E1'}`
                   : undefined,
               borderRadius: `${mmToPx(el.borderRadiusMm ?? 2, zoom)}px`,
             }}
-            className="w-full h-full overflow-hidden bg-white"
+            className="w-full h-full overflow-hidden"
           >
             <ChartSvgRenderer chart={el.chartData} />
           </div>
@@ -1546,7 +1566,7 @@ const CanvasElementNode: React.FC<{
         <>
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="no-print absolute -top-8 right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700"
+            className="no-print absolute -top-8 right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap"
           >
             {(el.type === 'callout' || el.type === 'text' || el.type === 'equation') && (
               <>
@@ -1588,7 +1608,7 @@ const CanvasElementNode: React.FC<{
                     } else if (el.type === 'text' && el.textData) {
                       const cur = el.textData.runs[0]?.fontSizePt ?? 11;
                       onUpdateElement(
-                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.min(36, cur + 1) })) } },
+                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.min(48, cur + 1) })) } },
                         'Taille texte +'
                       );
                     } else if (el.type === 'equation' && el.equationData) {
@@ -1604,6 +1624,40 @@ const CanvasElementNode: React.FC<{
                 </button>
               </>
             )}
+            <button
+              type="button"
+              title="Retirer ou remettre le contour"
+              onClick={() => {
+                const noBorder = el.strokeColor === 'transparent' || el.strokeWidthPt === 0;
+                onUpdateElement(
+                  noBorder
+                    ? { strokeColor: el.type === 'shape' ? '#2563EB' : '#CBD5E1', strokeWidthPt: 1 }
+                    : { strokeColor: 'transparent', strokeWidthPt: 0 },
+                  noBorder ? 'Remettre contour' : 'Retirer contour'
+                );
+              }}
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                el.strokeColor === 'transparent' || el.strokeWidthPt === 0 ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
+              }`}
+            >
+              {el.strokeColor === 'transparent' || el.strokeWidthPt === 0 ? '+Contour' : 'Sans contour'}
+            </button>
+            <button
+              type="button"
+              title="Rendre le fond transparent ou opaque"
+              onClick={() => {
+                const isTransp = el.fillColor === 'transparent';
+                onUpdateElement(
+                  { fillColor: isTransp ? (el.type === 'shape' ? '#DBEAFE' : '#FFFFFF') : 'transparent' },
+                  isTransp ? 'Fond rempli' : 'Fond transparent'
+                );
+              }}
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                el.fillColor === 'transparent' ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
+              }`}
+            >
+              {el.fillColor === 'transparent' ? 'Fond' : 'Transp.'}
+            </button>
             <button type="button" onClick={onDuplicate} title="Dupliquer" className="p-1 rounded hover:bg-slate-700">
               <Copy className="w-3 h-3" />
             </button>

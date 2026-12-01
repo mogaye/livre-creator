@@ -295,21 +295,23 @@ export const CalloutCardRenderer: React.FC<{
   color?: string;
   bgColorOverride?: string;
   fillOpacity?: number;
+  borderless?: boolean;
   fontSizePt?: number;
-}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fillOpacity = 1, fontSizePt = 10 }) => {
+}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fillOpacity = 1, borderless = false, fontSizePt = 10 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
   const bgRaw = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
   const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
 
-  const containerStyle: React.CSSProperties =
-    stylePreset === 'filled'
-      ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '8px' }
-      : stylePreset === 'badge'
-      ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
-      : stylePreset === 'accent-left'
-      ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
-      : { backgroundColor: bg, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
+  const containerStyle: React.CSSProperties = borderless
+    ? { backgroundColor: bg, border: 'none', borderRadius: '6px' }
+    : stylePreset === 'filled'
+    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '8px' }
+    : stylePreset === 'badge'
+    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
+    : stylePreset === 'accent-left'
+    ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
+    : { backgroundColor: bg, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
 
   return (
     <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col">

@@ -274,18 +274,18 @@ export const SideToolPanel: React.FC = () => {
     );
   };
 
-  const insertFreeTextBox = () => {
+  const insertFreeTextBox = (borderless = false) => {
     addCanvasElement(
       {
         id: createId('txt'),
         pageIndex: activePageIndex,
         pageId: activePage?.id ?? 'page-1',
         type: 'text',
-        layerName: 'Zone de texte libre',
+        layerName: borderless ? 'Zone de texte sans contour' : 'Zone de texte libre',
         xMm: 30 + (pageElemCount % 4) * 6,
         yMm: 50 + (pageElemCount % 5) * 14,
         widthMm: 95,
-        heightMm: 32,
+        heightMm: 30,
         rotationDeg: 0,
         zIndex: doc.elements.length + 1,
         opacity: 1,
@@ -293,19 +293,19 @@ export const SideToolPanel: React.FC = () => {
         visible: true,
         wrapMode: 'in-front',
         anchorType: 'page',
-        fillColor: '#FFFFFF',
-        strokeColor: '#CBD5E1',
-        strokeWidthPt: 0.8,
-        borderRadiusMm: 2,
+        fillColor: borderless ? 'transparent' : '#FFFFFF',
+        strokeColor: borderless ? 'transparent' : '#CBD5E1',
+        strokeWidthPt: borderless ? 0 : 0.8,
+        borderRadiusMm: borderless ? 0 : 2,
         textData: {
-          runs: [{ text: 'Double-cliquez pour modifier ce bloc de texte libre.' }],
+          runs: [{ text: 'Double-cliquez pour modifier ce texte.' }],
           align: 'left',
           verticalAlign: 'top',
-          paddingMm: 3,
+          paddingMm: borderless ? 1.5 : 3,
           lineHeight: 1.4,
         },
       },
-      'Zone de texte libre'
+      borderless ? 'Zone de texte sans contour' : 'Zone de texte libre'
     );
   };
 
@@ -513,6 +513,47 @@ export const SideToolPanel: React.FC = () => {
       {/* 1. ACCUEIL */}
       {activeRibbonTab === 'accueil' && (
         <>
+          <SideSection title="Zones de texte & Contours">
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn onClick={() => insertFreeTextBox(false)} title="Insérer une zone de texte avec cadre">
+                <Square className="w-3.5 h-3.5" /> Zone texte
+              </SideBtn>
+              <SideBtn onClick={() => insertFreeTextBox(true)} title="Insérer une zone de texte sans bordure ni fond">
+                <Type className="w-3.5 h-3.5" /> Sans contour
+              </SideBtn>
+              <SideBtn
+                active={activeTool === 'text'}
+                onClick={() => {
+                  const next = activeTool === 'text' ? 'select' : 'text';
+                  setActiveTool(next);
+                  if (next === 'text') showToast('Cliquez sur la page pour placer votre zone de texte');
+                }}
+              >
+                <MousePointer2 className="w-3.5 h-3.5" /> Poser au clic
+              </SideBtn>
+              <SideBtn
+                disabled={!selectedElement}
+                onClick={() => {
+                  if (!selectedElement) return;
+                  const noBorder = selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0;
+                  updateCanvasElement(
+                    selectedElement.id,
+                    noBorder
+                      ? { strokeColor: '#2563EB', strokeWidthPt: 1.5 }
+                      : { strokeColor: 'transparent', strokeWidthPt: 0 },
+                    noBorder ? 'Remettre contour' : 'Retirer contour'
+                  );
+                }}
+                title="Retirer ou remettre le contour de l’élément sélectionné"
+              >
+                <Eraser className="w-3.5 h-3.5" />{' '}
+                {selectedElement && (selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0)
+                  ? 'Remettre contour'
+                  : 'Retirer contour'}
+              </SideBtn>
+            </div>
+          </SideSection>
+
           <SideSection title="Presse-papiers">
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn onClick={copySelectedElements} disabled={selectedElementIds.length === 0}>
@@ -761,8 +802,11 @@ export const SideToolPanel: React.FC = () => {
 
           <SideSection title="Blocs libres & Médias">
             <div className="grid grid-cols-2 gap-1.5">
-              <SideBtn onClick={insertFreeTextBox}>
-                <Square className="w-3.5 h-3.5" /> Texte libre
+              <SideBtn onClick={() => insertFreeTextBox(false)}>
+                <Square className="w-3.5 h-3.5" /> Zone de texte
+              </SideBtn>
+              <SideBtn onClick={() => insertFreeTextBox(true)}>
+                <Type className="w-3.5 h-3.5" /> Texte sans contour
               </SideBtn>
               <SideBtn onClick={() => imageUploadRef.current?.click()}>
                 <ImageIcon className="w-3.5 h-3.5" /> Image
@@ -773,8 +817,8 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn onClick={() => insertChart('column', 'Comparatif')}>
                 <BarChart3 className="w-3.5 h-3.5" /> Graphique
               </SideBtn>
-              <SideBtn className="col-span-2 justify-center" onClick={() => setActiveModal('equation')}>
-                <Sigma className="w-3.5 h-3.5" /> Équation mathématique
+              <SideBtn onClick={() => setActiveModal('equation')}>
+                <Sigma className="w-3.5 h-3.5" /> Équation
               </SideBtn>
             </div>
           </SideSection>

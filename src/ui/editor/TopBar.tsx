@@ -20,6 +20,7 @@ import {
   Save,
   Settings,
   Sparkles,
+  Type,
   Undo2,
 } from 'lucide-react';
 import { useBookStudio } from '../../state/useBookStudio';
@@ -53,6 +54,9 @@ export const TopBar: React.FC<{
     undoLabel,
     redoLabel,
     setActiveModal,
+    activeTool,
+    setActiveTool,
+    showToast,
     updatePreferences,
     preferences,
   } = useBookStudio();
@@ -171,6 +175,25 @@ export const TopBar: React.FC<{
             <span className="hidden lg:inline">Historique</span>
           </button>
         </div>
+
+        <button
+          onClick={() => {
+            const next = activeTool === 'text' ? 'select' : 'text';
+            setActiveTool(next);
+            if (next === 'text') {
+              showToast('Cliquez sur la page pour placer une zone de texte');
+            }
+          }}
+          title="Poser une zone de texte sur la page"
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+            activeTool === 'text'
+              ? 'border-blue-600 bg-blue-600 text-white'
+              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[var(--bs-text)]'
+          }`}
+        >
+          <Type className="w-3.5 h-3.5" />
+          <span className="hidden md:inline">Zone de texte</span>
+        </button>
 
         <button
           onClick={() => setActiveModal('cover-studio')}
