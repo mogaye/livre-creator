@@ -1,31 +1,140 @@
 import type { StyleDefinition, ThemeDefinition } from '../model/types';
 
+export type FontCategory = 'serif' | 'sans-serif' | 'display' | 'handwriting' | 'monospace';
+
 export interface FontOption {
   name: string;
   cssFamily: string;
-  category: 'serif' | 'sans-serif' | 'display' | 'monospace';
+  category: FontCategory;
+  source: 'google' | 'system';
+  googleFontParam?: string;
 }
 
+export const FONT_CATEGORY_LABELS: Record<FontCategory, string> = {
+  serif: 'Serif (Livres & Édition)',
+  'sans-serif': 'Sans-serif (Moderne & Scolaire)',
+  display: 'Display (Titres & Couvertures)',
+  handwriting: 'Manuscrite & Calligraphie',
+  monospace: 'Monospace (Code & Technique)',
+};
+
 export const EDITORIAL_FONTS: FontOption[] = [
-  { name: 'Georgia', cssFamily: 'Georgia, serif', category: 'serif' },
-  { name: 'EB Garamond', cssFamily: '"EB Garamond", Garamond, serif', category: 'serif' },
-  { name: 'Libre Baskerville', cssFamily: '"Libre Baskerville", Baskerville, serif', category: 'serif' },
-  { name: 'Merriweather', cssFamily: '"Merriweather", Georgia, serif', category: 'serif' },
-  { name: 'Playfair Display', cssFamily: '"Playfair Display", Georgia, serif', category: 'display' },
-  { name: 'Cormorant Garamond', cssFamily: '"Cormorant Garamond", Garamond, serif', category: 'display' },
-  { name: 'Times New Roman', cssFamily: '"Times New Roman", Times, serif', category: 'serif' },
-  { name: 'Palatino', cssFamily: '"Palatino Linotype", "Book Antiqua", Palatino, serif', category: 'serif' },
-  { name: 'Inter', cssFamily: '"Inter", system-ui, sans-serif', category: 'sans-serif' },
-  { name: 'Montserrat', cssFamily: '"Montserrat", sans-serif', category: 'sans-serif' },
-  { name: 'Poppins', cssFamily: '"Poppins", sans-serif', category: 'sans-serif' },
-  { name: 'Lato', cssFamily: '"Lato", sans-serif', category: 'sans-serif' },
-  { name: 'Roboto', cssFamily: '"Roboto", sans-serif', category: 'sans-serif' },
-  { name: 'Open Sans', cssFamily: '"Open Sans", sans-serif', category: 'sans-serif' },
-  { name: 'Calibri', cssFamily: 'Calibri, "Inter", sans-serif', category: 'sans-serif' },
-  { name: 'Aptos', cssFamily: 'Aptos, "Inter", system-ui, sans-serif', category: 'sans-serif' },
-  { name: 'Arial', cssFamily: 'Arial, Helvetica, sans-serif', category: 'sans-serif' },
-  { name: 'Courier New', cssFamily: '"Courier New", Courier, monospace', category: 'monospace' },
+  // Serif — Google Fonts gratuits
+  { name: 'EB Garamond', cssFamily: '"EB Garamond", Garamond, serif', category: 'serif', source: 'google', googleFontParam: 'EB+Garamond:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Libre Baskerville', cssFamily: '"Libre Baskerville", Baskerville, serif', category: 'serif', source: 'google', googleFontParam: 'Libre+Baskerville:ital,wght@0,400;0,700;1,400' },
+  { name: 'Merriweather', cssFamily: '"Merriweather", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Merriweather:ital,wght@0,400;0,700;1,400' },
+  { name: 'Lora', cssFamily: '"Lora", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Lora:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Crimson Pro', cssFamily: '"Crimson Pro", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Spectral', cssFamily: '"Spectral", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Spectral:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Source Serif 4', cssFamily: '"Source Serif 4", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Newsreader', cssFamily: '"Newsreader", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Newsreader:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Bitter', cssFamily: '"Bitter", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Bitter:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'PT Serif', cssFamily: '"PT Serif", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'PT+Serif:ital,wght@0,400;0,700;1,400' },
+  { name: 'Vollkorn', cssFamily: '"Vollkorn", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Vollkorn:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Cardo', cssFamily: '"Cardo", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Cardo:ital,wght@0,400;0,700;1,400' },
+  { name: 'Alegreya', cssFamily: '"Alegreya", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Alegreya:ital,wght@0,400;0,700;1,400' },
+  { name: 'Bodoni Moda', cssFamily: '"Bodoni Moda", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Bodoni+Moda:ital,wght@0,400;0,700;1,400' },
+  { name: 'Fraunces', cssFamily: '"Fraunces", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Fraunces:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Noto Serif', cssFamily: '"Noto Serif", Georgia, serif', category: 'serif', source: 'google', googleFontParam: 'Noto+Serif:ital,wght@0,400;0,700;1,400' },
+  // Serif — Système
+  { name: 'Georgia', cssFamily: 'Georgia, serif', category: 'serif', source: 'system' },
+  { name: 'Times New Roman', cssFamily: '"Times New Roman", Times, serif', category: 'serif', source: 'system' },
+  { name: 'Palatino', cssFamily: '"Palatino Linotype", "Book Antiqua", Palatino, serif', category: 'serif', source: 'system' },
+
+  // Sans-serif — Google Fonts gratuits
+  { name: 'Inter', cssFamily: '"Inter", system-ui, sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Inter:wght@400;500;600;700' },
+  { name: 'Montserrat', cssFamily: '"Montserrat", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Montserrat:ital,wght@0,400;0,600;0,700;0,800;1,400' },
+  { name: 'Poppins', cssFamily: '"Poppins", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Poppins:ital,wght@0,400;0,500;0,600;0,700;1,400' },
+  { name: 'Lato', cssFamily: '"Lato", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Lato:ital,wght@0,400;0,700;1,400' },
+  { name: 'Roboto', cssFamily: '"Roboto", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Roboto:ital,wght@0,400;0,500;0,700;1,400' },
+  { name: 'Open Sans', cssFamily: '"Open Sans", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Open+Sans:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Work Sans', cssFamily: '"Work Sans", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Work+Sans:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Nunito', cssFamily: '"Nunito", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Nunito:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Raleway', cssFamily: '"Raleway", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Raleway:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'DM Sans', cssFamily: '"DM Sans", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'DM+Sans:ital,wght@0,400;0,500;0,700;1,400' },
+  { name: 'Plus Jakarta Sans', cssFamily: '"Plus Jakarta Sans", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Manrope', cssFamily: '"Manrope", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Manrope:wght@400;600;700' },
+  { name: 'Outfit', cssFamily: '"Outfit", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Outfit:wght@400;600;700' },
+  { name: 'Quicksand', cssFamily: '"Quicksand", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Quicksand:wght@400;600;700' },
+  { name: 'Rubik', cssFamily: '"Rubik", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Rubik:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Ubuntu', cssFamily: '"Ubuntu", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Ubuntu:ital,wght@0,400;0,700;1,400' },
+  { name: 'Source Sans 3', cssFamily: '"Source Sans 3", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Mulish', cssFamily: '"Mulish", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Mulish:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Noto Sans', cssFamily: '"Noto Sans", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Noto+Sans:ital,wght@0,400;0,700;1,400' },
+  { name: 'Lexend', cssFamily: '"Lexend", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Lexend:wght@400;600;700' },
+  { name: 'Cabin', cssFamily: '"Cabin", sans-serif', category: 'sans-serif', source: 'google', googleFontParam: 'Cabin:ital,wght@0,400;0,600;0,700;1,400' },
+  // Sans-serif — Système
+  { name: 'Calibri', cssFamily: 'Calibri, "Inter", sans-serif', category: 'sans-serif', source: 'system' },
+  { name: 'Aptos', cssFamily: 'Aptos, "Inter", system-ui, sans-serif', category: 'sans-serif', source: 'system' },
+  { name: 'Arial', cssFamily: 'Arial, Helvetica, sans-serif', category: 'sans-serif', source: 'system' },
+
+  // Display — Google Fonts gratuits
+  { name: 'Playfair Display', cssFamily: '"Playfair Display", Georgia, serif', category: 'display', source: 'google', googleFontParam: 'Playfair+Display:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Cormorant Garamond', cssFamily: '"Cormorant Garamond", Garamond, serif', category: 'display', source: 'google', googleFontParam: 'Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Cinzel', cssFamily: '"Cinzel", Georgia, serif', category: 'display', source: 'google', googleFontParam: 'Cinzel:wght@400;600;700' },
+  { name: 'Abril Fatface', cssFamily: '"Abril Fatface", Georgia, serif', category: 'display', source: 'google', googleFontParam: 'Abril+Fatface' },
+  { name: 'Bebas Neue', cssFamily: '"Bebas Neue", sans-serif', category: 'display', source: 'google', googleFontParam: 'Bebas+Neue' },
+  { name: 'Oswald', cssFamily: '"Oswald", sans-serif', category: 'display', source: 'google', googleFontParam: 'Oswald:wght@400;600;700' },
+  { name: 'Anton', cssFamily: '"Anton", sans-serif', category: 'display', source: 'google', googleFontParam: 'Anton' },
+  { name: 'Josefin Sans', cssFamily: '"Josefin Sans", sans-serif', category: 'display', source: 'google', googleFontParam: 'Josefin+Sans:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Syne', cssFamily: '"Syne", sans-serif', category: 'display', source: 'google', googleFontParam: 'Syne:wght@400;600;700' },
+  { name: 'Righteous', cssFamily: '"Righteous", sans-serif', category: 'display', source: 'google', googleFontParam: 'Righteous' },
+  { name: 'Prata', cssFamily: '"Prata", Georgia, serif', category: 'display', source: 'google', googleFontParam: 'Prata' },
+
+  // Manuscrite / Calligraphie — Google Fonts gratuits
+  { name: 'Dancing Script', cssFamily: '"Dancing Script", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Dancing+Script:wght@400;600;700' },
+  { name: 'Pacifico', cssFamily: '"Pacifico", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Pacifico' },
+  { name: 'Caveat', cssFamily: '"Caveat", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Caveat:wght@400;600;700' },
+  { name: 'Patrick Hand', cssFamily: '"Patrick Hand", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Patrick+Hand' },
+  { name: 'Great Vibes', cssFamily: '"Great Vibes", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Great+Vibes' },
+  { name: 'Satisfy', cssFamily: '"Satisfy", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Satisfy' },
+  { name: 'Kalam', cssFamily: '"Kalam", cursive', category: 'handwriting', source: 'google', googleFontParam: 'Kalam:wght@400;700' },
+
+  // Monospace — Google Fonts gratuits & Système
+  { name: 'JetBrains Mono', cssFamily: '"JetBrains Mono", monospace', category: 'monospace', source: 'google', googleFontParam: 'JetBrains+Mono:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Fira Code', cssFamily: '"Fira Code", monospace', category: 'monospace', source: 'google', googleFontParam: 'Fira+Code:wght@400;600;700' },
+  { name: 'Source Code Pro', cssFamily: '"Source Code Pro", monospace', category: 'monospace', source: 'google', googleFontParam: 'Source+Code+Pro:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'IBM Plex Mono', cssFamily: '"IBM Plex Mono", monospace', category: 'monospace', source: 'google', googleFontParam: 'IBM+Plex+Mono:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Space Mono', cssFamily: '"Space Mono", monospace', category: 'monospace', source: 'google', googleFontParam: 'Space+Mono:ital,wght@0,400;0,700;1,400' },
+  { name: 'Roboto Mono', cssFamily: '"Roboto Mono", monospace', category: 'monospace', source: 'google', googleFontParam: 'Roboto+Mono:ital,wght@0,400;0,600;0,700;1,400' },
+  { name: 'Courier New', cssFamily: '"Courier New", Courier, monospace', category: 'monospace', source: 'system' },
 ];
+
+export function filterEditorialFonts(
+  query: string,
+  category: FontCategory | 'all' = 'all'
+): FontOption[] {
+  const q = query.trim().toLowerCase();
+  return EDITORIAL_FONTS.filter((font) => {
+    const matchesCategory = category === 'all' || font.category === category;
+    const matchesQuery = !q || font.name.toLowerCase().includes(q);
+    return matchesCategory && matchesQuery;
+  });
+}
+
+export function findFontOptionByFamily(cssFamily?: string): FontOption | undefined {
+  if (!cssFamily) return undefined;
+  const normalized = cssFamily.trim().toLowerCase();
+  return EDITORIAL_FONTS.find(
+    (f) => f.cssFamily.toLowerCase() === normalized || normalized.includes(f.name.toLowerCase())
+  );
+}
+
+export function getGoogleFontsStylesheetUrls(chunkSize = 16): string[] {
+  const params = EDITORIAL_FONTS.filter(
+    (f): f is FontOption & { googleFontParam: string } =>
+      f.source === 'google' && Boolean(f.googleFontParam)
+  ).map((f) => f.googleFontParam);
+
+  const urls: string[] = [];
+  for (let i = 0; i < params.length; i += chunkSize) {
+    const chunk = params.slice(i, i + chunkSize);
+    urls.push(
+      `https://fonts.googleapis.com/css2?${chunk.map((p) => `family=${p}`).join('&')}&display=swap`
+    );
+  }
+  return urls;
+}
 
 export const THEMES: ThemeDefinition[] = [
   {

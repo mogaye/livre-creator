@@ -43,6 +43,7 @@ import {
   BookStructurePagePreview,
   FrontCoverPreview,
 } from '../components/CoverRenderer';
+import { FontSelect } from '../components/FontSelect';
 
 type StudioTab = 'cover' | 'toc' | 'foreword' | 'howToUse' | 'index';
 type CoverPreviewView = 'spread' | 'front' | 'back';
@@ -640,6 +641,18 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     />
                   </label>
                 </div>
+
+                <label className="block">
+                  <span className="font-semibold">Police de couverture (Google Fonts gratuits)</span>
+                  <FontSelect
+                    ariaLabel="Police de couverture"
+                    value={doc.cover.fontFamily ?? ''}
+                    includeDefaultOption
+                    defaultOptionLabel="Par défaut (thème)"
+                    onChange={(nextFont) => updateCover({ fontFamily: nextFont || undefined })}
+                    className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                  />
+                </label>
 
                 <div className="grid grid-cols-3 gap-2">
                   <label className="flex flex-col items-center p-1.5 rounded-lg border border-[var(--bs-border)]">

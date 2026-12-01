@@ -66,7 +66,12 @@ import type {
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
-import { EDITORIAL_FONTS, THEMES } from '../../core/themes/themes';
+import {
+  EDITORIAL_FONTS,
+  filterEditorialFonts,
+  THEMES,
+  type FontCategory,
+} from '../../core/themes/themes';
 import { PAGE_FORMATS } from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
 import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
@@ -77,6 +82,7 @@ import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
 import { parseCsvRows } from '../../core/import/documentImporter';
 import { useBookStudio } from '../../state/useBookStudio';
 import { ShapeSvgRenderer } from '../components/ElementRenderers';
+import { FontSelect } from '../components/FontSelect';
 
 const SHAPE_GALLERY: { kind: ShapeKind; label: string; group: string }[] = [
   { kind: 'rectangle', label: 'Rectangle', group: 'Simples' },
@@ -185,6 +191,7 @@ export const SideToolPanel: React.FC = () => {
   const [tableRows, setTableRows] = useState(4);
   const [tableCols, setTableCols] = useState(3);
   const [fontFilter, setFontFilter] = useState('');
+  const [fontCategory, setFontCategory] = useState<FontCategory | 'all'>('all');
   const [insertCalloutInline, setInsertCalloutInline] = useState(false);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
@@ -192,10 +199,15 @@ export const SideToolPanel: React.FC = () => {
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId) ?? doc.flow[0];
   const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
 
+  const isFreeText = selectedElement?.type === 'text' && Boolean(selectedElement.textData);
   const currentRun = selectedBlock?.runs[0] ?? {};
   const currentStyle = (selectedBlock && doc.styles[selectedBlock.styleId]) ?? doc.styles.body;
-  const currentFont = currentRun.fontFamily ?? currentStyle.fontFamily;
-  const currentFontSize = currentRun.fontSizePt ?? currentStyle.fontSizePt;
+  const currentFont = isFreeText
+    ? (selectedElement!.textData!.runs[0]?.fontFamily ?? currentStyle.fontFamily)
+    : (currentRun.fontFamily ?? currentStyle.fontFamily);
+  const currentFontSize = isFreeText
+    ? (selectedElement!.textData!.runs[0]?.fontSizePt ?? 11)
+    : (currentRun.fontSizePt ?? currentStyle.fontSizePt);
   const pageElemCount = activePage?.elements.length ?? 0;
 
   const insertShape = (kind: ShapeKind, label: string) => {
@@ -571,32 +583,75 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Police & Typographie">
+          <SideSection title={`Police & Typographie (${EDITORIAL_FONTS.filter((f) => f.source === 'google').length} Google Fonts)`}>
             <div className="space-y-1.5">
-              <input
-                type="text"
-                placeholder="Filtrer une police…"
-                value={fontFilter}
-                onChange={(e) => setFontFilter(e.target.value)}
-                className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] outline-none"
-              />
-              <div className="flex gap-1.5">
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  placeholder="Filtrer une police…"
+                  value={fontFilter}
+                  onChange={(e) => setFontFilter(e.target.value)}
+                  aria-label="Filtrer une police"
+                  className="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] outline-none"
+                />
                 <select
-                  value={currentFont}
-                  onChange={(e) => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { fontFamily: e.target.value })}
-                  className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                  aria-label="Catégorie de police"
+                  value={fontCategory}
+                  onChange={(e) => setFontCategory(e.target.value as FontCategory | 'all')}
+                  className="text-[11px] px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                 >
-                  {EDITORIAL_FONTS.filter((f) => !fontFilter || f.name.toLowerCase().includes(fontFilter.toLowerCase())).map((f) => (
-                    <option key={f.name} value={f.cssFamily}>
-                      {f.name}
-                    </option>
-                  ))}
+                  <option value="all">Toutes ({EDITORIAL_FONTS.length})</option>
+                  <option value="serif">Serif</option>
+                  <option value="sans-serif">Sans-serif</option>
+                  <option value="display">Display</option>
+                  <option value="handwriting">Manuscrite</option>
+                  <option value="monospace">Monospace</option>
                 </select>
+              </div>
+              <div className="flex gap-1.5">
+                <FontSelect
+                  ariaLabel="Police du texte sélectionné"
+                  value={currentFont}
+                  query={fontFilter}
+                  category={fontCategory}
+                  onChange={(nextFont) => {
+                    if (isFreeText && selectedElement?.textData) {
+                      updateCanvasElement(
+                        selectedElement.id,
+                        {
+                          textData: {
+                            ...selectedElement.textData,
+                            runs: selectedElement.textData.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                          },
+                        },
+                        'Police texte libre'
+                      );
+                    } else if (selectedBlock) {
+                      updateRunFormattingForBlock(selectedBlock.id, { fontFamily: nextFont });
+                    }
+                  }}
+                  className="flex-1 min-w-0 text-xs px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                />
                 <select
+                  aria-label="Taille de police"
                   value={currentFontSize}
-                  onChange={(e) =>
-                    selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { fontSizePt: Number(e.target.value) })
-                  }
+                  onChange={(e) => {
+                    const pt = Number(e.target.value);
+                    if (isFreeText && selectedElement?.textData) {
+                      updateCanvasElement(
+                        selectedElement.id,
+                        {
+                          textData: {
+                            ...selectedElement.textData,
+                            runs: selectedElement.textData.runs.map((r) => ({ ...r, fontSizePt: pt })),
+                          },
+                        },
+                        'Taille texte libre'
+                      );
+                    } else if (selectedBlock) {
+                      updateRunFormattingForBlock(selectedBlock.id, { fontSizePt: pt });
+                    }
+                  }}
                   className="w-18 text-xs px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                 >
                   {[8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 22, 26, 32, 40].map((s) => (
@@ -606,6 +661,21 @@ export const SideToolPanel: React.FC = () => {
                   ))}
                 </select>
               </div>
+              {(fontFilter || fontCategory !== 'all') && (
+                <div className="text-[10px] text-[var(--bs-muted)] flex items-center justify-between px-0.5">
+                  <span>{filterEditorialFonts(fontFilter, fontCategory).length} police(s) affichée(s)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFontFilter('');
+                      setFontCategory('all');
+                    }}
+                    className="text-blue-600 hover:underline font-medium"
+                  >
+                    Réinitialiser
+                  </button>
+                </div>
+              )}
               <div className="flex flex-wrap gap-1">
                 <SideBtn active={Boolean(currentRun.bold)} onClick={() => selectedBlock && updateRunFormattingForBlock(selectedBlock.id, { bold: !currentRun.bold })} title="Gras">
                   <Bold className="w-3.5 h-3.5" />

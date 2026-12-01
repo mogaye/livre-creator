@@ -20,7 +20,7 @@ export const FrontCoverPreview: React.FC<{
 
   return (
     <div
-      style={{ backgroundColor: cover.bgColor, color: cover.textColor }}
+      style={{ backgroundColor: cover.bgColor, color: cover.textColor, fontFamily: cover.fontFamily || undefined }}
       className={`relative overflow-hidden flex flex-col justify-between select-none ${
         compact ? 'p-2.5' : 'p-6'
       } ${className}`}
@@ -168,7 +168,7 @@ export const BackCoverPreview: React.FC<{
 
   return (
     <div
-      style={{ backgroundColor: cover.bgColor, color: cover.textColor }}
+      style={{ backgroundColor: cover.bgColor, color: cover.textColor, fontFamily: cover.fontFamily || undefined }}
       className={`relative overflow-hidden p-5 flex flex-col justify-between select-none ${className}`}
     >
       {isFullImage && cover.backCoverImageSrc && (

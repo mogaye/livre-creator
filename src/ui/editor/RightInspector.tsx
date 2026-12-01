@@ -30,6 +30,7 @@ import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
 import { useBookStudio } from '../../state/useBookStudio';
+import { FontSelect } from '../components/FontSelect';
 
 export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => void }> = ({
   widthPx = 264,
@@ -843,6 +844,27 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       className="w-full px-2 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs outline-none"
                     />
 
+                    <label className="block">
+                      <span className="text-[10.5px] text-[var(--bs-muted)]">Police (Google Fonts inclus)</span>
+                      <FontSelect
+                        ariaLabel="Police de la zone de texte"
+                        value={selectedElement.textData.runs[0]?.fontFamily ?? doc.styles.body.fontFamily}
+                        onChange={(nextFont) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              textData: {
+                                ...selectedElement.textData!,
+                                runs: selectedElement.textData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                              },
+                            },
+                            'Police texte libre'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                      />
+                    </label>
+
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
                         <span>Taille (pt)</span>
@@ -1408,6 +1430,20 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   }
                   className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                 />
+                <label className="block">
+                  <span className="text-[10px] text-[var(--bs-muted)]">Police (Google Fonts gratuits)</span>
+                  <FontSelect
+                    ariaLabel="Police du style"
+                    value={editingStyle.fontFamily}
+                    onChange={(nextFont) =>
+                      mutateDoc(
+                        (prev) => updateStyleAndPropagate(prev, editingStyle.id, { fontFamily: nextFont }),
+                        'Police du style'
+                      )
+                    }
+                    className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
+                  />
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
                     <span className="text-[10px] text-[var(--bs-muted)]">Taille (pt)</span>

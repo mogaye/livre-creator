@@ -528,6 +528,7 @@ export interface CoverDesign {
   accentColor: string;
   textColor: string;
   bgColor: string;
+  fontFamily?: string;
   coverImageSrc?: string;
   coverImageLayout?: CoverImageLayout;
   coverImageOverlayOpacity?: number;
