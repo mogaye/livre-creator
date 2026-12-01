@@ -185,6 +185,7 @@ export const SideToolPanel: React.FC = () => {
   const [tableRows, setTableRows] = useState(4);
   const [tableCols, setTableCols] = useState(3);
   const [fontFilter, setFontFilter] = useState('');
+  const [insertCalloutInline, setInsertCalloutInline] = useState(false);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
@@ -195,6 +196,7 @@ export const SideToolPanel: React.FC = () => {
   const currentStyle = (selectedBlock && doc.styles[selectedBlock.styleId]) ?? doc.styles.body;
   const currentFont = currentRun.fontFamily ?? currentStyle.fontFamily;
   const currentFontSize = currentRun.fontSizePt ?? currentStyle.fontSizePt;
+  const pageElemCount = activePage?.elements.length ?? 0;
 
   const insertShape = (kind: ShapeKind, label: string) => {
     const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
@@ -204,8 +206,8 @@ export const SideToolPanel: React.FC = () => {
       pageId,
       type: 'shape',
       layerName: label,
-      xMm: 45,
-      yMm: 65,
+      xMm: 35 + (pageElemCount % 4) * 8,
+      yMm: 50 + (pageElemCount % 5) * 14,
       widthMm: 52,
       heightMm: 36,
       rotationDeg: 0,
@@ -226,17 +228,17 @@ export const SideToolPanel: React.FC = () => {
 
   const insertCalloutElement = (variant: CalloutVariant) => {
     const preset = CALLOUT_PRESETS[variant];
-    if (selectedBlock && !selectedElement) {
+    if (insertCalloutInline) {
       insertBlockAfter(
-        selectedBlock.id,
+        selectedBlock?.id ?? null,
         {
           id: createId('blk'),
           sectionId: activeSection.id,
-          chapterId: selectedBlock.chapterId,
+          chapterId: selectedBlock?.chapterId,
           type: 'callout',
           styleId: 'callout',
           runs: [{ text: `Contenu de l’encadré « ${preset.label} ». Modifiez ce texte librement.` }],
-          callout: { variant, title: preset.label, stylePreset: 'accent-left' },
+          callout: { variant, title: preset.label, stylePreset: 'accent-left', fontSizePt: 10 },
         },
         `Encadré ${preset.label}`
       );
@@ -249,9 +251,9 @@ export const SideToolPanel: React.FC = () => {
         pageId: activePage?.id ?? 'page-1',
         type: 'callout',
         layerName: `Encadré ${preset.label}`,
-        xMm: 24,
-        yMm: 70,
-        widthMm: 160,
+        xMm: 24 + (pageElemCount % 3) * 6,
+        yMm: 45 + (pageElemCount % 5) * 18,
+        widthMm: 155,
         heightMm: 34,
         rotationDeg: 0,
         zIndex: doc.elements.length + 1,
@@ -263,8 +265,9 @@ export const SideToolPanel: React.FC = () => {
         calloutData: {
           variant,
           title: preset.label,
-          runs: [{ text: 'Saisissez ici le contenu pédagogique clé.' }],
+          runs: [{ text: 'Double-cliquez pour modifier ce texte. Glissez les poignées pour redimensionner ou déplacer librement.' }],
           stylePreset: 'accent-left',
+          fontSizePt: 10,
         },
       },
       `Encadré libre ${preset.label}`
@@ -279,8 +282,8 @@ export const SideToolPanel: React.FC = () => {
         pageId: activePage?.id ?? 'page-1',
         type: 'text',
         layerName: 'Zone de texte libre',
-        xMm: 35,
-        yMm: 60,
+        xMm: 30 + (pageElemCount % 4) * 6,
+        yMm: 50 + (pageElemCount % 5) * 14,
         widthMm: 95,
         heightMm: 32,
         rotationDeg: 0,
@@ -755,6 +758,14 @@ export const SideToolPanel: React.FC = () => {
           </SideSection>
 
           <SideSection title="Encadrés pédagogiques">
+            <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] pb-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={insertCalloutInline}
+                onChange={(e) => setInsertCalloutInline(e.target.checked)}
+              />
+              Ancrer dans le flux texte (sinon libre &amp; déplaçable)
+            </label>
             <div className="grid grid-cols-2 gap-1.5">
               {(Object.keys(CALLOUT_PRESETS) as CalloutVariant[]).map((v) => (
                 <SideBtn key={v} onClick={() => insertCalloutElement(v)}>

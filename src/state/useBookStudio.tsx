@@ -152,6 +152,11 @@ interface BookStudioContextValue {
   updateBlock: (blockId: string, patch: Partial<FlowBlock>, label?: string) => void;
   insertBlockAfter: (afterBlockId: string | null, newBlock: FlowBlock, label?: string) => void;
   deleteBlock: (blockId: string) => void;
+  moveFlowBlock: (blockId: string, dir: 'up' | 'down') => void;
+  detachFlowBlockToCanvas: (
+    blockId: string,
+    rect?: { pageIndex: number; xMm: number; yMm: number; widthMm: number; heightMm: number }
+  ) => void;
   addCanvasElement: (el: CanvasElement, label?: string) => void;
   updateCanvasElement: (id: string, patch: Partial<CanvasElement>, label?: string) => void;
   deleteSelectedElements: () => void;
@@ -458,15 +463,219 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteBlock = useCallback(
     (blockId: string) => {
       mutateDoc((prev) => {
-        if (prev.flow.length <= 1) return prev;
         const idx = prev.flow.findIndex((b) => b.id === blockId);
-        const nextFlow = prev.flow.filter((b) => b.id !== blockId);
+        const filtered = prev.flow.filter((b) => b.id !== blockId);
+        const nextFlow: FlowBlock[] =
+          filtered.length > 0
+            ? filtered
+            : [
+                {
+                  id: createId('blk'),
+                  sectionId: prev.sections[0].id,
+                  type: 'paragraph',
+                  styleId: 'body',
+                  runs: [{ text: '' }],
+                },
+              ];
         const fallback = nextFlow[Math.max(0, idx - 1)]?.id ?? null;
         setSelectedBlockId(fallback);
         return { ...prev, flow: nextFlow };
       }, 'Suppression bloc');
     },
     [mutateDoc]
+  );
+
+  const moveFlowBlock = useCallback(
+    (blockId: string, dir: 'up' | 'down') => {
+      mutateDoc((prev) => {
+        const idx = prev.flow.findIndex((b) => b.id === blockId);
+        if (idx === -1) return prev;
+        const target = dir === 'up' ? idx - 1 : idx + 1;
+        if (target < 0 || target >= prev.flow.length) return prev;
+        const nextFlow = [...prev.flow];
+        const [item] = nextFlow.splice(idx, 1);
+        nextFlow.splice(target, 0, item);
+        return { ...prev, flow: nextFlow };
+      }, dir === 'up' ? 'Monter bloc' : 'Descendre bloc');
+    },
+    [mutateDoc]
+  );
+
+  const detachFlowBlockToCanvas = useCallback(
+    (
+      blockId: string,
+      rect?: { pageIndex: number; xMm: number; yMm: number; widthMm: number; heightMm: number }
+    ) => {
+      const targetPageIndex = rect?.pageIndex ?? activePageIndex;
+      const xMm = rect?.xMm ?? 24;
+      const yMm = rect?.yMm ?? 60;
+      const widthMm = rect?.widthMm ?? 155;
+      const heightMm = Math.max(24, rect?.heightMm ?? 34);
+      let createdId: string | null = null;
+
+      mutateDoc((prev) => {
+        const blk = prev.flow.find((b) => b.id === blockId);
+        if (!blk) return prev;
+        const pageId = `page-${targetPageIndex + 1}`;
+        const elId = createId('el');
+        createdId = elId;
+
+        let newEl: CanvasElement;
+        if (blk.type === 'callout' && blk.callout) {
+          newEl = {
+            id: elId,
+            pageIndex: targetPageIndex,
+            pageId,
+            type: 'callout',
+            layerName: blk.callout.title || 'Encadré',
+            xMm: Number(xMm.toFixed(1)),
+            yMm: Number(yMm.toFixed(1)),
+            widthMm: Number(widthMm.toFixed(1)),
+            heightMm: Number(heightMm.toFixed(1)),
+            rotationDeg: 0,
+            zIndex: prev.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            calloutData: {
+              variant: blk.callout.variant,
+              title: blk.callout.title,
+              runs: structuredClone(blk.runs),
+              stylePreset: blk.callout.stylePreset,
+              color: blk.callout.color,
+              fontSizePt: blk.callout.fontSizePt ?? 10,
+            },
+          };
+        } else if (blk.type === 'table' && blk.table) {
+          newEl = {
+            id: elId,
+            pageIndex: targetPageIndex,
+            pageId,
+            type: 'table',
+            layerName: 'Tableau déplaçable',
+            xMm: Number(xMm.toFixed(1)),
+            yMm: Number(yMm.toFixed(1)),
+            widthMm: Number(widthMm.toFixed(1)),
+            heightMm: Number(Math.max(36, heightMm).toFixed(1)),
+            rotationDeg: 0,
+            zIndex: prev.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            tableData: structuredClone(blk.table),
+          };
+        } else if (blk.type === 'equation' && blk.equation) {
+          newEl = {
+            id: elId,
+            pageIndex: targetPageIndex,
+            pageId,
+            type: 'equation',
+            layerName: 'Équation déplaçable',
+            xMm: Number(xMm.toFixed(1)),
+            yMm: Number(yMm.toFixed(1)),
+            widthMm: Number(Math.min(130, widthMm).toFixed(1)),
+            heightMm: 22,
+            rotationDeg: 0,
+            zIndex: prev.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            equationData: {
+              latex: blk.equation.latex,
+              fontSizePt: 12,
+              color: '#0F172A',
+            },
+          };
+        } else if (blk.type === 'image-inline' && blk.image) {
+          newEl = {
+            id: elId,
+            pageIndex: targetPageIndex,
+            pageId,
+            type: 'image',
+            layerName: blk.image.alt || 'Image',
+            xMm: Number(xMm.toFixed(1)),
+            yMm: Number(yMm.toFixed(1)),
+            widthMm: Number(Math.max(50, widthMm * 0.7).toFixed(1)),
+            heightMm: Number(Math.max(40, heightMm).toFixed(1)),
+            rotationDeg: 0,
+            zIndex: prev.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            imageData: {
+              src: blk.image.src,
+              alt: blk.image.alt,
+              caption: blk.image.caption,
+              frame: blk.image.frame,
+              filters: { brightness: 100, contrast: 100, saturate: 100 },
+            },
+          };
+        } else {
+          newEl = {
+            id: elId,
+            pageIndex: targetPageIndex,
+            pageId,
+            type: 'text',
+            layerName: 'Bloc texte libre',
+            xMm: Number(xMm.toFixed(1)),
+            yMm: Number(yMm.toFixed(1)),
+            widthMm: Number(widthMm.toFixed(1)),
+            heightMm: Number(Math.max(24, heightMm).toFixed(1)),
+            rotationDeg: 0,
+            zIndex: prev.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'in-front',
+            anchorType: 'page',
+            fillColor: '#FFFFFF',
+            strokeColor: '#CBD5E1',
+            strokeWidthPt: 0.6,
+            borderRadiusMm: 2,
+            textData: {
+              runs: structuredClone(blk.runs),
+              align: blk.align ?? 'left',
+              verticalAlign: 'top',
+              paddingMm: 2.5,
+              lineHeight: blk.lineHeight ?? 1.4,
+            },
+          };
+        }
+
+        const remainingFlow = prev.flow.filter((b) => b.id !== blockId);
+        return {
+          ...prev,
+          flow:
+            remainingFlow.length > 0
+              ? remainingFlow
+              : [
+                  {
+                    id: createId('blk'),
+                    sectionId: prev.sections[0].id,
+                    type: 'paragraph',
+                    styleId: 'body',
+                    runs: [{ text: '' }],
+                  },
+                ],
+          elements: [...prev.elements, newEl],
+        };
+      }, 'Convertir en objet libre déplaçable');
+
+      if (createdId) {
+        setSelectedBlockId(null);
+        setSelectedElementIds([createdId]);
+        showToast('Bloc converti : vous pouvez maintenant le déplacer et le redimensionner librement');
+      }
+    },
+    [activePageIndex, mutateDoc, showToast]
   );
 
   const addCanvasElement = useCallback(
@@ -927,6 +1136,8 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updateBlock,
         insertBlockAfter,
         deleteBlock,
+        moveFlowBlock,
+        detachFlowBlockToCanvas,
         addCanvasElement,
         updateCanvasElement,
         deleteSelectedElements,

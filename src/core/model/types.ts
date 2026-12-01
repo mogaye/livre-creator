@@ -347,6 +347,7 @@ export interface FlowBlock {
     title: string;
     stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
     color?: string;
+    fontSizePt?: number;
   };
   table?: TableData;
   equation?: {
@@ -452,6 +453,7 @@ export interface CanvasElement {
     runs: TextRun[];
     stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
     color?: string;
+    fontSizePt?: number;
   };
   tableData?: TableData;
   chartData?: ChartData;

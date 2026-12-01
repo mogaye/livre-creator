@@ -261,23 +261,25 @@ export const CalloutCardRenderer: React.FC<{
   runs: TextRun[];
   stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
   color?: string;
+  bgColorOverride?: string;
   fontSizePt?: number;
-}> = ({ variant, title, runs, stylePreset, color, fontSizePt = 10 }) => {
+}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fontSizePt = 10 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
+  const bg = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
 
   const containerStyle: React.CSSProperties =
     stylePreset === 'filled'
-      ? { backgroundColor: preset.bgTint, border: `1.5px solid ${accent}`, borderRadius: '8px' }
+      ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '8px' }
       : stylePreset === 'badge'
-      ? { backgroundColor: '#FFFFFF', border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
+      ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: '10px', boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }
       : stylePreset === 'accent-left'
-      ? { backgroundColor: preset.bgTint, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
-      : { backgroundColor: preset.bgTint, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
+      ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: '4px' }
+      : { backgroundColor: bg, border: `1px solid ${accent}66`, borderTop: `3.5px solid ${accent}`, borderRadius: '6px' };
 
   return (
-    <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800">
-      <div className="flex items-center gap-2 mb-1">
+    <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col">
+      <div className="flex items-center gap-2 mb-1 shrink-0">
         {stylePreset === 'badge' && (
           <span
             style={{ backgroundColor: accent }}
@@ -286,11 +288,11 @@ export const CalloutCardRenderer: React.FC<{
             {preset.badge}
           </span>
         )}
-        <span style={{ color: accent }} className="font-bold text-[10.5pt] leading-tight">
+        <span style={{ color: accent, fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt` }} className="font-bold leading-tight">
           {title || preset.label}
         </span>
       </div>
-      <div style={{ fontSize: `${fontSizePt}pt` }} className="leading-snug whitespace-pre-wrap">
+      <div style={{ fontSize: `${fontSizePt}pt` }} className="leading-snug whitespace-pre-wrap overflow-hidden">
         {runs.length > 0 ? renderRunsInline(runs) : 'Contenu de l’encadré pédagogique…'}
       </div>
     </div>

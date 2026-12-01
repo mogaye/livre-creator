@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Copy, Move, Trash2 } from 'lucide-react';
 import type {
   CanvasElement,
   DrawingPoint,
@@ -57,8 +58,12 @@ export const PageSurface: React.FC<{
     updateBlock,
     insertBlockAfter,
     deleteBlock,
+    moveFlowBlock,
+    detachFlowBlockToCanvas,
     addCanvasElement,
     updateCanvasElement,
+    deleteSelectedElements,
+    duplicateSelectedElements,
     setActiveModal,
     showToast,
   } = useBookStudio();
@@ -605,6 +610,8 @@ export const PageSurface: React.FC<{
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
+              onDuplicate={() => duplicateSelectedElements()}
+              onDelete={() => deleteSelectedElements()}
               onDoubleClick={() => {
                 if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
                 else if (el.type === 'table') setActiveModal('table-edit');
@@ -656,6 +663,24 @@ export const PageSurface: React.FC<{
                 insertBlockAfter(slice.block.id, newBlk, 'Nouveau paragraphe');
               }}
               onDeleteEmpty={() => deleteBlock(slice.block.id)}
+              onDeleteBlock={() => deleteBlock(slice.block.id)}
+              onMoveBlock={(dir) => moveFlowBlock(slice.block.id, dir)}
+              onDetachBlock={() =>
+                detachFlowBlockToCanvas(slice.block.id, {
+                  pageIndex: page.pageIndex,
+                  xMm: slice.xMm,
+                  yMm: slice.yMm,
+                  widthMm: slice.widthMm,
+                  heightMm: Math.max(24, slice.heightMm),
+                })
+              }
+              onUpdateCallout={(patch) =>
+                updateBlock(
+                  slice.block.id,
+                  { callout: { ...slice.block.callout!, ...patch } },
+                  'Modification encadré'
+                )
+              }
               onUpdateTable={(nextTable) => updateBlock(slice.block.id, { table: nextTable }, 'Édition tableau')}
               onJumpPage={(idx) => {
                 setActivePageIndex(idx);
@@ -699,6 +724,8 @@ export const PageSurface: React.FC<{
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
+              onDuplicate={() => duplicateSelectedElements()}
+              onDelete={() => deleteSelectedElements()}
               onDoubleClick={() => {
                 if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
                 else if (el.type === 'table') setActiveModal('table-edit');
@@ -761,6 +788,10 @@ const FlowSliceNode: React.FC<{
   onChangeText: (txt: string) => void;
   onInsertAfter: () => void;
   onDeleteEmpty: () => void;
+  onDeleteBlock: () => void;
+  onMoveBlock: (dir: 'up' | 'down') => void;
+  onDetachBlock: () => void;
+  onUpdateCallout: (patch: Partial<NonNullable<FlowBlock['callout']>>) => void;
   onUpdateTable: (table: NonNullable<FlowBlock['table']>) => void;
   onJumpPage: (idx: number) => void;
   onOpenEquation: () => void;
@@ -779,6 +810,10 @@ const FlowSliceNode: React.FC<{
   onChangeText,
   onInsertAfter,
   onDeleteEmpty,
+  onDeleteBlock,
+  onMoveBlock,
+  onDetachBlock,
+  onUpdateCallout,
   onUpdateTable,
   onJumpPage,
   onOpenEquation,
@@ -792,6 +827,30 @@ const FlowSliceNode: React.FC<{
   const lineHeight = block.lineHeight ?? styleDef.lineHeight ?? 1.45;
   const indentLeftPx = mmToPx((block.leftIndentMm ?? 0) + (block.type === 'list-item' ? 6 : 0), zoom);
   const fullText = getPlainTextFromRuns(block.runs);
+
+  const flowToolbar = isSelected && interactive && (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="no-print absolute -top-7 right-0 z-40 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700"
+    >
+      <button onClick={() => onMoveBlock('up')} title="Monter ce bloc" className="p-1 rounded hover:bg-slate-700">
+        <ArrowUp className="w-3 h-3" />
+      </button>
+      <button onClick={() => onMoveBlock('down')} title="Descendre ce bloc" className="p-1 rounded hover:bg-slate-700">
+        <ArrowDown className="w-3 h-3" />
+      </button>
+      <button
+        onClick={onDetachBlock}
+        title="Convertir en élément libre pour déplacer et redimensionner à la souris"
+        className="px-1.5 py-0.5 rounded hover:bg-blue-600 flex items-center gap-1 font-semibold"
+      >
+        <Move className="w-3 h-3" /> Déplacer librement
+      </button>
+      <button onClick={onDeleteBlock} title="Supprimer ce bloc" className="p-1 rounded hover:bg-rose-600 text-rose-300 hover:text-white">
+        <Trash2 className="w-3 h-3" />
+      </button>
+    </div>
+  );
 
   const boxStyle: React.CSSProperties = {
     left: mmToPx(slice.xMm, zoom),
@@ -822,11 +881,17 @@ const FlowSliceNode: React.FC<{
           width: mmToPx(slice.widthMm, zoom),
           minHeight: mmToPx(slice.heightMm, zoom),
         }}
-        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md' : ''}`}
+        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md z-30' : ''}`}
       >
+        {flowToolbar}
         {isSelected && interactive ? (
-          <div className="p-2 bg-blue-50/90 border border-blue-400 rounded-md space-y-1">
-            <div className="text-[10px] font-bold text-blue-700">{block.callout.title}</div>
+          <div className="p-2 bg-blue-50/95 border border-blue-400 rounded-md space-y-1.5">
+            <input
+              value={block.callout.title}
+              onChange={(e) => onUpdateCallout({ title: e.target.value })}
+              placeholder="Titre de l’encadré…"
+              className="w-full text-xs font-bold bg-white px-2 py-1 rounded border border-blue-200 outline-none text-blue-800"
+            />
             <textarea
               autoFocus
               rows={3}
@@ -842,7 +907,7 @@ const FlowSliceNode: React.FC<{
             runs={block.runs}
             stylePreset={block.callout.stylePreset}
             color={block.callout.color}
-            fontSizePt={10 * zoom}
+            fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
           />
         )}
       </div>
@@ -862,8 +927,9 @@ const FlowSliceNode: React.FC<{
           top: mmToPx(slice.yMm, zoom),
           width: mmToPx(slice.widthMm, zoom),
         }}
-        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500' : ''}`}
+        className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 z-30' : ''}`}
       >
+        {flowToolbar}
         <TableRenderer
           table={block.table}
           editable={interactive && isSelected}
@@ -893,8 +959,9 @@ const FlowSliceNode: React.FC<{
           width: mmToPx(slice.widthMm, zoom),
           height: mmToPx(slice.heightMm, zoom),
         }}
-        className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded' : ''}`}
+        className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
+        {flowToolbar}
         <EquationRenderer latex={block.equation.latex} numberLabel={block.equation.numberLabel} fontSizePt={11 * zoom} />
       </div>
     );
@@ -1040,9 +1107,10 @@ const FlowSliceNode: React.FC<{
       }}
       style={boxStyle}
       className={`absolute rounded-xs ${
-        isSelected && interactive ? 'ring-1 ring-blue-500/70 bg-blue-50/20' : 'hover:bg-blue-50/10'
+        isSelected && interactive ? 'ring-1 ring-blue-500/70 bg-blue-50/20 z-30' : 'hover:bg-blue-50/10'
       } ${styleDef.borderLeftColor ? 'pl-2.5' : ''}`}
     >
+      {flowToolbar}
       {slice.isFirstSlice && block.type === 'list-item' && (
         <span style={{ left: mmToPx(1.5, zoom) }} className="absolute font-bold">
           {block.listType === 'decimal' ? '1.' : block.customBullet || '•'}
@@ -1100,6 +1168,8 @@ const CanvasElementNode: React.FC<{
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
   onDoubleClick: () => void;
   onFinishEdit: () => void;
   onUpdateElement: (patch: Partial<CanvasElement>, label?: string) => void;
@@ -1112,6 +1182,8 @@ const CanvasElementNode: React.FC<{
   onStartDrag,
   onStartResize,
   onStartRotate,
+  onDuplicate,
+  onDelete,
   onDoubleClick,
   onFinishEdit,
   onUpdateElement,
@@ -1267,18 +1339,40 @@ const CanvasElementNode: React.FC<{
 
       {el.type === 'callout' && el.calloutData && (
         editing ? (
-          <textarea
-            autoFocus
-            value={getPlainTextFromRuns(el.calloutData.runs)}
-            onBlur={onFinishEdit}
-            onChange={(e) =>
-              onUpdateElement(
-                { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
-                'Édition encadré'
-              )
-            }
-            className="w-full h-full p-2 text-xs bg-white border-2 border-blue-500 rounded outline-none"
-          />
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="w-full h-full p-2 bg-white border-2 border-blue-500 rounded-md flex flex-col gap-1 box-border"
+          >
+            <input
+              value={el.calloutData.title}
+              onChange={(e) =>
+                onUpdateElement(
+                  { calloutData: { ...el.calloutData!, title: e.target.value } },
+                  'Titre encadré'
+                )
+              }
+              placeholder="Titre…"
+              className="w-full text-xs font-bold px-1.5 py-0.5 border border-slate-200 rounded outline-none text-slate-900"
+            />
+            <textarea
+              autoFocus
+              value={getPlainTextFromRuns(el.calloutData.runs)}
+              onChange={(e) =>
+                onUpdateElement(
+                  { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
+                  'Édition encadré'
+                )
+              }
+              className="w-full flex-1 text-xs px-1.5 py-1 border border-slate-200 rounded outline-none resize-none text-slate-800"
+            />
+            <button
+              type="button"
+              onClick={onFinishEdit}
+              className="self-end px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold"
+            >
+              Terminer
+            </button>
+          </div>
         ) : (
           <CalloutCardRenderer
             variant={el.calloutData.variant}
@@ -1286,7 +1380,8 @@ const CanvasElementNode: React.FC<{
             runs={el.calloutData.runs}
             stylePreset={el.calloutData.stylePreset}
             color={el.calloutData.color}
-            fontSizePt={10 * zoom}
+            bgColorOverride={el.fillColor}
+            fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
           />
         )
       )}
@@ -1344,9 +1439,76 @@ const CanvasElementNode: React.FC<{
         <BarcodeSvgRenderer isbn={el.barcodeData.isbn} price={el.barcodeData.price} showText={el.barcodeData.showText} />
       )}
 
-      {/* Poignées de redimensionnement & rotation */}
+      {/* Barre d'actions rapides + Poignées de redimensionnement & rotation */}
       {selected && interactive && !el.locked && (
         <>
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="no-print absolute -top-8 right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700"
+          >
+            {(el.type === 'callout' || el.type === 'text' || el.type === 'equation') && (
+              <>
+                <button
+                  type="button"
+                  title="Réduire la taille du texte"
+                  onClick={() => {
+                    if (el.type === 'callout' && el.calloutData) {
+                      onUpdateElement(
+                        { calloutData: { ...el.calloutData, fontSizePt: Math.max(7, (el.calloutData.fontSizePt ?? 10) - 1) } },
+                        'Taille texte -'
+                      );
+                    } else if (el.type === 'text' && el.textData) {
+                      const cur = el.textData.runs[0]?.fontSizePt ?? 11;
+                      onUpdateElement(
+                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.max(7, cur - 1) })) } },
+                        'Taille texte -'
+                      );
+                    } else if (el.type === 'equation' && el.equationData) {
+                      onUpdateElement(
+                        { equationData: { ...el.equationData, fontSizePt: Math.max(8, el.equationData.fontSizePt - 1) } },
+                        'Taille équation -'
+                      );
+                    }
+                  }}
+                  className="px-1 py-0.5 rounded hover:bg-slate-700 font-bold"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  title="Agrandir la taille du texte"
+                  onClick={() => {
+                    if (el.type === 'callout' && el.calloutData) {
+                      onUpdateElement(
+                        { calloutData: { ...el.calloutData, fontSizePt: Math.min(28, (el.calloutData.fontSizePt ?? 10) + 1) } },
+                        'Taille texte +'
+                      );
+                    } else if (el.type === 'text' && el.textData) {
+                      const cur = el.textData.runs[0]?.fontSizePt ?? 11;
+                      onUpdateElement(
+                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.min(36, cur + 1) })) } },
+                        'Taille texte +'
+                      );
+                    } else if (el.type === 'equation' && el.equationData) {
+                      onUpdateElement(
+                        { equationData: { ...el.equationData, fontSizePt: Math.min(28, el.equationData.fontSizePt + 1) } },
+                        'Taille équation +'
+                      );
+                    }
+                  }}
+                  className="px-1 py-0.5 rounded hover:bg-slate-700 font-bold"
+                >
+                  A+
+                </button>
+              </>
+            )}
+            <button type="button" onClick={onDuplicate} title="Dupliquer" className="p-1 rounded hover:bg-slate-700">
+              <Copy className="w-3 h-3" />
+            </button>
+            <button type="button" onClick={onDelete} title="Supprimer" className="p-1 rounded hover:bg-rose-600 text-rose-300 hover:text-white">
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
           <div
             onPointerDown={onStartRotate}
             title="Faire pivoter (Maintenir Maj pour pas de 15°)"

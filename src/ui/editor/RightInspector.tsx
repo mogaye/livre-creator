@@ -12,6 +12,7 @@ import {
   EyeOff,
   Layers,
   Lock,
+  Move,
   Paintbrush,
   Plus,
   Sliders,
@@ -43,6 +44,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     setRightTab,
     mutateDoc,
     updateBlock,
+    deleteBlock,
+    moveFlowBlock,
+    detachFlowBlockToCanvas,
     updateCanvasElement,
     deleteSelectedElements,
     duplicateSelectedElements,
@@ -396,6 +400,18 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 {selectedElement.type === 'callout' && selectedElement.calloutData && (
                   <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
                     <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Encadré pédagogique</div>
+                    <input
+                      value={selectedElement.calloutData.title}
+                      onChange={(e) =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          { calloutData: { ...selectedElement.calloutData!, title: e.target.value } },
+                          'Titre encadré'
+                        )
+                      }
+                      placeholder="Titre de l’encadré"
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] font-semibold"
+                    />
                     <select
                       value={selectedElement.calloutData.variant}
                       onChange={(e) => {
@@ -441,6 +457,49 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       <option value="filled">Fond teinté encadré</option>
                       <option value="badge">Carte avec badge</option>
                     </select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Taille (pt)</span>
+                        <input
+                          type="number"
+                          min={7}
+                          max={28}
+                          value={selectedElement.calloutData.fontSizePt ?? 10}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                calloutData: {
+                                  ...selectedElement.calloutData!,
+                                  fontSizePt: Number(e.target.value) || 10,
+                                },
+                              },
+                              'Taille texte encadré'
+                            )
+                          }
+                          className="w-11 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Couleur</span>
+                        <input
+                          type="color"
+                          value={
+                            selectedElement.calloutData.color ||
+                            CALLOUT_PRESETS[selectedElement.calloutData.variant]?.defaultColor ||
+                            '#2563EB'
+                          }
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { calloutData: { ...selectedElement.calloutData!, color: e.target.value } },
+                              'Couleur encadré'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
                   </div>
                 )}
 
@@ -479,10 +538,113 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
               </div>
             ) : selectedBlock ? (
               <div className="space-y-3">
-                <div className="border-b border-[var(--bs-border)] pb-2">
-                  <div className="text-[10px] uppercase font-bold text-blue-600">Bloc fluide ({selectedBlock.type})</div>
-                  <div className="font-bold text-sm">Propriétés du paragraphe</div>
+                <div className="border-b border-[var(--bs-border)] pb-2 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] uppercase font-bold text-blue-600">Bloc fluide ({selectedBlock.type})</div>
+                    <div className="font-bold text-sm">Propriétés &amp; Position</div>
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={() => moveFlowBlock(selectedBlock.id, 'up')}
+                      title="Monter"
+                      className="p-1 rounded hover:bg-[var(--bs-surface-alt)]"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => moveFlowBlock(selectedBlock.id, 'down')}
+                      title="Descendre"
+                      className="p-1 rounded hover:bg-[var(--bs-surface-alt)]"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => deleteBlock(selectedBlock.id)}
+                      title="Supprimer ce bloc"
+                      className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
+
+                <button
+                  onClick={() => {
+                    const activeSlice = activePage?.flowSlices.find((s) => s.block.id === selectedBlock.id);
+                    detachFlowBlockToCanvas(
+                      selectedBlock.id,
+                      activeSlice
+                        ? {
+                            pageIndex: activePageIndex,
+                            xMm: activeSlice.xMm,
+                            yMm: activeSlice.yMm,
+                            widthMm: activeSlice.widthMm,
+                            heightMm: Math.max(24, activeSlice.heightMm),
+                          }
+                        : undefined
+                    );
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs transition"
+                >
+                  <Move className="w-3.5 h-3.5" /> Déplacer &amp; redimensionner librement
+                </button>
+
+                {selectedBlock.type === 'callout' && selectedBlock.callout && (
+                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Encadré</div>
+                    <input
+                      value={selectedBlock.callout.title}
+                      onChange={(e) =>
+                        updateBlock(
+                          selectedBlock.id,
+                          { callout: { ...selectedBlock.callout!, title: e.target.value } },
+                          'Titre encadré'
+                        )
+                      }
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] font-semibold"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={selectedBlock.callout.stylePreset}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            {
+                              callout: {
+                                ...selectedBlock.callout!,
+                                stylePreset: e.target.value as 'classic' | 'accent-left' | 'filled' | 'badge',
+                              },
+                            },
+                            'Style encadré'
+                          )
+                        }
+                        className="px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      >
+                        <option value="classic">Classique</option>
+                        <option value="accent-left">Bordure gauche</option>
+                        <option value="filled">Fond teinté</option>
+                        <option value="badge">Badge</option>
+                      </select>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span>Taille</span>
+                        <input
+                          type="number"
+                          min={7}
+                          max={24}
+                          value={selectedBlock.callout.fontSizePt ?? 10}
+                          onChange={(e) =>
+                            updateBlock(
+                              selectedBlock.id,
+                              { callout: { ...selectedBlock.callout!, fontSizePt: Number(e.target.value) || 10 } },
+                              'Taille encadré'
+                            )
+                          }
+                          className="w-10 text-right bg-transparent outline-none"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
 
                 <label className="block">
                   <span className="text-[11px] text-[var(--bs-muted)]">Style appliqué</span>
@@ -542,17 +704,29 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     />
                   </label>
                   <label className="block">
-                    <span className="text-[11px] text-[var(--bs-muted)]">Retrait 1re ligne</span>
+                    <span className="text-[11px] text-[var(--bs-muted)]">Retrait droit (mm)</span>
                     <input
                       type="number"
                       min={0}
-                      max={30}
-                      value={selectedBlock.firstLineIndentMm ?? 0}
-                      onChange={(e) => updateBlock(selectedBlock.id, { firstLineIndentMm: Number(e.target.value) }, 'Retrait 1re ligne')}
+                      max={50}
+                      value={selectedBlock.rightIndentMm ?? 0}
+                      onChange={(e) => updateBlock(selectedBlock.id, { rightIndentMm: Number(e.target.value) }, 'Retrait droit')}
                       className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                     />
                   </label>
                 </div>
+
+                <label className="block">
+                  <span className="text-[11px] text-[var(--bs-muted)]">Retrait 1re ligne (mm)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={selectedBlock.firstLineIndentMm ?? 0}
+                    onChange={(e) => updateBlock(selectedBlock.id, { firstLineIndentMm: Number(e.target.value) }, 'Retrait 1re ligne')}
+                    className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                  />
+                </label>
 
                 <label className="flex items-center gap-2 pt-1">
                   <input
