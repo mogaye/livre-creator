@@ -611,6 +611,10 @@ export interface UIPreferences {
   showBleed: boolean;
   viewMode: 'single' | 'facing' | 'grid' | 'flow';
   zoom: number;
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
+  leftPanelWidthPx: number;
+  rightPanelWidthPx: number;
   autoSaveIntervalMs: number;
   favoriteFonts: string[];
   aiEndpoint?: string;

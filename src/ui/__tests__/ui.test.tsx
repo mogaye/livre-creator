@@ -54,6 +54,29 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     expect(container.textContent).toContain('Studio de Couverture à plat');
 
+    // Tester le repli des panneaux et du ruban via Mode Focus
+    const closeCoverBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.querySelector('svg.lucide-x')
+    );
+    if (closeCoverBtn) {
+      await act(async () => {
+        closeCoverBtn.click();
+      });
+    }
+    const collapseLeftBtn = container.querySelector('button[title="Replier ce panneau pour élargir la page"]') as HTMLButtonElement | null;
+    expect(collapseLeftBtn).not.toBeNull();
+    await act(async () => {
+      collapseLeftBtn!.click();
+    });
+    expect(container.querySelector('button[title="Déplier le panneau de navigation"]')).not.toBeNull();
+
+    const collapseRightBtn = container.querySelector('button[title="Replier le panneau droit"]') as HTMLButtonElement | null;
+    expect(collapseRightBtn).not.toBeNull();
+    await act(async () => {
+      collapseRightBtn!.click();
+    });
+    expect(container.querySelector('button[title="Déplier le panneau des propriétés"]')).not.toBeNull();
+
     await act(async () => {
       root.unmount();
     });

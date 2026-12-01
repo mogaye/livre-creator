@@ -132,9 +132,9 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 const RibbonGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="flex flex-col justify-between px-4 border-r border-[var(--bs-border)]/70 last:border-r-0 shrink-0">
-    <div className="flex items-center gap-1.5 flex-wrap">{children}</div>
-    <div className="text-[10px] font-medium text-[var(--bs-muted)]/85 text-center mt-1.5 tracking-wide">{title}</div>
+  <div className="flex flex-col justify-between px-3 border-r border-[var(--bs-border)]/70 last:border-r-0 shrink-0">
+    <div className="flex items-center gap-1 flex-nowrap">{children}</div>
+    <div className="text-[9.5px] font-medium text-[var(--bs-muted)]/80 text-center mt-1 tracking-wide whitespace-nowrap">{title}</div>
   </div>
 );
 
@@ -150,7 +150,7 @@ const RibBtn: React.FC<{
     onClick={onClick}
     disabled={disabled}
     title={title}
-    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-35 ${
+    className={`px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition disabled:opacity-35 ${
       active
         ? 'bg-blue-600 text-white shadow-xs'
         : 'hover:bg-[var(--bs-surface-alt)] text-[var(--bs-text)]'
@@ -547,20 +547,25 @@ export const Ribbon: React.FC = () => {
       <input ref={csvUploadRef} type="file" accept=".csv,.txt" onChange={handleCsvTableImport} className="hidden" />
 
       {/* Onglets du ruban (14 obligatoires) */}
-      <div className="flex items-center justify-between px-5 pt-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/70 overflow-x-auto">
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between px-4 h-9 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60">
+        <div className="flex items-center gap-0.5 overflow-x-auto bs-no-scrollbar">
           {TABS.map((tab) => {
-            const active = activeRibbonTab === tab.id;
+            const active = activeRibbonTab === tab.id && !ribbonCollapsed;
             return (
               <button
                 key={tab.id}
                 onClick={() => {
-                  setActiveRibbonTab(tab.id);
-                  if (ribbonCollapsed) setRibbonCollapsed(false);
+                  if (activeRibbonTab === tab.id) {
+                    setRibbonCollapsed(!ribbonCollapsed);
+                  } else {
+                    setActiveRibbonTab(tab.id);
+                    setRibbonCollapsed(false);
+                  }
                 }}
-                className={`px-3 py-2 text-xs font-semibold whitespace-nowrap rounded-t-xl border-b-2 transition ${
+                title={active ? 'Cliquer pour replier le ruban' : `Ouvrir l'onglet ${tab.label}`}
+                className={`px-2.5 py-1.5 text-[11.5px] font-semibold whitespace-nowrap rounded-t-lg border-b-2 transition shrink-0 ${
                   active
-                    ? 'border-blue-600 text-blue-600 bg-[var(--bs-surface)] shadow-2xs'
+                    ? 'border-blue-600 text-blue-600 bg-[var(--bs-surface)]'
                     : 'border-transparent text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)]/50'
                 }`}
               >
@@ -572,16 +577,26 @@ export const Ribbon: React.FC = () => {
 
         <button
           onClick={() => setRibbonCollapsed(!ribbonCollapsed)}
-          title={ribbonCollapsed ? 'Déplier le ruban' : 'Réduire le ruban'}
-          className="p-1.5 rounded-lg text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] shrink-0 ml-3 transition"
+          title={ribbonCollapsed ? 'Déplier le ruban' : 'Replier le ruban pour agrandir la page'}
+          className="px-2 py-1 rounded-md text-[11px] font-medium text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] shrink-0 ml-2 flex items-center gap-1 transition"
         >
-          {ribbonCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          {ribbonCollapsed ? (
+            <>
+              <ChevronDown className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Outils</span>
+            </>
+          ) : (
+            <>
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Replier</span>
+            </>
+          )}
         </button>
       </div>
 
-      {/* Corps du ruban */}
+      {/* Corps du ruban compact */}
       {!ribbonCollapsed && (
-        <div className="px-3 py-3 flex items-stretch gap-1 overflow-x-auto min-h-[88px]">
+        <div className="px-3 py-2 flex items-stretch gap-1 overflow-x-auto bs-no-scrollbar min-h-[58px]">
           {/* 1. ACCUEIL */}
           {activeRibbonTab === 'accueil' && (
             <>
@@ -1051,7 +1066,7 @@ export const Ribbon: React.FC = () => {
           {activeRibbonTab === 'conception' && (
             <>
               <RibbonGroup title="15 Thèmes graphiques globaux">
-                <div className="flex items-center gap-1 max-w-[740px] overflow-x-auto py-0.5">
+                <div className="flex items-center gap-1.5 py-0.5">
                   {THEMES.map((t) => (
                     <button
                       key={t.id}
@@ -1060,9 +1075,9 @@ export const Ribbon: React.FC = () => {
                         showToast(`Thème « ${t.name} » appliqué à tout le document`);
                       }}
                       title={t.description}
-                      className={`px-2.5 py-1 rounded-lg border text-xs flex items-center gap-1.5 shrink-0 transition ${
+                      className={`px-2.5 py-1 rounded-lg border text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap transition ${
                         doc.themeId === t.id
-                          ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/30 font-bold'
+                          ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-200 font-bold'
                           : 'border-[var(--bs-border)] hover:border-blue-400'
                       }`}
                     >
@@ -1163,7 +1178,7 @@ export const Ribbon: React.FC = () => {
           {activeRibbonTab === 'formes' && (
             <>
               <RibbonGroup title="Formes géométriques, bulles & diagrammes">
-                <div className="flex items-center gap-1 max-w-[760px] overflow-x-auto">
+                <div className="flex items-center gap-1">
                   {SHAPE_GALLERY.map((s) => (
                     <RibBtn key={s.kind} onClick={() => insertShape(s.kind, s.label)} title={`${s.group} : ${s.label}`}>
                       <Shapes className="w-3 h-3" /> {s.label}
