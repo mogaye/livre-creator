@@ -22,10 +22,12 @@ import {
 import type {
   CalloutVariant,
   ImageFramePreset,
+  ShapeKind,
   StyleDefinition,
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
 import { useBookStudio } from '../../state/useBookStudio';
 
@@ -180,103 +182,240 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div className="mt-2 space-y-2">
                     <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
-                      <span className="text-[var(--bs-muted)]">Rotation°</span>
+                      <span className="text-[var(--bs-muted)]">Rotation (°)</span>
                       <input
                         type="number"
                         value={selectedElement.rotationDeg}
                         onChange={(e) =>
                           updateCanvasElement(selectedElement.id, { rotationDeg: Number(e.target.value) }, 'Rotation')
                         }
-                        className="w-12 text-right bg-transparent outline-none font-semibold"
+                        className="w-14 text-right bg-transparent outline-none font-semibold"
                       />
                     </label>
-                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
-                      <span className="text-[var(--bs-muted)]">Opacité</span>
+
+                    <div className="p-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold">Opacité globale (transparence)</span>
+                        <span className="font-bold text-blue-600">{Math.round((selectedElement.opacity ?? 1) * 100)} %</span>
+                      </div>
                       <input
-                        type="number"
-                        min={0.1}
-                        max={1}
-                        step={0.05}
-                        value={selectedElement.opacity}
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round((selectedElement.opacity ?? 1) * 100)}
                         onChange={(e) =>
-                          updateCanvasElement(selectedElement.id, { opacity: Number(e.target.value) }, 'Opacité')
+                          updateCanvasElement(selectedElement.id, { opacity: Number(e.target.value) / 100 }, 'Opacité')
                         }
-                        className="w-12 text-right bg-transparent outline-none font-semibold"
+                        className="w-full cursor-pointer"
                       />
-                    </label>
+                      <div className="flex gap-1">
+                        {[100, 75, 50, 25, 0].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => updateCanvasElement(selectedElement.id, { opacity: pct / 100 }, `Opacité ${pct}%`)}
+                            className={`flex-1 py-0.5 rounded text-[10px] font-semibold border ${
+                              Math.round((selectedElement.opacity ?? 1) * 100) === pct
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 {/* Alignement & Ordre */}
                 <div>
-                  <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Alignement sur la page</div>
-                  <div className="grid grid-cols-3 gap-1">
-                    <button onClick={() => alignSelectedElements('left')} className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
+                  <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Alignement &amp; Plan</div>
+                  <div className="grid grid-cols-5 gap-1">
+                    <button onClick={() => alignSelectedElements('left')} title="Aligner à gauche" className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
                       <AlignLeft className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => alignSelectedElements('center')} className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
+                    <button onClick={() => alignSelectedElements('center')} title="Centrer" className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
                       <AlignCenter className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => alignSelectedElements('right')} className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
+                    <button onClick={() => alignSelectedElements('right')} title="Aligner à droite" className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
                       <AlignRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => reorderElementZ(selectedElement.id, 'front')} title="Mettre au premier plan" className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => reorderElementZ(selectedElement.id, 'back')} title="Mettre à l’arrière-plan" className="p-1.5 rounded border border-[var(--bs-border)] hover:border-blue-500 flex justify-center">
+                      <ArrowDown className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Apparence : couleurs, bordure, ombre */}
+                {/* Apparence : couleurs, transparence du fond, bordure, ombre */}
                 <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
-                  <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence & Effets</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                  <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence, Fond &amp; Contour</div>
+
+                  <div className="p-2 rounded-lg border border-[var(--bs-border)] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <span>Fond</span>
-                      <input
-                        type="color"
-                        value={selectedElement.fillColor || '#FFFFFF'}
-                        onChange={(e) => updateCanvasElement(selectedElement.id, { fillColor: e.target.value }, 'Couleur fond')}
-                        className="w-6 h-5 border-0 bg-transparent cursor-pointer"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                fillColor: selectedElement.fillColor === 'transparent' ? '#DBEAFE' : 'transparent',
+                              },
+                              'Fond transparent'
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                            selectedElement.fillColor === 'transparent'
+                              ? 'border-blue-600 bg-blue-600 text-white'
+                              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                          }`}
+                        >
+                          Transparent
+                        </button>
+                        <input
+                          type="color"
+                          value={
+                            selectedElement.fillColor && selectedElement.fillColor !== 'transparent'
+                              ? selectedElement.fillColor
+                              : '#DBEAFE'
+                          }
+                          onChange={(e) =>
+                            updateCanvasElement(selectedElement.id, { fillColor: e.target.value }, 'Couleur fond')
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[10.5px] text-[var(--bs-muted)]">
+                      <span>Transparence du fond</span>
+                      <span className="font-semibold text-[var(--bs-text)]">
+                        {Math.round((selectedElement.fillOpacity ?? 1) * 100)} %
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round((selectedElement.fillOpacity ?? 1) * 100)}
+                      onChange={(e) =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          { fillOpacity: Number(e.target.value) / 100 },
+                          'Opacité du fond'
+                        )
+                      }
+                      className="w-full cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="p-2 rounded-lg border border-[var(--bs-border)] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <span>Bordure</span>
-                      <input
-                        type="color"
-                        value={selectedElement.strokeColor || '#CBD5E1'}
-                        onChange={(e) => updateCanvasElement(selectedElement.id, { strokeColor: e.target.value }, 'Couleur bordure')}
-                        className="w-6 h-5 border-0 bg-transparent cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
-                      <span>Épaisseur</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={10}
-                        step={0.5}
-                        value={selectedElement.strokeWidthPt ?? 1}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0
+                                ? { strokeColor: '#2563EB', strokeWidthPt: 1.5 }
+                                : { strokeColor: 'transparent', strokeWidthPt: 0 },
+                              'Bordure transparente'
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                            selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0
+                              ? 'border-blue-600 bg-blue-600 text-white'
+                              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                          }`}
+                        >
+                          Sans
+                        </button>
+                        <input
+                          type="color"
+                          value={
+                            selectedElement.strokeColor && selectedElement.strokeColor !== 'transparent'
+                              ? selectedElement.strokeColor
+                              : '#2563EB'
+                          }
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                strokeColor: e.target.value,
+                                strokeWidthPt: (selectedElement.strokeWidthPt ?? 0) === 0 ? 1.5 : selectedElement.strokeWidthPt,
+                              },
+                              'Couleur bordure'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <label className="flex items-center justify-between px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                        <span className="text-[10px]">Ép.</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={12}
+                          step={0.5}
+                          value={selectedElement.strokeWidthPt ?? 1}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { strokeWidthPt: Number(e.target.value) },
+                              'Épaisseur bordure'
+                            )
+                          }
+                          className="w-9 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                        <span className="text-[10px]">Rayon</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={30}
+                          value={selectedElement.borderRadiusMm ?? 0}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { borderRadiusMm: Number(e.target.value) },
+                              'Rayon coins'
+                            )
+                          }
+                          className="w-9 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <select
+                        value={selectedElement.strokeStyle ?? 'solid'}
                         onChange={(e) =>
-                          updateCanvasElement(selectedElement.id, { strokeWidthPt: Number(e.target.value) }, 'Épaisseur bordure')
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { strokeStyle: e.target.value as 'solid' | 'dashed' | 'dotted' },
+                            'Style contour'
+                          )
                         }
-                        className="w-10 text-right bg-transparent outline-none"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
-                      <span>Rayon</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={30}
-                        value={selectedElement.borderRadiusMm ?? 0}
-                        onChange={(e) =>
-                          updateCanvasElement(selectedElement.id, { borderRadiusMm: Number(e.target.value) }, 'Rayon coins')
-                        }
-                        className="w-10 text-right bg-transparent outline-none"
-                      />
-                    </label>
+                        className="px-1 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px]"
+                      >
+                        <option value="solid">Plein</option>
+                        <option value="dashed">Tirets</option>
+                        <option value="dotted">Pointillés</option>
+                      </select>
+                    </div>
                   </div>
+
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
@@ -286,7 +425,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           selectedElement.id,
                           {
                             shadow: e.target.checked
-                              ? { blur: 12, offsetX: 0, offsetY: 4, color: 'rgba(15,23,42,0.18)' }
+                              ? { blur: 12, offsetX: 0, offsetY: 4, color: 'rgba(15,23,42,0.22)' }
                               : undefined,
                           },
                           'Ombre portée'
@@ -494,6 +633,171 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                               selectedElement.id,
                               { calloutData: { ...selectedElement.calloutData!, color: e.target.value } },
                               'Couleur encadré'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {/* Propriétés spécifiques FORME */}
+                {selectedElement.type === 'shape' && selectedElement.shapeData && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Propriétés de la forme</div>
+                    <label className="block">
+                      <span className="text-[11px] text-[var(--bs-muted)]">Type de forme</span>
+                      <select
+                        value={selectedElement.shapeData.shapeKind}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              shapeData: {
+                                ...selectedElement.shapeData!,
+                                shapeKind: e.target.value as ShapeKind,
+                              },
+                            },
+                            'Type de forme'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      >
+                        <option value="rectangle">Rectangle</option>
+                        <option value="square">Carré</option>
+                        <option value="rounded-rect">Rectangle arrondi</option>
+                        <option value="circle">Cercle</option>
+                        <option value="ellipse">Ellipse</option>
+                        <option value="triangle">Triangle</option>
+                        <option value="triangle-down">Triangle inversé</option>
+                        <option value="diamond">Losange</option>
+                        <option value="pentagon">Pentagone</option>
+                        <option value="hexagon">Hexagone</option>
+                        <option value="octagon">Octogone</option>
+                        <option value="arrow-right">Flèche droite</option>
+                        <option value="arrow-left">Flèche gauche</option>
+                        <option value="arrow-double">Double flèche</option>
+                        <option value="arrow-curved">Flèche courbée</option>
+                        <option value="ribbon">Ruban</option>
+                        <option value="badge">Badge</option>
+                        <option value="speech-bubble">Bulle dialogue</option>
+                        <option value="thought-bubble">Bulle pensée</option>
+                        <option value="star">Étoile</option>
+                        <option value="heart">Cœur</option>
+                        <option value="cloud">Nuage</option>
+                        <option value="lightning">Éclair</option>
+                        <option value="sun">Soleil</option>
+                        <option value="moon">Lune</option>
+                        <option value="wave">Vague</option>
+                        <option value="process-box">Bloc processus</option>
+                        <option value="cycle-ring">Cycle</option>
+                        <option value="pyramid">Pyramide</option>
+                        <option value="timeline-node">Frise chronologique</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-[var(--bs-muted)]">Texte dans la forme</span>
+                      <input
+                        value={getPlainTextFromRuns(selectedElement.shapeData.labelRuns ?? [])}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              shapeData: {
+                                ...selectedElement.shapeData!,
+                                labelRuns: e.target.value ? [{ text: e.target.value }] : [],
+                              },
+                            },
+                            'Texte forme'
+                          )
+                        }
+                        placeholder="Étiquette ou texte centré…"
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { flipX: !selectedElement.flipX },
+                            'Symétrie horizontale'
+                          )
+                        }
+                        className={`py-1 px-2 rounded border text-[11px] font-semibold ${
+                          selectedElement.flipX
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                        }`}
+                      >
+                        ⇄ Symétrie H
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { flipY: !selectedElement.flipY },
+                            'Symétrie verticale'
+                          )
+                        }
+                        className={`py-1 px-2 rounded border text-[11px] font-semibold ${
+                          selectedElement.flipY
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                        }`}
+                      >
+                        ⇅ Symétrie V
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Propriétés spécifiques TEXTE LIBRE */}
+                {selectedElement.type === 'text' && selectedElement.textData && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Zone de texte</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Taille (pt)</span>
+                        <input
+                          type="number"
+                          min={7}
+                          max={48}
+                          value={selectedElement.textData.runs[0]?.fontSizePt ?? 11}
+                          onChange={(e) => {
+                            const pt = Number(e.target.value) || 11;
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                textData: {
+                                  ...selectedElement.textData!,
+                                  runs: selectedElement.textData!.runs.map((r) => ({ ...r, fontSizePt: pt })),
+                                },
+                              },
+                              'Taille texte libre'
+                            );
+                          }}
+                          className="w-11 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Couleur</span>
+                        <input
+                          type="color"
+                          value={selectedElement.textData.runs[0]?.color || '#1E293B'}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                textData: {
+                                  ...selectedElement.textData!,
+                                  runs: selectedElement.textData!.runs.map((r) => ({ ...r, color: e.target.value })),
+                                },
+                              },
+                              'Couleur texte libre'
                             )
                           }
                           className="w-6 h-5 border-0 bg-transparent cursor-pointer"

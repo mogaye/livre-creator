@@ -25,6 +25,7 @@ import {
   EquationRenderer,
   ShapeSvgRenderer,
   TableRenderer,
+  colorWithOpacity,
   renderRunsInline,
 } from '../components/ElementRenderers';
 import { useBookStudio } from '../../state/useBookStudio';
@@ -1289,217 +1290,256 @@ const CanvasElementNode: React.FC<{
         width: mmToPx(el.widthMm, zoom),
         height: mmToPx(el.heightMm, zoom),
         zIndex: el.zIndex + 10,
-        opacity: el.opacity,
-        transform: [
-          el.rotationDeg ? `rotate(${el.rotationDeg}deg)` : '',
-          el.flipX ? 'scaleX(-1)' : '',
-          el.flipY ? 'scaleY(-1)' : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        boxShadow: el.shadow
-          ? `${el.shadow.offsetX}px ${el.shadow.offsetY}px ${el.shadow.blur}px ${el.shadow.color}`
-          : undefined,
+        transform: el.rotationDeg ? `rotate(${el.rotationDeg}deg)` : undefined,
       }}
       className={`absolute ${animCls} ${interactive ? 'cursor-move' : ''} ${
         selected && interactive ? 'ring-2 ring-blue-600' : ''
       }`}
     >
-      {/* Contenu par type d'élément */}
-      {el.type === 'text' && el.textData && (
-        <div
-          style={{
-            backgroundColor: el.fillColor || '#FFFFFF',
-            border: el.strokeWidthPt ? `${el.strokeWidthPt}px solid ${el.strokeColor || '#CBD5E1'}` : undefined,
-            borderRadius: `${mmToPx(el.borderRadiusMm ?? 0, zoom)}px`,
-            padding: `${mmToPx(el.textData.paddingMm, zoom)}px`,
-            textAlign: el.textData.align,
-            lineHeight: el.textData.lineHeight,
-            fontSize: `${(el.textData.runs[0]?.fontSizePt ?? 11) * zoom}pt`,
-            color: el.textData.runs[0]?.color ?? '#1E293B',
-          }}
-          className="w-full h-full overflow-hidden box-border"
-        >
-          {editing ? (
-            <textarea
-              autoFocus
-              value={getPlainTextFromRuns(el.textData.runs)}
-              onBlur={onFinishEdit}
-              onChange={(e) =>
-                onUpdateElement(
-                  { textData: { ...el.textData!, runs: [{ ...(el.textData!.runs[0] ?? {}), text: e.target.value }] } },
-                  'Texte libre'
-                )
-              }
-              className="w-full h-full bg-transparent outline-none resize-none"
-            />
-          ) : (
-            <div className="whitespace-pre-wrap">{renderRunsInline(el.textData.runs)}</div>
-          )}
-        </div>
-      )}
-
-      {el.type === 'shape' && el.shapeData && (
-        <div className="w-full h-full relative flex items-center justify-center">
-          <ShapeSvgRenderer
-            kind={el.shapeData.shapeKind}
-            fill={el.fillColor}
-            stroke={el.strokeColor}
-            strokeWidthPt={el.strokeWidthPt}
-            strokeStyle={el.strokeStyle}
-            borderRadiusMm={el.borderRadiusMm}
-          />
-          {editing ? (
-            <input
-              autoFocus
-              value={getPlainTextFromRuns(el.shapeData.labelRuns ?? [])}
-              onBlur={onFinishEdit}
-              onChange={(e) =>
-                onUpdateElement(
-                  { shapeData: { ...el.shapeData!, labelRuns: [{ text: e.target.value }] } },
-                  'Étiquette forme'
-                )
-              }
-              className="absolute inset-x-2 text-center text-xs font-bold bg-white/80 rounded px-1 outline-none"
-            />
-          ) : (
-            el.shapeData.labelRuns &&
-            el.shapeData.labelRuns.length > 0 && (
-              <span className="absolute inset-2 flex items-center justify-center text-center text-xs font-semibold text-slate-800 pointer-events-none">
-                {renderRunsInline(el.shapeData.labelRuns)}
-              </span>
-            )
-          )}
-        </div>
-      )}
-
-      {el.type === 'image' && el.imageData && (
-        <div className="w-full h-full flex flex-col">
-          {el.imageData.src ? (
-            <img
-              src={el.imageData.src}
-              alt={el.imageData.alt}
-              style={{
-                filter: `brightness(${el.imageData.filters.brightness}%) contrast(${el.imageData.filters.contrast}%) saturate(${el.imageData.filters.saturate}%)`,
-                borderRadius: el.borderRadiusMm ? `${mmToPx(el.borderRadiusMm, zoom)}px` : undefined,
-                border: el.strokeWidthPt ? `${el.strokeWidthPt}px solid ${el.strokeColor || '#CBD5E1'}` : undefined,
-              }}
-              className={`w-full flex-1 min-h-0 ${imgFrameCls(el.imageData.frame)}`}
-            />
-          ) : (
-            <div className="w-full flex-1 bg-slate-100 border border-dashed border-slate-400 flex items-center justify-center text-[10px] text-slate-500">
-              {el.imageData.alt || 'Image'}
-            </div>
-          )}
-          {el.imageData.caption && (
-            <div style={{ fontSize: `${8.5 * zoom}pt` }} className="text-center italic text-slate-600 mt-0.5 truncate">
-              {el.imageData.caption}
-            </div>
-          )}
-        </div>
-      )}
-
-      {el.type === 'callout' && el.calloutData && (
-        editing ? (
+      {/* Contenu visuel avec opacité et ombre indépendantes des poignées */}
+      <div
+        style={{
+          opacity: el.opacity ?? 1,
+          filter:
+            el.shadow && (el.type === 'shape' || el.type === 'drawing')
+              ? `drop-shadow(${el.shadow.offsetX}px ${el.shadow.offsetY}px ${Math.round(el.shadow.blur / 2)}px ${el.shadow.color})`
+              : undefined,
+          boxShadow:
+            el.shadow && el.type !== 'shape' && el.type !== 'drawing'
+              ? `${el.shadow.offsetX}px ${el.shadow.offsetY}px ${el.shadow.blur}px ${el.shadow.color}`
+              : undefined,
+          borderRadius:
+            el.shadow && el.type !== 'shape' && el.borderRadiusMm
+              ? `${mmToPx(el.borderRadiusMm, zoom)}px`
+              : undefined,
+        }}
+        className="w-full h-full"
+      >
+        {/* Contenu par type d'élément */}
+        {el.type === 'text' && el.textData && (
           <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="w-full h-full p-2 bg-white border-2 border-blue-500 rounded-md flex flex-col gap-1 box-border"
+            style={{
+              backgroundColor: colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF'),
+              border:
+                el.strokeWidthPt && el.strokeColor !== 'transparent'
+                  ? `${el.strokeWidthPt}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
+                  : undefined,
+              borderRadius: `${mmToPx(el.borderRadiusMm ?? 0, zoom)}px`,
+              padding: `${mmToPx(el.textData.paddingMm, zoom)}px`,
+              textAlign: el.textData.align,
+              lineHeight: el.textData.lineHeight,
+              fontSize: `${(el.textData.runs[0]?.fontSizePt ?? 11) * zoom}pt`,
+              color: el.textData.runs[0]?.color ?? '#1E293B',
+            }}
+            className="w-full h-full overflow-hidden box-border"
           >
-            <input
-              value={el.calloutData.title}
-              onChange={(e) =>
-                onUpdateElement(
-                  { calloutData: { ...el.calloutData!, title: e.target.value } },
-                  'Titre encadré'
-                )
-              }
-              placeholder="Titre…"
-              className="w-full text-xs font-bold px-1.5 py-0.5 border border-slate-200 rounded outline-none text-slate-900"
-            />
-            <textarea
-              autoFocus
-              value={getPlainTextFromRuns(el.calloutData.runs)}
-              onChange={(e) =>
-                onUpdateElement(
-                  { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
-                  'Édition encadré'
-                )
-              }
-              className="w-full flex-1 text-xs px-1.5 py-1 border border-slate-200 rounded outline-none resize-none text-slate-800"
-            />
-            <button
-              type="button"
-              onClick={onFinishEdit}
-              className="self-end px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold"
-            >
-              Terminer
-            </button>
+            {editing ? (
+              <textarea
+                autoFocus
+                value={getPlainTextFromRuns(el.textData.runs)}
+                onBlur={onFinishEdit}
+                onChange={(e) =>
+                  onUpdateElement(
+                    { textData: { ...el.textData!, runs: [{ ...(el.textData!.runs[0] ?? {}), text: e.target.value }] } },
+                    'Texte libre'
+                  )
+                }
+                className="w-full h-full bg-transparent outline-none resize-none"
+              />
+            ) : (
+              <div className="whitespace-pre-wrap">{renderRunsInline(el.textData.runs)}</div>
+            )}
           </div>
-        ) : (
-          <CalloutCardRenderer
-            variant={el.calloutData.variant}
-            title={el.calloutData.title}
-            runs={el.calloutData.runs}
-            stylePreset={el.calloutData.stylePreset}
-            color={el.calloutData.color}
-            bgColorOverride={el.fillColor}
-            fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
-          />
-        )
-      )}
+        )}
 
-      {el.type === 'table' && el.tableData && (
-        <div className="w-full h-full overflow-hidden bg-white">
-          <TableRenderer table={el.tableData} />
-        </div>
-      )}
+        {el.type === 'shape' && el.shapeData && (
+          <div className="w-full h-full relative flex items-center justify-center">
+            <div
+              style={{
+                transform:
+                  el.flipX || el.flipY
+                    ? [el.flipX ? 'scaleX(-1)' : '', el.flipY ? 'scaleY(-1)' : ''].filter(Boolean).join(' ')
+                    : undefined,
+              }}
+              className="w-full h-full"
+            >
+              <ShapeSvgRenderer
+                kind={el.shapeData.shapeKind}
+                fill={el.fillColor}
+                fillOpacity={el.fillOpacity ?? 1}
+                stroke={el.strokeColor}
+                strokeWidthPt={el.strokeWidthPt}
+                strokeStyle={el.strokeStyle}
+                borderRadiusMm={el.borderRadiusMm}
+              />
+            </div>
+            {editing ? (
+              <input
+                autoFocus
+                value={getPlainTextFromRuns(el.shapeData.labelRuns ?? [])}
+                onBlur={onFinishEdit}
+                onChange={(e) =>
+                  onUpdateElement(
+                    { shapeData: { ...el.shapeData!, labelRuns: [{ text: e.target.value }] } },
+                    'Étiquette forme'
+                  )
+                }
+                className="absolute inset-x-2 text-center text-xs font-bold bg-white/80 rounded px-1 outline-none"
+              />
+            ) : (
+              el.shapeData.labelRuns &&
+              el.shapeData.labelRuns.length > 0 && (
+                <span className="absolute inset-2 flex items-center justify-center text-center text-xs font-semibold text-slate-800 pointer-events-none">
+                  {renderRunsInline(el.shapeData.labelRuns)}
+                </span>
+              )
+            )}
+          </div>
+        )}
 
-      {el.type === 'chart' && el.chartData && (
-        <div
-          style={{
-            border: `${el.strokeWidthPt ?? 1}px solid ${el.strokeColor || '#CBD5E1'}`,
-            borderRadius: `${mmToPx(el.borderRadiusMm ?? 2, zoom)}px`,
-          }}
-          className="w-full h-full overflow-hidden bg-white"
-        >
-          <ChartSvgRenderer chart={el.chartData} />
-        </div>
-      )}
+        {el.type === 'image' && el.imageData && (
+          <div
+            style={{
+              transform:
+                el.flipX || el.flipY
+                  ? [el.flipX ? 'scaleX(-1)' : '', el.flipY ? 'scaleY(-1)' : ''].filter(Boolean).join(' ')
+                  : undefined,
+            }}
+            className="w-full h-full flex flex-col"
+          >
+            {el.imageData.src ? (
+              <img
+                src={el.imageData.src}
+                alt={el.imageData.alt}
+                style={{
+                  filter: `brightness(${el.imageData.filters.brightness}%) contrast(${el.imageData.filters.contrast}%) saturate(${el.imageData.filters.saturate}%)`,
+                  borderRadius: el.borderRadiusMm ? `${mmToPx(el.borderRadiusMm, zoom)}px` : undefined,
+                  border:
+                    el.strokeWidthPt && el.strokeColor !== 'transparent'
+                      ? `${el.strokeWidthPt}px ${el.strokeStyle === 'dashed' ? 'dashed' : el.strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${el.strokeColor || '#CBD5E1'}`
+                      : undefined,
+                }}
+                className={`w-full flex-1 min-h-0 ${imgFrameCls(el.imageData.frame)}`}
+              />
+            ) : (
+              <div className="w-full flex-1 bg-slate-100 border border-dashed border-slate-400 flex items-center justify-center text-[10px] text-slate-500">
+                {el.imageData.alt || 'Image'}
+              </div>
+            )}
+            {el.imageData.caption && (
+              <div style={{ fontSize: `${8.5 * zoom}pt` }} className="text-center italic text-slate-600 mt-0.5 truncate">
+                {el.imageData.caption}
+              </div>
+            )}
+          </div>
+        )}
 
-      {el.type === 'drawing' && el.drawingData && (
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">
-          {el.drawingData.strokes.map((stk) => {
-            const pts = stk.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
-            const last = stk.points[stk.points.length - 1];
-            const prev = stk.points[stk.points.length - 2];
-            return (
-              <g key={stk.id}>
-                <polyline
-                  fill="none"
-                  stroke={stk.color}
-                  strokeWidth={stk.widthPt * 1.4}
-                  strokeOpacity={stk.opacity}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  points={pts}
-                />
-                {stk.tool === 'arrow' && last && prev && (
-                  <circle cx={last.x * 100} cy={last.y * 100} r="3" fill={stk.color} />
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      )}
+        {el.type === 'callout' && el.calloutData && (
+          editing ? (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              className="w-full h-full p-2 bg-white border-2 border-blue-500 rounded-md flex flex-col gap-1 box-border"
+            >
+              <input
+                value={el.calloutData.title}
+                onChange={(e) =>
+                  onUpdateElement(
+                    { calloutData: { ...el.calloutData!, title: e.target.value } },
+                    'Titre encadré'
+                  )
+                }
+                placeholder="Titre…"
+                className="w-full text-xs font-bold px-1.5 py-0.5 border border-slate-200 rounded outline-none text-slate-900"
+              />
+              <textarea
+                autoFocus
+                value={getPlainTextFromRuns(el.calloutData.runs)}
+                onChange={(e) =>
+                  onUpdateElement(
+                    { calloutData: { ...el.calloutData!, runs: [{ text: e.target.value }] } },
+                    'Édition encadré'
+                  )
+                }
+                className="w-full flex-1 text-xs px-1.5 py-1 border border-slate-200 rounded outline-none resize-none text-slate-800"
+              />
+              <button
+                type="button"
+                onClick={onFinishEdit}
+                className="self-end px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold"
+              >
+                Terminer
+              </button>
+            </div>
+          ) : (
+            <CalloutCardRenderer
+              variant={el.calloutData.variant}
+              title={el.calloutData.title}
+              runs={el.calloutData.runs}
+              stylePreset={el.calloutData.stylePreset}
+              color={el.calloutData.color}
+              bgColorOverride={el.fillColor}
+              fillOpacity={el.fillOpacity ?? 1}
+              fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
+            />
+          )
+        )}
 
-      {el.type === 'equation' && el.equationData && (
-        <EquationRenderer latex={el.equationData.latex} color={el.equationData.color} fontSizePt={el.equationData.fontSizePt * zoom} />
-      )}
+        {el.type === 'table' && el.tableData && (
+          <div className="w-full h-full overflow-hidden bg-white">
+            <TableRenderer table={el.tableData} />
+          </div>
+        )}
 
-      {el.type === 'barcode' && el.barcodeData && (
-        <BarcodeSvgRenderer isbn={el.barcodeData.isbn} price={el.barcodeData.price} showText={el.barcodeData.showText} />
-      )}
+        {el.type === 'chart' && el.chartData && (
+          <div
+            style={{
+              border:
+                el.strokeWidthPt && el.strokeColor !== 'transparent'
+                  ? `${el.strokeWidthPt ?? 1}px solid ${el.strokeColor || '#CBD5E1'}`
+                  : undefined,
+              borderRadius: `${mmToPx(el.borderRadiusMm ?? 2, zoom)}px`,
+            }}
+            className="w-full h-full overflow-hidden bg-white"
+          >
+            <ChartSvgRenderer chart={el.chartData} />
+          </div>
+        )}
+
+        {el.type === 'drawing' && el.drawingData && (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">
+            {el.drawingData.strokes.map((stk) => {
+              const pts = stk.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
+              const last = stk.points[stk.points.length - 1];
+              const prev = stk.points[stk.points.length - 2];
+              return (
+                <g key={stk.id}>
+                  <polyline
+                    fill="none"
+                    stroke={stk.color}
+                    strokeWidth={stk.widthPt * 1.4}
+                    strokeOpacity={stk.opacity}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                    points={pts}
+                  />
+                  {stk.tool === 'arrow' && last && prev && (
+                    <circle cx={last.x * 100} cy={last.y * 100} r="3" fill={stk.color} />
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        )}
+
+        {el.type === 'equation' && el.equationData && (
+          <EquationRenderer latex={el.equationData.latex} color={el.equationData.color} fontSizePt={el.equationData.fontSizePt * zoom} />
+        )}
+
+        {el.type === 'barcode' && el.barcodeData && (
+          <BarcodeSvgRenderer isbn={el.barcodeData.isbn} price={el.barcodeData.price} showText={el.barcodeData.showText} />
+        )}
+      </div>
 
       {/* Barre d'actions rapides + Poignées de redimensionnement & rotation */}
       {selected && interactive && !el.locked && (

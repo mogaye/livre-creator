@@ -1603,9 +1603,14 @@ async function drawCanvasElementToPdf(
   }
 
   if (el.type === 'shape' && el.shapeData) {
-    const fill = el.fillColor && el.fillColor !== 'transparent' ? hexToRgb(el.fillColor) : undefined;
-    const stroke = el.strokeColor && el.strokeColor !== 'transparent' ? hexToRgb(el.strokeColor) : undefined;
+    const fillOpacity = el.fillOpacity ?? 1;
+    const hasFill = Boolean(el.fillColor && el.fillColor !== 'transparent' && fillOpacity > 0);
+    const fill = hasFill ? hexToRgb(el.fillColor) : undefined;
     const bw = el.strokeWidthPt ?? 1;
+    const hasStroke = Boolean(el.strokeColor && el.strokeColor !== 'transparent' && bw > 0);
+    const stroke = hasStroke ? hexToRgb(el.strokeColor) : undefined;
+    const dash = el.strokeStyle === 'dashed' ? [6, 4] : el.strokeStyle === 'dotted' ? [2, 3] : undefined;
+
     if (el.shapeData.shapeKind === 'circle' || el.shapeData.shapeKind === 'ellipse') {
       pdfPage.drawEllipse({
         x: x + w / 2,
@@ -1613,9 +1618,11 @@ async function drawCanvasElementToPdf(
         xScale: w / 2,
         yScale: h / 2,
         color: fill,
+        opacity: opacity * fillOpacity,
         borderColor: stroke,
-        borderWidth: bw,
-        opacity,
+        borderWidth: hasStroke ? bw : 0,
+        borderOpacity: opacity,
+        borderDashArray: dash,
       });
     } else {
       pdfPage.drawRectangle({
@@ -1624,9 +1631,11 @@ async function drawCanvasElementToPdf(
         width: w,
         height: h,
         color: fill,
+        opacity: opacity * fillOpacity,
         borderColor: stroke,
-        borderWidth: bw,
-        opacity,
+        borderWidth: hasStroke ? bw : 0,
+        borderOpacity: opacity,
+        borderDashArray: dash,
       });
     }
     if (el.shapeData.labelRuns?.length) {
@@ -1645,16 +1654,21 @@ async function drawCanvasElementToPdf(
   }
 
   if (el.type === 'text' && el.textData) {
-    if (el.fillColor && el.fillColor !== 'transparent') {
+    const fillOpacity = el.fillOpacity ?? 1;
+    const hasFill = Boolean(el.fillColor && el.fillColor !== 'transparent' && fillOpacity > 0);
+    const bw = el.strokeWidthPt ?? 0;
+    const hasStroke = Boolean(el.strokeColor && el.strokeColor !== 'transparent' && bw > 0);
+    if (hasFill || hasStroke) {
       pdfPage.drawRectangle({
         x,
         y,
         width: w,
         height: h,
-        color: hexToRgb(el.fillColor),
-        borderColor: el.strokeColor && el.strokeColor !== 'transparent' ? hexToRgb(el.strokeColor) : undefined,
-        borderWidth: el.strokeWidthPt ?? 0,
-        opacity,
+        color: hasFill ? hexToRgb(el.fillColor) : undefined,
+        opacity: opacity * fillOpacity,
+        borderColor: hasStroke ? hexToRgb(el.strokeColor) : undefined,
+        borderWidth: hasStroke ? bw : 0,
+        borderOpacity: opacity,
       });
     }
     const text = getPlainTextFromRuns(el.textData.runs);
@@ -1677,15 +1691,21 @@ async function drawCanvasElementToPdf(
     const preset = CALLOUT_PRESETS[el.calloutData.variant];
     const accent = hexToRgb(el.calloutData.color || preset.defaultColor);
     const bodySize = el.calloutData.fontSizePt ?? 10;
+    const fillOpacity = el.fillOpacity ?? 1;
+    const bgColor =
+      el.fillColor === 'transparent'
+        ? undefined
+        : hexToRgb(el.fillColor || preset.bgTint);
     pdfPage.drawRectangle({
       x,
       y,
       width: w,
       height: h,
-      color: hexToRgb(preset.bgTint),
+      color: bgColor,
+      opacity: opacity * fillOpacity,
       borderColor: accent,
       borderWidth: 1,
-      opacity,
+      borderOpacity: opacity,
     });
     pdfPage.drawText(toWinAnsiSafe(el.calloutData.title || preset.label), {
       x: x + 8,

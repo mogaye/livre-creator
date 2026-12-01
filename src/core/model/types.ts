@@ -412,6 +412,7 @@ export interface CanvasElement {
   anchorType: 'page' | 'block';
   anchorBlockId?: string;
   fillColor?: string;
+  fillOpacity?: number;
   strokeColor?: string;
   strokeWidthPt?: number;
   strokeStyle?: 'solid' | 'dashed' | 'dotted';

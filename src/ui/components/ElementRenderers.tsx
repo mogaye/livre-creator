@@ -56,9 +56,30 @@ export function renderRunsInline(runs: TextRun[]): React.ReactNode {
   });
 }
 
+export function colorWithOpacity(color: string | undefined, opacity = 1, fallback = '#FFFFFF'): string {
+  const c = color || fallback;
+  if (c === 'transparent' || opacity <= 0) return 'transparent';
+  if (opacity >= 0.999) return c;
+  const hex = c.replace('#', '').trim();
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    const r = Number.parseInt(hex[0] + hex[0], 16);
+    const g = Number.parseInt(hex[1] + hex[1], 16);
+    const b = Number.parseInt(hex[2] + hex[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    const r = Number.parseInt(hex.slice(0, 2), 16);
+    const g = Number.parseInt(hex.slice(2, 4), 16);
+    const b = Number.parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  }
+  return c;
+}
+
 export const ShapeSvgRenderer: React.FC<{
   kind: ShapeKind;
   fill?: string;
+  fillOpacity?: number;
   stroke?: string;
   strokeWidthPt?: number;
   strokeStyle?: 'solid' | 'dashed' | 'dotted';
@@ -66,15 +87,18 @@ export const ShapeSvgRenderer: React.FC<{
 }> = ({
   kind,
   fill = '#DBEAFE',
+  fillOpacity = 1,
   stroke = '#2563EB',
   strokeWidthPt = 1.5,
   strokeStyle = 'solid',
   borderRadiusMm = 2,
 }) => {
   const dash = strokeStyle === 'dashed' ? '6 4' : strokeStyle === 'dotted' ? '2 3' : undefined;
+  const effectiveStroke = stroke === 'transparent' || strokeWidthPt <= 0 ? 'none' : stroke;
   const common = {
     fill: fill === 'transparent' ? 'none' : fill,
-    stroke: stroke === 'transparent' ? 'none' : stroke,
+    fillOpacity: fill === 'transparent' ? 0 : fillOpacity,
+    stroke: effectiveStroke,
     strokeWidth: strokeWidthPt * 1.3,
     strokeDasharray: dash,
     vectorEffect: 'non-scaling-stroke' as const,
@@ -217,8 +241,16 @@ export const ShapeSvgRenderer: React.FC<{
     case 'cycle-ring':
       body = (
         <>
-          <circle cx="50" cy="50" r="42" fill="none" stroke={stroke} strokeWidth={strokeWidthPt * 3} strokeDasharray="48 16" />
-          <polygon points="88,36 97,52 78,52" fill={stroke} />
+          <circle
+            cx="50"
+            cy="50"
+            r="42"
+            fill="none"
+            stroke={effectiveStroke}
+            strokeWidth={Math.max(2, strokeWidthPt * 3)}
+            strokeDasharray={dash || '48 16'}
+          />
+          <polygon points="88,36 97,52 78,52" fill={effectiveStroke} />
         </>
       );
       break;
@@ -226,15 +258,15 @@ export const ShapeSvgRenderer: React.FC<{
       body = (
         <>
           <polygon points="50,6 94,92 6,92" {...common} />
-          <line x1="34" y1="36" x2="66" y2="36" stroke={stroke} strokeWidth={1.5} />
-          <line x1="20" y1="64" x2="80" y2="64" stroke={stroke} strokeWidth={1.5} />
+          <line x1="34" y1="36" x2="66" y2="36" stroke={effectiveStroke} strokeWidth={Math.max(1, strokeWidthPt)} strokeDasharray={dash} />
+          <line x1="20" y1="64" x2="80" y2="64" stroke={effectiveStroke} strokeWidth={Math.max(1, strokeWidthPt)} strokeDasharray={dash} />
         </>
       );
       break;
     case 'timeline-node':
       body = (
         <>
-          <line x1="6" y1="50" x2="94" y2="50" stroke={stroke} strokeWidth={3} />
+          <line x1="6" y1="50" x2="94" y2="50" stroke={effectiveStroke} strokeWidth={Math.max(1.5, strokeWidthPt * 1.5)} strokeDasharray={dash} />
           <circle cx="22" cy="50" r="10" {...common} />
           <circle cx="50" cy="50" r="10" {...common} />
           <circle cx="78" cy="50" r="10" {...common} />
@@ -242,10 +274,10 @@ export const ShapeSvgRenderer: React.FC<{
       );
       break;
     case 'rounded-rect':
-      body = <rect x="3" y="3" width="94" height="94" rx={Math.min(24, borderRadiusMm * 2.5)} {...common} />;
+      body = <rect x="3" y="3" width="94" height="94" rx={Math.min(45, Math.max(4, borderRadiusMm * 2.5))} {...common} />;
       break;
     default:
-      body = <rect x="3" y="3" width="94" height="94" rx={0} {...common} />;
+      body = <rect x="3" y="3" width="94" height="94" rx={borderRadiusMm > 0 ? Math.min(45, borderRadiusMm * 2.5) : 0} {...common} />;
   }
 
   return (
@@ -262,11 +294,13 @@ export const CalloutCardRenderer: React.FC<{
   stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
   color?: string;
   bgColorOverride?: string;
+  fillOpacity?: number;
   fontSizePt?: number;
-}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fontSizePt = 10 }) => {
+}> = ({ variant, title, runs, stylePreset, color, bgColorOverride, fillOpacity = 1, fontSizePt = 10 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
-  const bg = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
+  const bgRaw = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
+  const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
 
   const containerStyle: React.CSSProperties =
     stylePreset === 'filled'
