@@ -152,13 +152,13 @@ export const PageViewport: React.FC = () => {
   };
 
   return (
-    <main className="flex-1 flex flex-col min-w-0 bg-[var(--bs-canvas)] relative overflow-hidden">
+    <main className="flex-1 flex flex-col min-w-0 bs-edit-canvas relative overflow-hidden">
       {/* Règle horizontale graduée (mm, cm ou pt) */}
       {preferences.showRulers && preferences.viewMode !== 'flow' && activePage && (
         <div
           data-testid="bs-ruler"
           data-unit={preferences.unit}
-          className="no-print h-5 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none relative"
+          className="no-print h-5 border-b bs-edit-bar flex items-center justify-center px-8 overflow-hidden shrink-0 select-none relative"
         >
           <span className="absolute left-2 text-[8.5px] font-bold uppercase text-[var(--bs-muted)]">
             {preferences.unit}
@@ -374,13 +374,13 @@ export const PageViewport: React.FC = () => {
       </div>
 
       {/* Barre d'état inférieure avec format de page et contrôle zoom / dézoom */}
-      <footer className="no-print h-9 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-4 sm:px-6 flex items-center justify-between gap-3 text-xs text-[var(--bs-muted)] shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-          <span className="whitespace-nowrap">
+      <footer className="no-print h-10 border-t bs-edit-bar px-3 sm:px-5 flex items-center justify-between gap-2 text-xs text-[var(--bs-muted)] shrink-0 overflow-x-auto bs-no-scrollbar">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+          <span className="whitespace-nowrap font-editorial-mono">
             Page <strong className="text-[var(--bs-text)]">{activePageIndex + 1}</strong> / {layout.pages.length}
           </span>
           {activePage && activeSection && (
-            <div className="flex items-center gap-1 bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] rounded-lg px-1.5 py-0.5 shrink-0">
+            <div className="flex items-center gap-1 bs-edit-inset rounded-xl px-2 py-0.5 shrink-0">
               <select
                 aria-label="Format de page"
                 title="Changer le format de la page"
@@ -444,13 +444,13 @@ export const PageViewport: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <span className="hidden lg:inline">{layout.wordCount} mots</span>
-          <span className="hidden xl:inline">{layout.characterCount} caractères</span>
+          <span className="hidden lg:inline whitespace-nowrap font-editorial-mono">{layout.wordCount} mots</span>
+          <span className="hidden 2xl:inline whitespace-nowrap font-editorial-mono">{layout.characterCount} caractères</span>
 
           <div
             role="group"
             aria-label="Contrôles de zoom de la feuille"
-            className="flex items-center gap-1 bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] rounded-lg px-1.5 py-0.5"
+            className="flex items-center gap-1 bs-edit-inset rounded-xl px-1.5 py-0.5 shrink-0"
           >
             <button
               type="button"
@@ -458,7 +458,7 @@ export const PageViewport: React.FC = () => {
               disabled={preferences.zoom <= MIN_ZOOM + 0.001}
               aria-label="Dézoomer"
               title="Dézoomer (Ctrl+-)"
-              className="p-1 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
+              className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
@@ -472,7 +472,7 @@ export const PageViewport: React.FC = () => {
               step={5}
               value={zoomPct}
               onChange={(e) => setZoom(Number(e.target.value) / 100)}
-              className="hidden sm:block w-20 md:w-24 accent-blue-600 cursor-pointer"
+              className="hidden sm:block w-16 md:w-20 accent-blue-600 cursor-pointer"
             />
 
             <button
@@ -481,7 +481,7 @@ export const PageViewport: React.FC = () => {
               disabled={preferences.zoom >= MAX_ZOOM - 0.001}
               aria-label="Zoomer"
               title="Zoomer (Ctrl++)"
-              className="p-1 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
+              className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -491,7 +491,7 @@ export const PageViewport: React.FC = () => {
               title="Choisir un niveau de zoom"
               value={zoomPct}
               onChange={(e) => setZoom(Number(e.target.value) / 100)}
-              className="px-1.5 py-0.5 rounded bg-[var(--bs-surface)] border border-[var(--bs-border)] text-[11px] font-semibold text-[var(--bs-text)] outline-none cursor-pointer"
+              className="px-1.5 py-0.5 rounded-lg bs-edit-btn text-[11px] font-semibold text-[var(--bs-text)] outline-none cursor-pointer"
             >
               {presetValues.map((pct) => (
                 <option key={pct} value={pct}>
@@ -505,10 +505,10 @@ export const PageViewport: React.FC = () => {
               onClick={() => resetZoom()}
               aria-label="Réinitialiser le zoom à 100%"
               title="Taille réelle 100% (Ctrl+0)"
-              className={`hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${
+              className={`hidden md:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[11px] font-medium transition ${
                 zoomPct === 100
-                  ? 'bg-blue-600 text-white'
-                  : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
+                  ? 'bs-edit-primary'
+                  : 'hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)]'
               }`}
             >
               <RotateCcw className="w-3 h-3" />
@@ -520,7 +520,7 @@ export const PageViewport: React.FC = () => {
               onClick={handleFitWidth}
               aria-label="Ajuster la feuille à la largeur"
               title="Ajuster la feuille à la largeur de l'écran"
-              className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium hover:bg-[var(--bs-surface)] text-[var(--bs-text)] transition"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)] transition"
             >
               <Maximize2 className="w-3 h-3" />
               Ajuster

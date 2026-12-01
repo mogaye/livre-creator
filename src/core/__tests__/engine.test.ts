@@ -23,7 +23,13 @@ import {
   searchInDocument,
 } from '../editorial/editorialTools';
 import { autoFixTypography, runPreflightCheck } from '../preflight/preflightEngine';
-import { generateStructuredBook, PROJECT_TEMPLATES } from '../templates/templates';
+import {
+  generateStructuredBook,
+  PAGE_TEMPLATE_PRESETS,
+  PROJECT_CATEGORIES,
+  PROJECT_TEMPLATES,
+} from '../templates/templates';
+import { BOOK_TYPE_PROFILES, getBookTypeProfile } from '../editorial/bookTypeProfiles';
 import { exportDocumentToPdfBytes, toWinAnsiSafe } from '../export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../export/docxExporter';
 import { csvToBookDocument, markdownOrTextToBookDocument } from '../import/documentImporter';
@@ -343,3 +349,50 @@ describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
     expect(outPdf.getPageCount()).toBe(8);
   });
 });
+
+describe('BookStudio Adaptive Book-Type Profiles', () => {
+  it('provides distinct tailored interfaces for all 12 categories and excludes pedagogy where inappropriate', () => {
+    const presetIds = new Set(PAGE_TEMPLATE_PRESETS.map((p) => p.id));
+    const workspaceLabels = new Set<string>();
+
+    for (const cat of PROJECT_CATEGORIES) {
+      const profile = getBookTypeProfile(cat.id);
+      expect(profile.category).toBe(cat.id);
+      expect(profile.ribbonTabs.length).toBeGreaterThanOrEqual(8);
+      expect(profile.sidebarTabs.length).toBeGreaterThanOrEqual(4);
+      expect(profile.aiActions.length).toBeGreaterThanOrEqual(4);
+      expect(workspaceLabels.has(profile.workspaceLabel)).toBe(false);
+      workspaceLabels.add(profile.workspaceLabel);
+
+      for (const tplId of profile.pageTemplateIds) {
+        expect(presetIds.has(tplId)).toBe(true);
+      }
+    }
+
+    // Littérature : pas d'encadrés scolaires ni d'outils exercices
+    const lit = BOOK_TYPE_PROFILES.litterature;
+    expect(lit.showPedagogy).toBe(false);
+    expect(lit.calloutVariants).toHaveLength(0);
+    expect(lit.insertionBlocks.showLiteraryInserts).toBe(true);
+    expect(lit.aiActions).not.toContain('create-exercise');
+    expect(lit.aiActions).not.toContain('create-revision-sheet');
+    expect(lit.ribbonTabs).not.toContain('dessin');
+
+    // Présentations visuelles : Diapos + Animation, sans encadrés scolaires
+    const pres = BOOK_TYPE_PROFILES['presentations-visuelles'];
+    expect(pres.showPedagogy).toBe(false);
+    expect(pres.pagesTabLabel).toBe('Diapos');
+    expect(pres.ribbonTabs).toContain('animation');
+    expect(pres.calloutVariants).toHaveLength(0);
+    expect(pres.aiActions).not.toContain('create-exercise');
+
+    // Livres scolaires : pédagogie complète active
+    const school = BOOK_TYPE_PROFILES['livres-scolaires'];
+    expect(school.showPedagogy).toBe(true);
+    expect(school.calloutVariants).toContain('retenir');
+    expect(school.calloutVariants).toContain('exercice');
+    expect(school.aiActions).toContain('create-exercise');
+    expect(school.aiActions).toContain('create-revision-sheet');
+  });
+});
+

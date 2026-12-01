@@ -179,6 +179,8 @@ export const SideToolPanel: React.FC = () => {
   const {
     doc,
     layout,
+    bookProfile,
+    showAllTools,
     activePageIndex,
     selectedBlockId,
     setSelectedBlockId,
@@ -299,6 +301,7 @@ export const SideToolPanel: React.FC = () => {
 
   const insertCalloutElement = (variant: CalloutVariant) => {
     const preset = CALLOUT_PRESETS[variant];
+    const customLabel = (!showAllTools && bookProfile.calloutLabelOverrides[variant]) || preset.label;
     if (insertCalloutInline) {
       insertBlockAfter(
         selectedBlock?.id ?? null,
@@ -308,10 +311,10 @@ export const SideToolPanel: React.FC = () => {
           chapterId: selectedBlock?.chapterId,
           type: 'callout',
           styleId: 'callout',
-          runs: [{ text: `Contenu de l’encadré « ${preset.label} ». Modifiez ce texte librement.` }],
-          callout: { variant, title: preset.label, stylePreset: 'accent-left', fontSizePt: 10 },
+          runs: [{ text: `Contenu du bloc « ${customLabel} ». Modifiez ce texte librement.` }],
+          callout: { variant, title: customLabel, stylePreset: 'accent-left', fontSizePt: 10 },
         },
-        `Encadré ${preset.label}`
+        `Bloc ${customLabel}`
       );
       return;
     }
@@ -321,7 +324,7 @@ export const SideToolPanel: React.FC = () => {
         pageIndex: activePageIndex,
         pageId: activePage?.id ?? 'page-1',
         type: 'callout',
-        layerName: `Encadré ${preset.label}`,
+        layerName: customLabel,
         xMm: 24 + (pageElemCount % 3) * 6,
         yMm: 45 + (pageElemCount % 5) * 18,
         widthMm: 155,
@@ -335,13 +338,13 @@ export const SideToolPanel: React.FC = () => {
         anchorType: 'page',
         calloutData: {
           variant,
-          title: preset.label,
+          title: customLabel,
           runs: [{ text: 'Double-cliquez pour modifier ce texte. Glissez les poignées pour redimensionner ou déplacer librement.' }],
           stylePreset: 'accent-left',
           fontSizePt: 10,
         },
       },
-      `Encadré libre ${preset.label}`
+      `Encadré libre ${customLabel}`
     );
   };
 
@@ -574,6 +577,17 @@ export const SideToolPanel: React.FC = () => {
       label
     );
   };
+
+  const visibleQuickStyles = showAllTools
+    ? (['heading-1', 'heading-2', 'heading-3', 'body', 'quote', 'note'] as const)
+    : bookProfile.quickStyleIds;
+  const visibleCallouts = showAllTools
+    ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
+    : bookProfile.calloutVariants;
+  const visibleTemplates = showAllTools
+    ? PAGE_TEMPLATE_PRESETS
+    : PAGE_TEMPLATE_PRESETS.filter((p) => bookProfile.pageTemplateIds.includes(p.id));
+  const blkCfg = bookProfile.insertionBlocks;
 
   return (
     <div className="space-y-3.5 text-xs">
@@ -896,9 +910,12 @@ export const SideToolPanel: React.FC = () => {
 
           <SideSection title="Styles rapides">
             <div className="grid grid-cols-2 gap-1.5">
-              {(['heading-1', 'heading-2', 'heading-3', 'body', 'quote', 'note'] as const).map((sid) => {
+              {visibleQuickStyles.map((sid) => {
                 const st = doc.styles[sid];
                 if (!st) return null;
+                const customStyleLabel =
+                  (!showAllTools && bookProfile.quickStyleLabels[sid]) ||
+                  `${st.name.split(' ')[0]} ${st.role.startsWith('heading') ? st.role.slice(-1) : ''}`.trim();
                 return (
                   <SideBtn
                     key={sid}
@@ -926,12 +943,81 @@ export const SideToolPanel: React.FC = () => {
                       }
                     }}
                   >
-                    {st.name.split(' ')[0]} {st.role.startsWith('heading') ? st.role.slice(-1) : ''}
+                    <span className="truncate">{customStyleLabel}</span>
                   </SideBtn>
                 );
               })}
             </div>
           </SideSection>
+
+          {!showAllTools && blkCfg.showLiteraryInserts && (
+            <SideSection title="Écriture littéraire">
+              <div className="grid grid-cols-2 gap-1.5">
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'body',
+                        align: 'center',
+                        runs: [{ text: '* * *' }],
+                      },
+                      'Séparation de scène'
+                    )
+                  }
+                >
+                  Séparation (* * *)
+                </SideBtn>
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'quote',
+                        runs: [{ text: '« Citation ou épigraphe… »', italic: true }],
+                      },
+                      'Citation / Épigraphe'
+                    )
+                  }
+                >
+                  Épigraphe
+                </SideBtn>
+              </div>
+            </SideSection>
+          )}
+
+          {!showAllTools && blkCfg.showColumnToggle && (
+            <SideSection title="Colonnes rédaction">
+              <div className="grid grid-cols-3 gap-1.5">
+                {([1, 2, 3] as const).map((cols) => (
+                  <SideBtn
+                    key={cols}
+                    active={activeSection.columns === cols}
+                    onClick={() => updateSection({ columns: cols }, `${cols} colonne(s)`)}
+                    className="justify-center"
+                  >
+                    {cols} col
+                  </SideBtn>
+                ))}
+              </div>
+            </SideSection>
+          )}
+
+          {!showAllTools && blkCfg.showSlideLauncher && (
+            <SideSection title="Diaporama">
+              <SideBtn className="w-full justify-center" onClick={() => setActiveModal('presentation')}>
+                <Play className="w-3.5 h-3.5 text-rose-600" /> Lancer le diaporama
+              </SideBtn>
+            </SideSection>
+          )}
 
           <SideSection title="Édition">
             <SideBtn className="w-full justify-center" onClick={() => setActiveModal('find-replace')}>
@@ -993,84 +1079,198 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Blocs libres & Médias">
-            <div className="grid grid-cols-2 gap-1.5">
-              <SideBtn onClick={() => insertFreeTextBox(false)}>
-                <Square className="w-3.5 h-3.5" /> Zone de texte
-              </SideBtn>
-              <SideBtn onClick={() => insertFreeTextBox(true)}>
-                <Type className="w-3.5 h-3.5" /> Texte sans contour
-              </SideBtn>
-              <SideBtn onClick={() => imageUploadRef.current?.click()}>
-                <ImageIcon className="w-3.5 h-3.5" /> Image
-              </SideBtn>
-              <SideBtn onClick={() => insertTable(false, 'academic')}>
-                <Table2 className="w-3.5 h-3.5" /> Tableau
-              </SideBtn>
-              <SideBtn onClick={() => insertChart('column', 'Comparatif')}>
-                <BarChart3 className="w-3.5 h-3.5" /> Graphique
-              </SideBtn>
-              <SideBtn onClick={() => setActiveModal('equation')}>
-                <Sigma className="w-3.5 h-3.5" /> Équation
-              </SideBtn>
-              <SideBtn
-                className="col-span-2 justify-center"
-                onClick={() =>
-                  addCanvasElement(
-                    {
-                      id: createId('bar'),
-                      pageIndex: activePageIndex,
-                      pageId: activePage?.id ?? 'page-1',
-                      type: 'barcode',
-                      layerName: 'Code-barres ISBN',
-                      xMm: 130,
-                      yMm: 225,
-                      widthMm: 52,
-                      heightMm: 24,
-                      rotationDeg: 0,
-                      zIndex: doc.elements.length + 1,
-                      opacity: 1,
-                      locked: false,
-                      visible: true,
-                      wrapMode: 'in-front',
-                      anchorType: 'page',
-                      barcodeData: {
-                        isbn: doc.cover.isbn || '978-2-1234-5678-9',
-                        price: '',
-                        showText: true,
-                      },
-                    },
-                    'Insertion code-barres ISBN'
-                  )
-                }
-              >
-                Code-barres ISBN
-              </SideBtn>
-            </div>
-          </SideSection>
+          {(showAllTools ||
+            blkCfg.showFreeText ||
+            blkCfg.showImage ||
+            blkCfg.showTable ||
+            blkCfg.showChart ||
+            blkCfg.showEquation ||
+            blkCfg.showIsbn ||
+            blkCfg.showSlideLauncher) && (
+            <SideSection title="Blocs libres & Médias">
+              <div className="grid grid-cols-2 gap-1.5">
+                {(showAllTools || blkCfg.showFreeText) && (
+                  <>
+                    <SideBtn onClick={() => insertFreeTextBox(false)}>
+                      <Square className="w-3.5 h-3.5" /> Zone de texte
+                    </SideBtn>
+                    <SideBtn onClick={() => insertFreeTextBox(true)}>
+                      <Type className="w-3.5 h-3.5" /> Texte sans contour
+                    </SideBtn>
+                  </>
+                )}
+                {(showAllTools || blkCfg.showImage) && (
+                  <SideBtn onClick={() => imageUploadRef.current?.click()}>
+                    <ImageIcon className="w-3.5 h-3.5" /> Image
+                  </SideBtn>
+                )}
+                {(showAllTools || blkCfg.showTable) && (
+                  <SideBtn onClick={() => insertTable(false, 'academic')}>
+                    <Table2 className="w-3.5 h-3.5" /> Tableau
+                  </SideBtn>
+                )}
+                {(showAllTools || blkCfg.showChart) && (
+                  <SideBtn onClick={() => insertChart('column', 'Comparatif')}>
+                    <BarChart3 className="w-3.5 h-3.5" /> Graphique
+                  </SideBtn>
+                )}
+                {(showAllTools || blkCfg.showEquation) && (
+                  <SideBtn onClick={() => setActiveModal('equation')}>
+                    <Sigma className="w-3.5 h-3.5" /> Équation
+                  </SideBtn>
+                )}
+                {blkCfg.showSlideLauncher && (
+                  <SideBtn className="col-span-2 justify-center" onClick={() => setActiveModal('presentation')}>
+                    <Play className="w-3.5 h-3.5 text-rose-600" /> Lancer le diaporama
+                  </SideBtn>
+                )}
+                {(showAllTools || blkCfg.showIsbn) && (
+                  <SideBtn
+                    className="col-span-2 justify-center"
+                    onClick={() =>
+                      addCanvasElement(
+                        {
+                          id: createId('bar'),
+                          pageIndex: activePageIndex,
+                          pageId: activePage?.id ?? 'page-1',
+                          type: 'barcode',
+                          layerName: 'Code-barres ISBN',
+                          xMm: 130,
+                          yMm: 225,
+                          widthMm: 52,
+                          heightMm: 24,
+                          rotationDeg: 0,
+                          zIndex: doc.elements.length + 1,
+                          opacity: 1,
+                          locked: false,
+                          visible: true,
+                          wrapMode: 'in-front',
+                          anchorType: 'page',
+                          barcodeData: {
+                            isbn: doc.cover.isbn || '978-2-1234-5678-9',
+                            price: '',
+                            showText: true,
+                          },
+                        },
+                        'Insertion code-barres ISBN'
+                      )
+                    }
+                  >
+                    Code-barres ISBN
+                  </SideBtn>
+                )}
+              </div>
+            </SideSection>
+          )}
 
-          <SideSection title="Encadrés pédagogiques">
-            <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] pb-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={insertCalloutInline}
-                onChange={(e) => setInsertCalloutInline(e.target.checked)}
-              />
-              Ancrer dans le flux texte (sinon libre &amp; déplaçable)
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(Object.keys(CALLOUT_PRESETS) as CalloutVariant[]).map((v) => (
-                <SideBtn key={v} onClick={() => insertCalloutElement(v)}>
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }} />
-                  <span className="truncate">{CALLOUT_PRESETS[v].label}</span>
+          {(showAllTools || blkCfg.showLiteraryInserts) && (
+            <SideSection title="Éléments littéraires">
+              <div className="grid grid-cols-2 gap-1.5">
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'quote',
+                        runs: [{ text: '« Épigraphe ou citation littéraire… »', italic: true }],
+                      },
+                      'Épigraphe / Citation'
+                    )
+                  }
+                >
+                  Épigraphe / Citation
                 </SideBtn>
-              ))}
-            </div>
-          </SideSection>
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'body',
+                        align: 'center',
+                        runs: [{ text: '* * *' }],
+                      },
+                      'Séparation de scène'
+                    )
+                  }
+                >
+                  Séparation (* * *)
+                </SideBtn>
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'note',
+                        runs: [{ text: 'Note de l’auteur : …', italic: true }],
+                      },
+                      'Note de l’auteur'
+                    )
+                  }
+                >
+                  Note de l’auteur
+                </SideBtn>
+                <SideBtn
+                  onClick={() =>
+                    insertBlockAfter(
+                      selectedBlock?.id ?? null,
+                      {
+                        id: createId('blk'),
+                        sectionId: activeSection.id,
+                        chapterId: selectedBlock?.chapterId,
+                        type: 'paragraph',
+                        styleId: 'body',
+                        align: 'center',
+                        runs: [{ text: 'À…', italic: true }],
+                      },
+                      'Dédicace'
+                    )
+                  }
+                >
+                  Dédicace
+                </SideBtn>
+              </div>
+            </SideSection>
+          )}
+
+          {visibleCallouts.length > 0 && (
+            <SideSection title={showAllTools ? 'Tous les encadrés' : bookProfile.calloutSectionTitle}>
+              <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] pb-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={insertCalloutInline}
+                  onChange={(e) => setInsertCalloutInline(e.target.checked)}
+                />
+                Ancrer dans le flux texte (sinon libre &amp; déplaçable)
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {visibleCallouts.map((v) => {
+                  const label = (!showAllTools && bookProfile.calloutLabelOverrides[v]) || CALLOUT_PRESETS[v].label;
+                  return (
+                    <SideBtn key={v} onClick={() => insertCalloutElement(v)}>
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }} />
+                      <span className="truncate">{label}</span>
+                    </SideBtn>
+                  );
+                })}
+              </div>
+            </SideSection>
+          )}
 
           <SideSection title="Modèles de pages">
             <div className="space-y-1.5">
-              {PAGE_TEMPLATE_PRESETS.map((preset) => (
+              {visibleTemplates.map((preset) => (
                 <SideBtn
                   key={preset.id}
                   className="w-full justify-start"

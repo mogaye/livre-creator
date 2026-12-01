@@ -38,7 +38,7 @@ const BookStudioShell: React.FC = () => {
   const leftOpen = preferences.leftPanelOpen ?? true;
   const rightOpen = preferences.rightPanelOpen ?? true;
   const leftWidth = preferences.leftPanelWidthPx ?? 244;
-  const rightWidth = preferences.rightPanelWidthPx ?? 264;
+  const rightWidth = preferences.rightPanelWidthPx ?? 276;
 
   const startResizeLeft = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -88,7 +88,7 @@ const BookStudioShell: React.FC = () => {
       {screen === 'dashboard' ? (
         <Dashboard />
       ) : (
-        <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bs-bg)] text-[var(--bs-text)]">
+        <div className="h-screen w-screen flex flex-col overflow-hidden bs-edit-shell">
           <TopBar
             showLeftPanel={leftOpen}
             onToggleLeftPanel={() => updatePreferences({ leftPanelOpen: !leftOpen })}
@@ -100,16 +100,16 @@ const BookStudioShell: React.FC = () => {
           <Ribbon />
 
           {/* Raccourcis panneaux mobiles */}
-          <div className="no-print md:hidden flex items-center justify-between px-3 py-1 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs">
+          <div className="no-print md:hidden flex items-center justify-between px-3 py-1.5 border-b bs-edit-bar text-xs">
             <button
               onClick={() => updatePreferences({ leftPanelOpen: !leftOpen })}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bs-edit-btn"
             >
               <PanelLeft className="w-3.5 h-3.5" /> {leftOpen ? 'Masquer nav.' : 'Navigation'}
             </button>
             <button
               onClick={() => updatePreferences({ rightPanelOpen: !rightOpen })}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bs-edit-btn"
             >
               {rightOpen ? 'Masquer prop.' : 'Propriétés'} <PanelRight className="w-3.5 h-3.5" />
             </button>
@@ -131,11 +131,11 @@ const BookStudioShell: React.FC = () => {
                 />
               </>
             ) : (
-              <div className="no-print hidden md:flex flex-col items-center py-3 w-8 border-r border-[var(--bs-border)] bg-[var(--bs-surface)] shrink-0">
+              <div className="no-print hidden md:flex flex-col items-center py-3 w-9 border-r bs-edit-panel shrink-0">
                 <button
                   onClick={() => updatePreferences({ leftPanelOpen: true })}
                   title="Déplier le panneau de navigation"
-                  className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+                  className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -149,7 +149,7 @@ const BookStudioShell: React.FC = () => {
               <>
                 <div
                   onPointerDown={startResizeRight}
-                  onDoubleClick={() => updatePreferences({ rightPanelWidthPx: 264 })}
+                  onDoubleClick={() => updatePreferences({ rightPanelWidthPx: 276 })}
                   title="Glisser pour redimensionner le panneau droit (double-clic : réinitialiser)"
                   className="no-print hidden md:block w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-blue-500/35 active:bg-blue-600 transition-colors z-20"
                 />
@@ -159,11 +159,11 @@ const BookStudioShell: React.FC = () => {
                 />
               </>
             ) : (
-              <div className="no-print hidden md:flex flex-col items-center py-3 w-8 border-l border-[var(--bs-border)] bg-[var(--bs-surface)] shrink-0">
+              <div className="no-print hidden md:flex flex-col items-center py-3 w-9 border-l bs-edit-panel shrink-0">
                 <button
                   onClick={() => updatePreferences({ rightPanelOpen: true })}
                   title="Déplier le panneau des propriétés"
-                  className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+                  className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>

@@ -21,6 +21,7 @@ const AI_ACTIONS: { id: AIActionType; label: string; group: 'Rédaction' | 'Édi
 export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const {
     doc,
+    bookProfile,
     layout,
     activePageIndex,
     selectedBlockId,
@@ -32,10 +33,21 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
     showToast,
   } = useBookStudio();
 
+  const visibleActions = bookProfile.aiActions
+    .map((id) => {
+      const base = AI_ACTIONS.find((a) => a.id === id);
+      if (!base) return null;
+      return {
+        ...base,
+        label: bookProfile.aiActionLabels[id] ?? base.label,
+      };
+    })
+    .filter((a): a is { id: AIActionType; label: string; group: 'Rédaction' | 'Éditorial' | 'Graphique' } => Boolean(a));
+
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId);
   const initialSource = selectedBlock ? getPlainTextFromRuns(selectedBlock.runs) : doc.title;
 
-  const [action, setAction] = useState<AIActionType>('develop');
+  const [action, setAction] = useState<AIActionType>(() => visibleActions[0]?.id ?? 'develop');
   const [promptInput, setPromptInput] = useState(initialSource);
   const [loading, setLoading] = useState(false);
   const [proposal, setProposal] = useState<AIProposal | null>(null);
@@ -127,103 +139,136 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
     onClose();
   };
 
+  const activeMeta = visibleActions.find((a) => a.id === action) ?? visibleActions[0];
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
-      <div className="w-full max-w-3xl max-h-[90vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-7 py-4.5 border-b border-[var(--bs-border)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-violet-600" />
-            <div>
-              <h2 className="text-base font-bold">Assistant Intelligent Éditorial &amp; Graphique</h2>
-              <p className="text-xs text-[var(--bs-muted)] mt-0.5">
-                L’IA propose et prévisualise toujours ses suggestions : aucune modification silencieuse du livre.
+    <div className="fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden">
+        <div className="px-6 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bs-win-primary flex items-center justify-center shrink-0">
+              <Sparkles className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold truncate">Assistant Intelligent Éditorial &amp; Graphique</h2>
+              <p className="text-[11px] text-[var(--bs-muted)] truncate">
+                {bookProfile.workspaceLabel} — prévisualisation systématique avant toute insertion dans le livre
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="p-2 rounded-xl bs-win-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-            {AI_ACTIONS.map((a) => (
+        <div className="flex-1 overflow-y-auto p-6 text-xs space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Colonne gauche modèle Image 3 : Consigne, contexte & bouton d'action */}
+            <div className="lg:col-span-5 space-y-4">
+              <div>
+                <div className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                  {activeMeta?.group ?? 'Action IA'}
+                </div>
+                <h3 className="text-base font-bold mt-0.5">{activeMeta?.label}</h3>
+                <p className="text-[11px] text-[var(--bs-muted)] mt-1 leading-relaxed">
+                  {preferences.aiEndpoint && preferences.aiApiKey
+                    ? `Modèle externe configuré : ${preferences.aiModel || 'OpenAI-compatible'}`
+                    : 'Moteur éditorial local actif — ajustez le texte ci-dessous puis validez.'}
+                </p>
+              </div>
+
+              <label className="block">
+                <span className="font-semibold block mb-1.5">
+                  Texte source, thème du schéma ou consigne
+                </span>
+                <textarea
+                  rows={5}
+                  value={promptInput}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  placeholder="Collez un passage ou décrivez l’idée à développer / illustrer…"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35 resize-none leading-relaxed"
+                />
+              </label>
+
               <button
-                key={a.id}
-                onClick={() => setAction(a.id)}
-                className={`p-2 rounded-lg border text-left transition ${
-                  action === a.id
-                    ? 'border-violet-600 bg-violet-50 text-violet-800 dark:bg-violet-950/40 dark:text-violet-200 font-bold'
-                    : 'border-[var(--bs-border)] hover:border-violet-400'
-                }`}
+                type="button"
+                onClick={() => void handleRun()}
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-xl bs-win-primary font-semibold flex items-center justify-center gap-2"
               >
-                <div className="text-[9px] uppercase opacity-70">{a.group}</div>
-                <div className="leading-snug mt-0.5">{a.label}</div>
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+                Générer une proposition
               </button>
-            ))}
-          </div>
+            </div>
 
-          <label className="block">
-            <span className="font-semibold block mb-1">
-              Texte source, thème du schéma ou consigne
-            </span>
-            <textarea
-              rows={4}
-              value={promptInput}
-              onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Collez un passage ou décrivez l’idée à développer / illustrer…"
-              className="w-full px-3 py-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] outline-none focus:ring-2 focus:ring-violet-500/40"
-            />
-          </label>
-
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-[var(--bs-muted)]">
-              {preferences.aiEndpoint && preferences.aiApiKey
-                ? `Modèle externe configuré : ${preferences.aiModel || 'OpenAI-compatible'}`
-                : 'Mode moteur éditorial local actif (connecteur LLM optionnel dans Préférences)'}
-            </span>
-            <button
-              onClick={() => void handleRun()}
-              disabled={loading}
-              className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold flex items-center gap-1.5"
-            >
-              {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-              Générer une proposition
-            </button>
+            {/* Colonne droite modèle Image 3 : Grille matricielle avec tuile sélectionnée surélevée 3D */}
+            <div className="lg:col-span-7">
+              <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-3 gap-px p-px">
+                {visibleActions.map((a) => {
+                  const selected = action === a.id;
+                  return (
+                    <button
+                      type="button"
+                      key={a.id}
+                      onClick={() => setAction(a.id)}
+                      className={`p-4 min-h-[92px] flex flex-col items-center justify-center text-center gap-1.5 transition ${
+                        selected ? 'bs-win-tile-active' : 'bs-win-tile'
+                      }`}
+                    >
+                      <span
+                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          selected ? 'text-blue-100' : 'text-[var(--bs-muted)]'
+                        }`}
+                      >
+                        {a.group}
+                      </span>
+                      <div className="text-xs font-bold leading-snug">{a.label}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {proposal && (
-            <div className="rounded-xl border border-violet-300 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20 p-4 space-y-3">
+            <div className="bs-win-card rounded-2xl p-5 space-y-3">
               <div>
-                <div className="font-bold text-sm text-violet-800 dark:text-violet-200">{proposal.title}</div>
-                <div className="text-[11px] text-[var(--bs-muted)]">{proposal.explanation}</div>
+                <div className="font-bold text-sm text-blue-700 dark:text-blue-300">{proposal.title}</div>
+                <div className="text-[11px] text-[var(--bs-muted)] mt-0.5">{proposal.explanation}</div>
               </div>
 
               {proposal.suggestedIllustrationDataUrl ? (
                 <img
                   src={proposal.suggestedIllustrationDataUrl}
                   alt="Aperçu illustration IA"
-                  className="w-full max-h-64 object-contain rounded-lg border border-slate-200 bg-white"
+                  className="w-full max-h-64 object-contain rounded-xl border border-slate-200 bg-white"
                 />
               ) : (
                 <textarea
                   rows={6}
                   value={editedText}
                   onChange={(e) => setEditedText(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs leading-relaxed"
+                  className="w-full px-3.5 py-2.5 rounded-xl bs-win-inset text-xs leading-relaxed outline-none"
                 />
               )}
 
               <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setProposal(null)}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--bs-border)] font-semibold"
+                  className="px-4 py-2 rounded-xl bs-win-btn font-semibold"
                 >
                   Refuser
                 </button>
                 <button
+                  type="button"
                   onClick={handleAccept}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bs-win-primary font-semibold flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" /> Accepter et appliquer
                 </button>

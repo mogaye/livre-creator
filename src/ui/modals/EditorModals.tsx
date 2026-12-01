@@ -37,14 +37,14 @@ const ModalShell: React.FC<{ title: string; subtitle?: string; onClose: () => vo
   maxW = 'max-w-3xl',
   children,
 }) => (
-  <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-6">
-    <div className={`w-full ${maxW} max-h-[88vh] rounded-3xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-2xl flex flex-col overflow-hidden`}>
-      <div className="px-7 py-4.5 border-b border-[var(--bs-border)] flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-bold">{title}</h2>
-          {subtitle && <p className="text-xs text-[var(--bs-muted)] mt-0.5">{subtitle}</p>}
+  <div className="fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-4 sm:p-6">
+    <div className={`w-full ${maxW} max-h-[88vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden`}>
+      <div className="px-6 sm:px-7 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold truncate">{title}</h2>
+          {subtitle && <p className="text-xs text-[var(--bs-muted)] mt-0.5 truncate">{subtitle}</p>}
         </div>
-        <button onClick={onClose} className="p-2 rounded-xl hover:bg-[var(--bs-surface-alt)] transition">
+        <button type="button" onClick={onClose} aria-label="Fermer la fenêtre" className="p-2 rounded-xl bs-win-btn shrink-0">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -81,7 +81,7 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Mot ou phrase…"
-                className="w-full pl-8 pr-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                className="w-full pl-8 pr-3 py-2 rounded-xl bs-win-inset outline-none"
               />
             </div>
           </label>
@@ -91,24 +91,24 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
               placeholder="Nouveau texte…"
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bs-win-card">
+          <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} />
             Respecter la casse
           </label>
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} />
             Mots entiers uniquement
           </label>
           <select
             value={scope}
             onChange={(e) => setScope(e.target.value as typeof scope)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            className="px-2.5 py-1.5 rounded-xl bs-win-inset outline-none"
           >
             <option value="all">Tout le document</option>
             <option value="chapter">Dans un chapitre</option>
@@ -119,7 +119,7 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <select
               value={chapterId}
               onChange={(e) => setChapterId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="px-2.5 py-1.5 rounded-xl bs-win-inset outline-none"
             >
               {doc.chapters.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -136,13 +136,13 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
               mutateDoc(() => res.doc, `Remplacer « ${query} »`);
               showToast(`${res.replacementsCount} occurrence(s) remplacée(s)`);
             }}
-            className="ml-auto px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40"
+            className="ml-auto px-3.5 py-1.5 rounded-xl bs-win-primary font-semibold disabled:opacity-40"
           >
             Tout remplacer ({matches.length})
           </button>
         </div>
 
-        <div className="border-t border-[var(--bs-border)] pt-3 space-y-1.5 max-h-64 overflow-y-auto">
+        <div className="pt-2 space-y-2 max-h-64 overflow-y-auto">
           <div className="font-bold text-[var(--bs-muted)]">{matches.length} résultat(s) trouvé(s)</div>
           {matches.map((m) => (
             <button
@@ -159,7 +159,7 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 document.getElementById(`bs-page-${m.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 onClose();
               }}
-              className="w-full text-left p-2.5 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 flex items-center justify-between gap-3"
+              className="w-full text-left p-3 rounded-2xl bs-win-card flex items-center justify-between gap-3"
             >
               <div>
                 <div className="font-semibold text-blue-600">
@@ -167,7 +167,7 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 </div>
                 <div className="text-[var(--bs-muted)] mt-0.5">{m.snippet}</div>
               </div>
-              <span className="text-[10px] font-semibold shrink-0">Atteindre →</span>
+              <span className="text-[10px] font-semibold shrink-0 px-2 py-1 rounded-lg bs-win-btn">Atteindre →</span>
             </button>
           ))}
         </div>
@@ -188,6 +188,7 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     selectedBlock?.equation?.latex ?? selectedEl?.equationData?.latex ?? '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'
   );
   const [label, setLabel] = useState(selectedBlock?.equation?.numberLabel ?? 'Éq. 1');
+  const [activeSymbol, setActiveSymbol] = useState('Fraction');
 
   const symbols = [
     ['Fraction', '\\frac{a}{b}'],
@@ -254,17 +255,26 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   return (
     <ModalShell title="Éditeur d’équations & symboles scientifiques" subtitle="Rendu KaTeX haute précision" onClose={onClose}>
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-1.5">
-          {symbols.map(([name, code]) => (
-            <button
-              key={name}
-              onClick={() => setLatex((prev) => `${prev} ${code}`.trim())}
-              className="px-2.5 py-1 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 font-medium"
-            >
-              <Sigma className="w-3 h-3 inline mr-1" />
-              {name}
-            </button>
-          ))}
+        <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-5 gap-[1px] p-[1px] overflow-visible">
+          {symbols.map(([name, code]) => {
+            const active = activeSymbol === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => {
+                  setActiveSymbol(name);
+                  setLatex((prev) => `${prev} ${code}`.trim());
+                }}
+                className={`px-2.5 py-2.5 font-semibold flex flex-col items-center justify-center gap-1 text-center relative ${
+                  active ? 'bs-win-tile-active' : 'bs-win-tile'
+                }`}
+              >
+                <Sigma className="w-3.5 h-3.5" />
+                <span className="text-[11px]">{name}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -273,7 +283,7 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <input
               value={latex}
               onChange={(e) => setLatex(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] font-mono"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none font-mono"
             />
           </label>
           <label className="block">
@@ -281,22 +291,22 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
           </label>
         </div>
 
-        <div className="h-20">
+        <div className="h-24 rounded-2xl bs-win-card p-3 flex items-center justify-center">
           <EquationRenderer latex={latex} numberLabel={label} />
         </div>
 
         <div className="flex justify-end gap-2">
           {!selectedBlock && !selectedEl && (
-            <button onClick={() => handleSave(true)} className="px-3.5 py-2 rounded-lg border border-[var(--bs-border)] font-semibold">
+            <button onClick={() => handleSave(true)} className="px-3.5 py-2 rounded-xl bs-win-btn font-semibold">
               Insérer comme objet libre
             </button>
           )}
-          <button onClick={() => handleSave(false)} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">
+          <button onClick={() => handleSave(false)} className="px-4 py-2 rounded-xl bs-win-primary font-semibold">
             {selectedBlock || selectedEl ? 'Mettre à jour' : 'Insérer dans le texte'}
           </button>
         </div>
@@ -360,33 +370,33 @@ export const TableEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
     <ModalShell title="Éditeur de tableau professionnel" subtitle="Ajoutez lignes/colonnes, triez les données et modifiez chaque cellule" onClose={onClose}>
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
-          <button onClick={addRow} className="px-3 py-1.5 rounded border border-[var(--bs-border)] font-semibold">
+          <button onClick={addRow} className="px-3 py-1.5 rounded-xl bs-win-btn font-semibold">
             + Ligne
           </button>
           <button
             onClick={() => table.rows.length > 1 && setTable({ ...table, rows: table.rows.slice(0, -1) })}
-            className="px-3 py-1.5 rounded border border-[var(--bs-border)]"
+            className="px-3 py-1.5 rounded-xl bs-win-btn"
           >
             - Dernière ligne
           </button>
-          <button onClick={addCol} className="px-3 py-1.5 rounded border border-[var(--bs-border)] font-semibold">
+          <button onClick={addCol} className="px-3 py-1.5 rounded-xl bs-win-btn font-semibold">
             + Colonne
           </button>
           <button
             onClick={() => (table.rows[0]?.length ?? 0) > 1 && setTable({ ...table, rows: table.rows.map((r) => r.slice(0, -1)) })}
-            className="px-3 py-1.5 rounded border border-[var(--bs-border)]"
+            className="px-3 py-1.5 rounded-xl bs-win-btn"
           >
             - Dernière col.
           </button>
-          <button onClick={() => sortRows(true)} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+          <button onClick={() => sortRows(true)} className="px-3 py-1.5 rounded-xl bs-win-btn">
             Trier A→Z
           </button>
-          <button onClick={() => sortRows(false)} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+          <button onClick={() => sortRows(false)} className="px-3 py-1.5 rounded-xl bs-win-btn">
             Trier Z→A
           </button>
         </div>
 
-        <div className="overflow-auto border border-[var(--bs-border)] rounded-lg p-2 bg-white">
+        <div className="overflow-auto bs-win-card rounded-2xl p-3 bg-white">
           <TableRenderer
             table={table}
             editable
@@ -400,10 +410,10 @@ export const TableEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
         </div>
 
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+          <button onClick={onClose} className="px-3.5 py-1.5 rounded-xl bs-win-btn font-semibold">
             Annuler
           </button>
-          <button onClick={save} className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold">
+          <button onClick={save} className="px-4 py-1.5 rounded-xl bs-win-primary font-semibold">
             Appliquer au tableau
           </button>
         </div>
@@ -440,7 +450,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <input
               value={chart.title}
               onChange={(e) => setChart({ ...chart, title: e.target.value })}
-              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
           </label>
           <label className="block">
@@ -448,7 +458,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <select
               value={chart.chartType}
               onChange={(e) => setChart({ ...chart, chartType: e.target.value as ChartType })}
-              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             >
               <option value="column">Colonnes</option>
               <option value="bar">Barres horizontales</option>
@@ -464,11 +474,11 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <input
               value={chart.labels.join(', ')}
               onChange={(e) => setChart({ ...chart, labels: e.target.value.split(',').map((s) => s.trim()) })}
-              className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
           </label>
           <div className="flex flex-wrap gap-3 text-[11px]">
-            <label className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={chart.showLegend !== false}
@@ -476,7 +486,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
               />
               Légende
             </label>
-            <label className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(chart.showValues)}
@@ -484,7 +494,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
               />
               Valeurs
             </label>
-            <label className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={chart.showGrid !== false}
@@ -494,7 +504,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
             </label>
           </div>
           {chart.series.map((s, idx) => (
-            <div key={s.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] space-y-1.5">
+            <div key={s.id} className="p-3 rounded-2xl bs-win-card space-y-2">
               <div className="flex items-center gap-2">
                 <input
                   value={s.name}
@@ -504,7 +514,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       series: chart.series.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
                     })
                   }
-                  className="flex-1 px-2 py-1 rounded border border-[var(--bs-border)]"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bs-win-inset outline-none"
                 />
                 <input
                   type="color"
@@ -524,7 +534,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       setChart({ ...chart, series: chart.series.filter((_, i) => i !== idx) });
                       setSeriesRaw((prev) => prev.filter((_, i) => i !== idx));
                     }}
-                    className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                    className="p-1.5 text-rose-600 rounded-lg bs-win-btn"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -552,7 +562,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   });
                 }}
                 placeholder="10, 20, 30, 40"
-                className="w-full px-2 py-1 rounded border border-[var(--bs-border)] font-mono"
+                className="w-full px-2.5 py-1.5 rounded-lg bs-win-inset outline-none font-mono"
               />
             </div>
           ))}
@@ -575,19 +585,19 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
               });
               setSeriesRaw((prev) => [...prev, defaultVals.join(', ')]);
             }}
-            className="w-full py-1.5 rounded-lg border border-dashed border-blue-500 text-blue-600 font-semibold hover:bg-blue-50/40"
+            className="w-full py-2 rounded-xl bs-win-btn text-blue-600 font-semibold"
           >
             + Ajouter une série
           </button>
         </div>
 
-        <div className="border border-[var(--bs-border)] rounded-xl p-3 bg-white h-72">
+        <div className="bs-win-card rounded-2xl p-4 bg-white h-72">
           <ChartSvgRenderer chart={chart} />
         </div>
       </div>
 
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--bs-border)]">
+        <button onClick={onClose} className="px-3.5 py-1.5 rounded-xl bs-win-btn font-semibold">
           Annuler
         </button>
         <button
@@ -595,7 +605,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
             updateCanvasElement(el.id, { chartData: chart }, 'Données graphique');
             onClose();
           }}
-          className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold"
+          className="px-4 py-1.5 rounded-xl bs-win-primary font-semibold"
         >
           Enregistrer le graphique
         </button>
@@ -617,14 +627,14 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
     >
       <div className="space-y-3">
         {issues.length === 0 ? (
-          <div className="p-8 text-center space-y-2">
+          <div className="p-8 text-center space-y-2 rounded-2xl bs-win-card">
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
             <div className="font-bold text-sm">Document prêt pour la publication !</div>
             <p className="text-[var(--bs-muted)]">Aucune erreur critique ni anomalie de mise en page détectée.</p>
           </div>
         ) : (
           issues.map((issue) => (
-            <div key={issue.id} className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] flex items-start justify-between gap-3">
+            <div key={issue.id} className="p-3.5 rounded-2xl bs-win-card flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 {issue.severity === 'error' ? (
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -642,7 +652,7 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1 shrink-0">
+              <div className="flex flex-col gap-1.5 shrink-0">
                 <button
                   onClick={() => {
                     setActivePageIndex(issue.pageIndex);
@@ -651,7 +661,7 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                     document.getElementById(`bs-page-${issue.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     onClose();
                   }}
-                  className="px-2.5 py-1 rounded bg-blue-600 text-white font-semibold text-[11px]"
+                  className="px-3 py-1.5 rounded-xl bs-win-primary font-semibold text-[11px]"
                 >
                   Atteindre
                 </button>
@@ -661,7 +671,7 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                       mutateDoc((prev) => applyPreflightFix(prev, issue), `Correction : ${issue.title}`);
                       showToast('Correction appliquée');
                     }}
-                    className="px-2.5 py-1 rounded border border-emerald-500 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-xl bs-win-btn text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] flex items-center gap-1"
                   >
                     <Wrench className="w-3 h-3" /> Corriger
                   </button>
@@ -669,7 +679,7 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 {issue.actionModal === 'cover-studio' && (
                   <button
                     onClick={() => setActiveModal('cover-studio')}
-                    className="px-2.5 py-1 rounded border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                    className="px-3 py-1.5 rounded-xl bs-win-btn text-blue-600 font-semibold text-[11px]"
                   >
                     Ouvrir Couverture
                   </button>
@@ -733,54 +743,59 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <ModalShell title="Exportation & Impression Professionnelle" subtitle={`${layout.pages.length} pages prêtes à exporter`} onClose={onClose}>
-      <div className="space-y-4">
-        <div className="p-4 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-3">
+      <div className="space-y-5">
+        <div className="p-4 rounded-2xl bs-win-card space-y-4">
           <div className="font-bold text-sm">Exportation PDF Vectoriel</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-4 gap-[1px] p-[1px] overflow-visible">
             {(
               [
-                ['standard', 'PDF Standard'],
-                ['print', 'PDF Imprimerie'],
-                ['web', 'PDF Web'],
-                ['compressed', 'PDF Compressé'],
-              ] as [PdfExportPreset, string][]
-            ).map(([p, lbl]) => (
-              <button
-                key={p}
-                onClick={() => setPreset(p)}
-                className={`py-2 px-3 rounded-lg border font-semibold ${
-                  preset === p ? 'border-blue-600 bg-blue-600 text-white' : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+                ['standard', 'PDF Standard', 'Édition polyvalente'],
+                ['print', 'PDF Imprimerie', 'Haute résolution + coupe'],
+                ['web', 'PDF Web', 'Lecture fluide écran'],
+                ['compressed', 'PDF Compressé', 'Partage léger'],
+              ] as [PdfExportPreset, string, string][]
+            ).map(([p, lbl, desc]) => {
+              const active = preset === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPreset(p)}
+                  className={`py-3 px-3 text-center relative flex flex-col items-center justify-center gap-0.5 ${
+                    active ? 'bs-win-tile-active' : 'bs-win-tile'
+                  }`}
+                >
+                  <span className="font-bold text-xs">{lbl}</span>
+                  <span className={`text-[10px] ${active ? 'text-white/85' : 'text-[var(--bs-muted)]'}`}>{desc}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={includeCover} onChange={(e) => setIncludeCover(e.target.checked)} />
               Inclure la 1re de couverture
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={includeBackCover} onChange={(e) => setIncludeBackCover(e.target.checked)} />
               Inclure la 4e de couverture (fin)
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={includeBookStructure} onChange={(e) => setIncludeBookStructure(e.target.checked)} />
               Inclure Sommaire, Avant-propos, Mode &amp; Index
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={includeClickableToc} onChange={(e) => setIncludeClickableToc(e.target.checked)} />
               Sommaire cliquable dans le PDF
             </label>
             {preset === 'print' && (
               <>
-                <label className="flex items-center gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={includeBleed} onChange={(e) => setIncludeBleed(e.target.checked)} />
                   Fonds perdus ({doc.sections[0]?.bleedMm ?? 3} mm)
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={includeCropMarks} onChange={(e) => setIncludeCropMarks(e.target.checked)} />
                   Traits de coupe imprimeur
                 </label>
@@ -788,7 +803,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             )}
           </div>
           {doc.importedPdf?.useImportedPagesInPdf && (
-            <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[11px] flex items-center justify-between gap-2">
+            <div className="p-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[11px] flex items-center justify-between gap-2">
               <span>
                 Livre PDF importé actif : <strong>{doc.importedPdf.fileName}</strong> ({doc.importedPdf.pageCount} p.)
               </span>
@@ -801,7 +816,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
           )}
 
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <span>Plage de pages :</span>
             <input
               type="number"
@@ -813,7 +828,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 setFromPage(v);
                 if (v > toPage) setToPage(v);
               }}
-              className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
+              className="w-16 px-2 py-1.5 rounded-lg bs-win-inset outline-none text-center"
             />
             <span>à</span>
             <input
@@ -822,19 +837,19 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               max={layout.pages.length}
               value={toPage}
               onChange={(e) => setToPage(Math.max(fromPage, Math.min(layout.pages.length, Number(e.target.value) || layout.pages.length)))}
-              className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
+              className="w-16 px-2 py-1.5 rounded-lg bs-win-inset outline-none text-center"
             />
             <button
               disabled={busy}
               onClick={() => void handleExportPdf()}
-              className="ml-auto px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5"
+              className="ml-auto px-4 py-2 rounded-xl bs-win-primary font-semibold flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" /> {busy ? 'Génération…' : 'Télécharger PDF'}
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="bs-win-matrix grid grid-cols-1 sm:grid-cols-3 gap-[1px] p-[1px] overflow-hidden">
           <button
             disabled={busy}
             onClick={async () => {
@@ -849,7 +864,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 setBusy(false);
               }
             }}
-            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1 disabled:opacity-50"
+            className="p-4 bs-win-tile text-left space-y-1 disabled:opacity-50"
           >
             <div className="font-bold">Microsoft Word (.docx)</div>
             <div className="text-[var(--bs-muted)]">Conserve titres, styles, tableaux et en-têtes/pieds.</div>
@@ -869,7 +884,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 setBusy(false);
               }
             }}
-            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1 disabled:opacity-50"
+            className="p-4 bs-win-tile text-left space-y-1 disabled:opacity-50"
           >
             <div className="font-bold">PowerPoint (.pptx)</div>
             <div className="text-[var(--bs-muted)]">Exporte les pages sous forme de diapositives modifiables.</div>
@@ -880,7 +895,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               onClose();
               setTimeout(() => window.print(), 100);
             }}
-            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+            className="p-4 bs-win-tile text-left space-y-1"
           >
             <div className="font-bold flex items-center gap-1.5">
               <Printer className="w-3.5 h-3.5 text-blue-600" /> Impression directe
@@ -906,11 +921,11 @@ export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             value={snapLabel}
             onChange={(e) => setSnapLabel(e.target.value)}
             placeholder="Nom de l’instantané…"
-            className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+            className="flex-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
           />
           <button
             onClick={() => createManualSnapshot(snapLabel)}
-            className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+            className="px-4 py-2 rounded-xl bs-win-primary font-semibold"
           >
             Créer un instantané
           </button>
@@ -919,7 +934,7 @@ export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
         <div className="space-y-2">
           <div className="font-bold text-[var(--bs-muted)] uppercase text-[11px]">Instantanés sauvegardés ({doc.snapshots.length})</div>
           {doc.snapshots.map((snap) => (
-            <div key={snap.id} className="p-3 rounded-xl border border-[var(--bs-border)] flex items-center justify-between">
+            <div key={snap.id} className="p-3.5 rounded-2xl bs-win-card flex items-center justify-between gap-3">
               <div>
                 <div className="font-bold flex items-center gap-1.5">
                   <History className="w-3.5 h-3.5 text-blue-600" /> {snap.label}
@@ -936,7 +951,7 @@ export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                   showToast(`Version « ${snap.label} » restaurée`);
                   onClose();
                 }}
-                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold flex items-center gap-1"
+                className="px-3 py-1.5 rounded-xl bs-win-btn text-blue-600 font-semibold flex items-center gap-1"
               >
                 <RotateCcw className="w-3 h-3" /> Restaurer
               </button>
@@ -944,7 +959,7 @@ export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
           ))}
         </div>
 
-        <div className="border-t border-[var(--bs-border)] pt-3">
+        <div className="p-3.5 rounded-2xl bs-win-card">
           <div className="font-bold text-[var(--bs-muted)] uppercase text-[11px] mb-2">Actions récentes (pile Annuler)</div>
           <div className="space-y-1 max-h-40 overflow-y-auto">
             {historyTrail.length === 0 ? (
@@ -1008,7 +1023,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
   return (
     <ModalShell title="Notes, Bibliographie, Glossaire & Commentaires" onClose={onClose}>
       <div className="space-y-4">
-        <div className="flex gap-2 border-b border-[var(--bs-border)] pb-2">
+        <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bs-win-inset">
           {[
             ['comments', `Commentaires (${doc.comments.length})`],
             ['footnotes', `Notes de bas de page (${doc.footnotes.length})`],
@@ -1018,8 +1033,8 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <button
               key={id}
               onClick={() => setTab(id as typeof tab)}
-              className={`px-3 py-1.5 rounded-lg font-semibold ${
-                tab === id ? 'bg-blue-600 text-white' : 'bg-[var(--bs-surface-alt)]'
+              className={`px-3 py-1.5 rounded-xl font-semibold ${
+                tab === id ? 'bs-win-primary' : 'bs-win-btn'
               }`}
             >
               {lbl}
@@ -1034,7 +1049,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
                 placeholder={`Ajouter un commentaire sur la page ${activePageIndex + 1}…`}
-                className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                className="flex-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
               />
               <button
                 onClick={() => {
@@ -1060,13 +1075,13 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   );
                   setCommentText('');
                 }}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                className="px-4 py-2 rounded-xl bs-win-primary font-semibold"
               >
                 Publier
               </button>
             </div>
             {doc.comments.map((c) => (
-              <div key={c.id} className="p-3 rounded-xl border border-[var(--bs-border)] space-y-2">
+              <div key={c.id} className="p-3.5 rounded-2xl bs-win-card space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-bold flex items-center gap-1.5">
@@ -1087,7 +1102,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                           'Résoudre commentaire'
                         )
                       }
-                      className="px-2.5 py-1 rounded border border-[var(--bs-border)]"
+                      className="px-2.5 py-1 rounded-lg bs-win-btn font-semibold"
                     >
                       {c.resolved ? 'Rouvrir' : 'Résoudre'}
                     </button>
@@ -1099,7 +1114,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                         )
                       }
                       title="Supprimer ce commentaire"
-                      className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                      className="p-1.5 text-rose-600 rounded-lg bs-win-btn"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1119,7 +1134,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                     value={replyDrafts[c.id] || ''}
                     onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
                     placeholder="Répondre à ce commentaire…"
-                    className="flex-1 px-2.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bs-win-inset outline-none text-[11px]"
                   />
                   <button
                     onClick={() => {
@@ -1149,7 +1164,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       );
                       setReplyDrafts((prev) => ({ ...prev, [c.id]: '' }));
                     }}
-                    className="px-2.5 py-1 rounded border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                    className="px-3 py-1 rounded-lg bs-win-btn text-blue-600 font-semibold text-[11px]"
                   >
                     Répondre
                   </button>
@@ -1166,7 +1181,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 value={fnText}
                 onChange={(e) => setFnText(e.target.value)}
                 placeholder="Texte de la note de bas de page liée au bloc sélectionné…"
-                className="flex-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                className="flex-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
               />
               <button
                 onClick={() => {
@@ -1185,13 +1200,13 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   setFnText('');
                   showToast('Note ajoutée au pied de la page du bloc');
                 }}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                className="px-4 py-2 rounded-xl bs-win-primary font-semibold"
               >
                 <Plus className="w-3.5 h-3.5 inline" /> Ajouter
               </button>
             </div>
             {doc.footnotes.map((fn) => (
-              <div key={fn.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+              <div key={fn.id} className="p-3 rounded-2xl bs-win-card flex justify-between items-center">
                 <span>
                   <strong>[{fn.number}]</strong> {fn.text}
                 </span>
@@ -1207,7 +1222,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       'Supprimer note'
                     )
                   }
-                  className="text-rose-600"
+                  className="text-rose-600 p-1 rounded-lg bs-win-btn"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1222,16 +1237,16 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
               <button
                 type="button"
                 onClick={() => ensureFlowRefBlock('bibliography', 'Bibliographie')}
-                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                className="px-3 py-1.5 rounded-xl bs-win-btn text-blue-600 font-semibold text-[11px]"
               >
                 Insérer le bloc Bibliographie dans le livre
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <input value={bibAuthor} onChange={(e) => setBibAuthor(e.target.value)} placeholder="Auteur" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
-              <input value={bibTitle} onChange={(e) => setBibTitle(e.target.value)} placeholder="Titre de l’ouvrage" className="sm:col-span-2 px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
-              <div className="flex gap-1">
-                <input value={bibYear} onChange={(e) => setBibYear(e.target.value)} placeholder="Année" className="w-20 px-2 py-1.5 rounded border border-[var(--bs-border)]" />
+              <input value={bibAuthor} onChange={(e) => setBibAuthor(e.target.value)} placeholder="Auteur" className="px-2.5 py-1.5 rounded-xl bs-win-inset outline-none" />
+              <input value={bibTitle} onChange={(e) => setBibTitle(e.target.value)} placeholder="Titre de l’ouvrage" className="sm:col-span-2 px-2.5 py-1.5 rounded-xl bs-win-inset outline-none" />
+              <div className="flex gap-1.5">
+                <input value={bibYear} onChange={(e) => setBibYear(e.target.value)} placeholder="Année" className="w-20 px-2 py-1.5 rounded-xl bs-win-inset outline-none" />
                 <button
                   onClick={() => {
                     if (!bibTitle.trim()) return;
@@ -1254,14 +1269,14 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                     setBibAuthor('');
                     setBibTitle('');
                   }}
-                  className="px-3 rounded bg-blue-600 text-white font-semibold"
+                  className="px-3.5 rounded-xl bs-win-primary font-semibold"
                 >
                   +
                 </button>
               </div>
             </div>
             {doc.bibliography.map((b) => (
-              <div key={b.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+              <div key={b.id} className="p-3 rounded-2xl bs-win-card flex justify-between items-center">
                 <span>
                   <strong>[{b.key}]</strong> {b.author} ({b.year}) — <em>{b.title}</em>
                 </span>
@@ -1272,7 +1287,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       'Supprimer biblio'
                     )
                   }
-                  className="text-rose-600"
+                  className="text-rose-600 p-1 rounded-lg bs-win-btn"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1287,21 +1302,21 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
               <button
                 type="button"
                 onClick={() => ensureFlowRefBlock('glossary', 'Glossaire')}
-                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                className="px-3 py-1.5 rounded-xl bs-win-btn text-blue-600 font-semibold text-[11px]"
               >
                 Insérer le bloc Glossaire
               </button>
               <button
                 type="button"
                 onClick={() => ensureFlowRefBlock('index', 'Index alphabétique')}
-                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                className="px-3 py-1.5 rounded-xl bs-win-btn text-blue-600 font-semibold text-[11px]"
               >
                 Insérer l’Index alphabétique
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input value={glTerm} onChange={(e) => setGlTerm(e.target.value)} placeholder="Terme" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
-              <input value={glDef} onChange={(e) => setGlDef(e.target.value)} placeholder="Définition" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
+              <input value={glTerm} onChange={(e) => setGlTerm(e.target.value)} placeholder="Terme" className="px-2.5 py-1.5 rounded-xl bs-win-inset outline-none" />
+              <input value={glDef} onChange={(e) => setGlDef(e.target.value)} placeholder="Définition" className="px-2.5 py-1.5 rounded-xl bs-win-inset outline-none" />
               <button
                 onClick={() => {
                   if (!glTerm.trim()) return;
@@ -1315,13 +1330,13 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   setGlTerm('');
                   setGlDef('');
                 }}
-                className="px-3 py-1.5 rounded bg-blue-600 text-white font-semibold"
+                className="px-3 py-1.5 rounded-xl bs-win-primary font-semibold"
               >
                 Ajouter au glossaire
               </button>
             </div>
             {doc.glossary.map((g) => (
-              <div key={g.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] flex justify-between">
+              <div key={g.id} className="p-3 rounded-2xl bs-win-card flex justify-between items-center">
                 <span>
                   <strong>{g.term} :</strong> {g.definition}
                 </span>
@@ -1329,7 +1344,7 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   onClick={() =>
                     mutateDoc((prev) => ({ ...prev, glossary: prev.glossary.filter((x) => x.id !== g.id) }), 'Supprimer terme')
                   }
-                  className="text-rose-600"
+                  className="text-rose-600 p-1 rounded-lg bs-win-btn"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1349,30 +1364,56 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
   return (
     <ModalShell title="Préférences & Environnement BookStudio" onClose={onClose}>
       <div className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block">
-            <span className="font-semibold">Thème de l’interface</span>
-            <select
-              value={preferences.uiTheme}
-              onChange={(e) => updatePreferences({ uiTheme: e.target.value as 'light' | 'dark' })}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-            >
-              <option value="light">Mode clair</option>
-              <option value="dark">Mode sombre</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="font-semibold">Unités de mesure</span>
-            <select
-              value={preferences.unit}
-              onChange={(e) => updatePreferences({ unit: e.target.value as 'mm' | 'cm' | 'pt' })}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-            >
-              <option value="mm">Millimètres (mm)</option>
-              <option value="cm">Centimètres (cm)</option>
-              <option value="pt">Points typographiques (pt)</option>
-            </select>
-          </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <span className="font-semibold block">Thème de l’interface</span>
+            <div className="bs-win-matrix grid grid-cols-2 gap-[1px] p-[1px] overflow-visible">
+              {(
+                [
+                  ['light', 'Mode clair', 'Porcelaine 3D'],
+                  ['dark', 'Mode sombre', 'Ardoise nuit'],
+                ] as const
+              ).map(([val, lbl, sub]) => {
+                const active = preferences.uiTheme === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => updatePreferences({ uiTheme: val })}
+                    className={`py-2.5 px-3 text-center relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                  >
+                    <div className="font-bold text-xs">{lbl}</div>
+                    <div className={`text-[10px] ${active ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>{sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <span className="font-semibold block">Unités de mesure</span>
+            <div className="bs-win-matrix grid grid-cols-3 gap-[1px] p-[1px] overflow-visible">
+              {(
+                [
+                  ['mm', 'mm', 'Millimètres'],
+                  ['cm', 'cm', 'Centimètres'],
+                  ['pt', 'pt', 'Points'],
+                ] as const
+              ).map(([val, lbl, sub]) => {
+                const active = preferences.unit === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => updatePreferences({ unit: val })}
+                    className={`py-2.5 px-2 text-center relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                  >
+                    <div className="font-bold text-xs">{lbl}</div>
+                    <div className={`text-[10px] truncate ${active ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>{sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1384,7 +1425,7 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
               max={25}
               value={preferences.gridStepMm}
               onChange={(e) => updatePreferences({ gridStepMm: Number(e.target.value) })}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
           </label>
           <label className="block">
@@ -1400,7 +1441,7 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 if (!Number.isFinite(raw)) return;
                 updatePreferences({ autoSaveIntervalMs: Math.max(400, Math.min(15000, raw)) });
               }}
-              className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+              className="w-full mt-1 px-3 py-2 rounded-xl bs-win-inset outline-none"
             />
             <span className="block text-[10.5px] text-[var(--bs-muted)] mt-1">
               Sauvegarde auto toutes les {(Math.max(400, preferences.autoSaveIntervalMs) / 1000).toFixed(1)} s + secours instantané local
@@ -1408,7 +1449,7 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </label>
         </div>
 
-        <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2.5">
+        <div className="p-3.5 rounded-2xl bs-win-card space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">Couleur d’accent de l’interface</span>
             <div className="flex items-center gap-1.5">
@@ -1455,13 +1496,13 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </div>
         </div>
 
-        <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
+        <div className="p-3.5 rounded-2xl bs-win-card space-y-2">
           <div className="font-bold">Connecteur IA externe (optionnel, format OpenAI Chat Completions)</div>
           <input
             placeholder="Endpoint (ex: https://api.openai.com/v1/chat/completions)"
             value={preferences.aiEndpoint || ''}
             onChange={(e) => updatePreferences({ aiEndpoint: e.target.value })}
-            className="w-full px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            className="w-full px-3 py-1.5 rounded-xl bs-win-inset outline-none"
           />
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -1469,18 +1510,18 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
               placeholder="Clé API (stockée localement)"
               value={preferences.aiApiKey || ''}
               onChange={(e) => updatePreferences({ aiApiKey: e.target.value })}
-              className="px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-3 py-1.5 rounded-xl bs-win-inset outline-none"
             />
             <input
               placeholder="Modèle (ex: gpt-4o-mini)"
               value={preferences.aiModel || ''}
               onChange={(e) => updatePreferences({ aiModel: e.target.value })}
-              className="px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-3 py-1.5 rounded-xl bs-win-inset outline-none"
             />
           </div>
         </div>
 
-        <div className="border-t border-[var(--bs-border)] pt-3">
+        <div className="p-3.5 rounded-2xl bs-win-card">
           <div className="font-bold mb-2">Raccourcis clavier intégrés</div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] text-[var(--bs-muted)]">
             <span>Ctrl+Z : Annuler</span>

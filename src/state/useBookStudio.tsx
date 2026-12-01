@@ -37,6 +37,10 @@ import {
 } from '../core/storage/draftRecovery';
 import { PROJECT_TEMPLATES } from '../core/templates/templates';
 import { createSnapshot } from '../core/editorial/editorialTools';
+import {
+  getBookTypeProfile,
+  type BookTypeProfile,
+} from '../core/editorial/bookTypeProfiles';
 
 export type RibbonTabId =
   | 'accueil'
@@ -122,7 +126,10 @@ interface BookStudioContextValue {
   setSelectedElementIds: (ids: string[]) => void;
   toggleElementSelection: (id: string, additive: boolean) => void;
 
-  // UI Chrome
+  // UI Chrome & Profil d'interface par type d'ouvrage
+  bookProfile: BookTypeProfile;
+  showAllTools: boolean;
+  setShowAllTools: (v: boolean) => void;
   activeRibbonTab: RibbonTabId;
   setActiveRibbonTab: (tab: RibbonTabId) => void;
   ribbonCollapsed: boolean;
@@ -221,10 +228,12 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [selectedElementIds, setSelectedElementIds] = useState<string[]>([]);
   const [clipboardElements, setClipboardElements] = useState<CanvasElement[]>([]);
 
+  const [showAllTools, setShowAllTools] = useState(false);
   const [activeRibbonTab, setActiveRibbonTab] = useState<RibbonTabId>('accueil');
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [leftDockMode, setLeftDockMode] = useState<'tools' | 'nav'>('nav');
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('thumbnails');
+  const bookProfile = useMemo(() => getBookTypeProfile(doc.category), [doc.category]);
   const [rightTab, setRightTab] = useState<RightInspectorTab>('properties');
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [drawColor, setDrawColor] = useState('#1E3A5F');
@@ -582,7 +591,11 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     latestDocRef.current = cloned;
     const computedLayout = paginateDocument(cloned);
     const safePageIdx = clampPageIndex(initialPageIndex, computedLayout.pages.length);
+    const profile = getBookTypeProfile(cloned.category);
     setDoc(cloned);
+    setShowAllTools(false);
+    setLeftTab(profile.defaultLeftTab);
+    setActiveRibbonTab((prev) => (profile.ribbonTabs.includes(prev) ? prev : 'accueil'));
     setActivePageIndex(safePageIdx);
     setSelectedBlockId(cloned.flow[0]?.id ?? null);
     setSelectedElementIds([]);
@@ -1432,6 +1445,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         selectedElementIds,
         setSelectedElementIds,
         toggleElementSelection,
+        bookProfile,
+        showAllTools,
+        setShowAllTools,
         activeRibbonTab,
         setActiveRibbonTab,
         ribbonCollapsed,

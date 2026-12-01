@@ -42,6 +42,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   const {
     doc,
     layout,
+    bookProfile,
+    showAllTools,
     activePageIndex,
     selectedBlockId,
     selectedElementIds,
@@ -79,15 +81,15 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   return (
     <aside
       style={{ width: `${widthPx}px` }}
-      className="no-print border-l border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-col shrink-0 select-none overflow-hidden"
+      className="no-print border-l bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
     >
       {/* En-tête compact + bouton Replier */}
-      <div className="h-9 px-3 border-b border-[var(--bs-border)] flex items-center justify-between bg-[var(--bs-surface-alt)]/55 shrink-0">
+      <div className="h-9 px-3 border-b bs-edit-bar flex items-center justify-between shrink-0">
         {onCollapse && (
           <button
             onClick={onCollapse}
             title="Replier le panneau droit"
-            className="p-1 rounded-md text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)] transition shrink-0"
+            className="p-1 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -96,31 +98,33 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
       </div>
 
       {/* Onglets inspecteur pleine largeur sans troncature */}
-      <div className="grid grid-cols-3 gap-1 p-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 shrink-0">
-        {(
-          [
-            { id: 'properties', label: 'Propriétés', icon: Sliders },
-            { id: 'styles', label: 'Styles', icon: Paintbrush },
-            { id: 'layers', label: 'Calques', icon: Layers },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = rightTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setRightTab(tab.id)}
-              className={`py-1.5 px-1 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition ${
-                active
-                  ? 'bg-blue-600 text-white font-semibold shadow-2xs'
-                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
-              }`}
-            >
-              <Icon className="w-3 h-3 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      <div className="p-1.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bs-edit-inset">
+          {(
+            [
+              { id: 'properties', label: 'Propriétés', icon: Sliders },
+              { id: 'styles', label: 'Styles', icon: Paintbrush },
+              { id: 'layers', label: 'Calques', icon: Layers },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = rightTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setRightTab(tab.id)}
+                className={`py-1.5 px-1 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap min-w-0 transition ${
+                  active
+                    ? 'bs-edit-primary font-semibold'
+                    : 'text-[var(--bs-muted)] hover:bg-white/60 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                }`}
+              >
+                <Icon className="w-3 h-3 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
@@ -607,13 +611,15 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       value={selectedElement.calloutData.variant}
                       onChange={(e) => {
                         const v = e.target.value as CalloutVariant;
+                        const nextTitle =
+                          (!showAllTools && bookProfile.calloutLabelOverrides[v]) || CALLOUT_PRESETS[v].label;
                         updateCanvasElement(
                           selectedElement.id,
                           {
                             calloutData: {
                               ...selectedElement.calloutData!,
                               variant: v,
-                              title: CALLOUT_PRESETS[v].label,
+                              title: nextTitle,
                             },
                           },
                           'Type encadré'
@@ -621,9 +627,17 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }}
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                     >
-                      {Object.entries(CALLOUT_PRESETS).map(([k, v]) => (
+                      {(showAllTools
+                        ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
+                        : Array.from(
+                            new Set<CalloutVariant>([
+                              ...bookProfile.calloutVariants,
+                              selectedElement.calloutData.variant,
+                            ])
+                          )
+                      ).map((k) => (
                         <option key={k} value={k}>
-                          {v.label}
+                          {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
                         </option>
                       ))}
                     </select>
@@ -1582,13 +1596,15 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       value={selectedBlock.callout.variant}
                       onChange={(e) => {
                         const v = e.target.value as CalloutVariant;
+                        const nextTitle =
+                          (!showAllTools && bookProfile.calloutLabelOverrides[v]) || CALLOUT_PRESETS[v].label;
                         updateBlock(
                           selectedBlock.id,
                           {
                             callout: {
                               ...selectedBlock.callout!,
                               variant: v,
-                              title: CALLOUT_PRESETS[v].label,
+                              title: nextTitle,
                             },
                           },
                           'Type encadré'
@@ -1596,9 +1612,17 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }}
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                     >
-                      {Object.entries(CALLOUT_PRESETS).map(([k, v]) => (
+                      {(showAllTools
+                        ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
+                        : Array.from(
+                            new Set<CalloutVariant>([
+                              ...bookProfile.calloutVariants,
+                              selectedBlock.callout.variant,
+                            ])
+                          )
+                      ).map((k) => (
                         <option key={k} value={k}>
-                          {v.label}
+                          {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
                         </option>
                       ))}
                     </select>

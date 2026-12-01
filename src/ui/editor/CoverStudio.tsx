@@ -230,21 +230,21 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--bs-bg)] text-[var(--bs-text)] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bs-edit-shell text-[var(--bs-text)] flex flex-col overflow-hidden">
       <input ref={frontImgRef} type="file" accept="image/*" onChange={handleUploadImage('front')} className="hidden" />
       <input ref={backImgRef} type="file" accept="image/*" onChange={handleUploadImage('back')} className="hidden" />
       <input ref={pdfImportRef} type="file" accept=".pdf" onChange={handleImportPdfBook} className="hidden" />
 
       {/* En-tête pleine page */}
-      <header className="h-14 border-b border-[var(--bs-border)] bg-[var(--bs-surface)] px-5 flex items-center justify-between gap-3 shrink-0">
+      <header className="h-14 border-b bs-win-header px-5 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onClose}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] text-xs font-semibold flex items-center gap-1.5 shrink-0 transition"
+            className="px-2.5 py-1.5 rounded-xl bs-win-btn text-xs font-semibold flex items-center gap-1.5 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Retour à l’éditeur
           </button>
-          <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bs-win-primary flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -258,7 +258,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => pdfImportRef.current?.click()}
-            className="px-3 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-xs font-semibold flex items-center gap-1.5 transition"
+            className="px-3 py-1.5 rounded-xl bs-win-btn text-xs font-semibold flex items-center gap-1.5"
           >
             <FileUp className="w-3.5 h-3.5 text-blue-600" />
             <span className="hidden md:inline">
@@ -268,7 +268,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <button
             disabled={busyExport}
             onClick={() => void handleExportCompleteBookPdf()}
-            className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
+            className="px-3.5 py-1.5 rounded-xl bs-win-primary disabled:opacity-60 text-xs font-semibold flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             {busyExport ? 'Assemblage…' : 'Télécharger Livre PDF complet'}
@@ -276,7 +276,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <button
             onClick={onClose}
             title="Fermer le Studio"
-            className="p-2 rounded-lg hover:bg-[var(--bs-surface-alt)] transition"
+            className="p-2 rounded-xl bs-win-btn"
           >
             <X className="w-4 h-4" />
           </button>
@@ -284,7 +284,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </header>
 
       {/* Barre d'ordre réel d'assemblage du livre PDF */}
-      <div className="border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/75 px-5 py-2 flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+      <div className="border-b bs-edit-bar px-5 py-2 flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
         <span className="font-bold uppercase tracking-wider text-[10px] text-[var(--bs-muted)] mr-1">
           Ordre du livre PDF :
         </span>
@@ -375,7 +375,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </div>
 
       {/* Navigation des 5 sections de cette page */}
-      <nav className="border-b border-[var(--bs-border)] bg-[var(--bs-surface)] px-5 py-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
+      <nav className="border-b bs-win-header px-5 py-2 flex items-center gap-1.5 overflow-x-auto bs-no-scrollbar shrink-0">
         {(
           [
             { id: 'cover', label: 'Couverture & Modèles (1re / Dos / 4e)', icon: Layers },
@@ -391,10 +391,8 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
-                active
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                active ? 'bs-win-primary' : 'bs-win-btn text-[var(--bs-text)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -407,11 +405,11 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       {/* Corps principal : Panneau réglages (gauche) + Aperçu grande taille (droite) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
         {/* Colonne gauche : Modèles et personnalisation */}
-        <div className="lg:col-span-5 xl:col-span-5 border-r border-[var(--bs-border)] bg-[var(--bs-surface)] p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="lg:col-span-5 xl:col-span-5 border-r bs-win-sidebar p-5 overflow-y-auto space-y-4 text-xs">
           {/* ONGLET 1 : COUVERTURE */}
           {tab === 'cover' && (
             <>
-              <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
+              <div className="p-3.5 rounded-2xl bs-win-card space-y-2">
                 <label className="flex items-center justify-between font-bold">
                   <span>Inclure la 1re de couverture dans le PDF</span>
                   <input
@@ -448,7 +446,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                           'Type de reliure'
                         )
                       }
-                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-xl bs-win-inset outline-none"
                     >
                       <option value="paperback">Broché (souple)</option>
                       <option value="hardcover">Relié (cartonné)</option>
@@ -468,18 +466,18 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                         if (!Number.isFinite(raw)) return;
                         updateCover({ paperWeightGsm: Math.max(60, Math.min(200, raw)) }, 'Grammage papier');
                       }}
-                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-xl bs-win-inset outline-none"
                     />
                   </label>
                 </div>
               </div>
 
-              {/* Galerie 16 modèles visuels */}
+              {/* Galerie 16 modèles visuels — grille matrice modèle 3 */}
               <div>
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles de couverture proposés ({COVER_TEMPLATES.length})
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-3 gap-[1px] p-[1px] overflow-visible">
                   {COVER_TEMPLATES.map((tpl) => {
                     const selected = doc.cover.templateId === tpl.id;
                     return (
@@ -500,10 +498,8 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                             `Modèle ${tpl.name}`
                           )
                         }
-                        className={`rounded-xl border p-1.5 text-left transition flex flex-col gap-1.5 ${
-                          selected
-                            ? 'border-blue-600 ring-2 ring-blue-500/30 bg-blue-50/40 dark:bg-blue-950/30'
-                            : 'border-[var(--bs-border)] hover:border-blue-400'
+                        className={`p-2 text-left flex flex-col gap-1.5 relative ${
+                          selected ? 'bs-win-tile-active' : 'bs-win-tile'
                         }`}
                       >
                         <FrontCoverPreview
@@ -517,11 +513,13 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                             textColor: tpl.text,
                             coverImageLayout: tpl.prefersImage ? 'full-bleed' : 'contained',
                           }}
-                          className="w-full h-24 rounded-md shadow-xs"
+                          className="w-full h-24 rounded-lg shadow-xs"
                         />
                         <div className="px-0.5">
                           <div className="font-bold text-[10.5px] truncate">{tpl.name}</div>
-                          <div className="text-[9.5px] text-[var(--bs-muted)] truncate">{tpl.category}</div>
+                          <div className={`text-[9.5px] truncate ${selected ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>
+                            {tpl.category}
+                          </div>
                         </div>
                       </button>
                     );
@@ -530,7 +528,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </div>
 
               {/* Images importées (1re et 4e de couverture) */}
-              <div className="p-3 rounded-xl border border-[var(--bs-border)] space-y-2.5">
+              <div className="p-3.5 rounded-2xl bs-win-card space-y-2.5">
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
                   Couverture avec image importée
                 </div>
@@ -786,26 +784,25 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles de Sommaire ({TOC_TEMPLATES.length})
                 </div>
-                <div className="space-y-1.5">
-                  {TOC_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      onClick={() =>
-                        updateStructure((cur) => ({
-                          ...cur,
-                          toc: { ...cur.toc, enabled: true, presetId: tpl.id },
-                        }))
-                      }
-                      className={`w-full p-2.5 rounded-xl border text-left transition ${
-                        struct.toc.presetId === tpl.id
-                          ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30'
-                          : 'border-[var(--bs-border)] hover:border-blue-400'
-                      }`}
-                    >
-                      <div className="font-bold text-xs">{tpl.name}</div>
-                      <div className="text-[10.5px] text-[var(--bs-muted)]">{tpl.desc}</div>
-                    </button>
-                  ))}
+                <div className="bs-win-matrix grid grid-cols-1 gap-[1px] p-[1px] overflow-visible">
+                  {TOC_TEMPLATES.map((tpl) => {
+                    const active = struct.toc.presetId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        onClick={() =>
+                          updateStructure((cur) => ({
+                            ...cur,
+                            toc: { ...cur.toc, enabled: true, presetId: tpl.id },
+                          }))
+                        }
+                        className={`w-full p-3 text-left relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                      >
+                        <div className="font-bold text-xs">{tpl.name}</div>
+                        <div className={`text-[10.5px] ${active ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>{tpl.desc}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -967,33 +964,32 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles d’Avant-propos ({FOREWORD_PRESETS.length})
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {FOREWORD_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() =>
-                        updateStructure((cur) => ({
-                          ...cur,
-                          foreword: {
-                            ...cur.foreword,
-                            enabled: true,
-                            presetId: p.id,
-                            title: p.title,
-                            subtitle: p.subtitle,
-                            body: p.body,
-                            signature: cur.foreword.signature || doc.cover.author || doc.author,
-                          },
-                        }))
-                      }
-                      className={`p-2 rounded-xl border text-left transition ${
-                        struct.foreword.presetId === p.id
-                          ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 font-semibold'
-                          : 'border-[var(--bs-border)] hover:border-blue-400'
-                      }`}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
+                <div className="bs-win-matrix grid grid-cols-2 gap-[1px] p-[1px] overflow-visible">
+                  {FOREWORD_PRESETS.map((p) => {
+                    const active = struct.foreword.presetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() =>
+                          updateStructure((cur) => ({
+                            ...cur,
+                            foreword: {
+                              ...cur.foreword,
+                              enabled: true,
+                              presetId: p.id,
+                              title: p.title,
+                              subtitle: p.subtitle,
+                              body: p.body,
+                              signature: cur.foreword.signature || doc.cover.author || doc.author,
+                            },
+                          }))
+                        }
+                        className={`p-2.5 text-left font-semibold relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1078,31 +1074,30 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles de Mode d’utilisation ({HOWTOUSE_PRESETS.length})
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {HOWTOUSE_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() =>
-                        updateStructure((cur) => ({
-                          ...cur,
-                          howToUse: {
-                            enabled: true,
-                            presetId: p.id,
-                            title: p.title,
-                            intro: p.intro,
-                            items: p.items.map((it) => ({ ...it, id: createId('htu') })),
-                          },
-                        }))
-                      }
-                      className={`p-2 rounded-xl border text-left transition ${
-                        struct.howToUse.presetId === p.id
-                          ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 font-semibold'
-                          : 'border-[var(--bs-border)] hover:border-blue-400'
-                      }`}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
+                <div className="bs-win-matrix grid grid-cols-2 gap-[1px] p-[1px] overflow-visible">
+                  {HOWTOUSE_PRESETS.map((p) => {
+                    const active = struct.howToUse.presetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() =>
+                          updateStructure((cur) => ({
+                            ...cur,
+                            howToUse: {
+                              enabled: true,
+                              presetId: p.id,
+                              title: p.title,
+                              intro: p.intro,
+                              items: p.items.map((it) => ({ ...it, id: createId('htu') })),
+                            },
+                          }))
+                        }
+                        className={`p-2.5 text-left font-semibold relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1288,31 +1283,30 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles d’Index ({INDEX_PRESETS.length})
                 </div>
-                <div className="space-y-1.5">
-                  {INDEX_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() =>
-                        updateStructure((cur) => ({
-                          ...cur,
-                          index: {
-                            ...cur.index,
-                            enabled: true,
-                            presetId: p.id,
-                            columns: p.id === 'clean-list' ? 1 : 2,
-                          },
-                        }))
-                      }
-                      className={`w-full p-2 rounded-xl border text-left transition ${
-                        struct.index.presetId === p.id
-                          ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30'
-                          : 'border-[var(--bs-border)] hover:border-blue-400'
-                      }`}
-                    >
-                      <div className="font-bold">{p.name}</div>
-                      <div className="text-[10.5px] text-[var(--bs-muted)]">{p.desc}</div>
-                    </button>
-                  ))}
+                <div className="bs-win-matrix grid grid-cols-1 gap-[1px] p-[1px] overflow-visible">
+                  {INDEX_PRESETS.map((p) => {
+                    const active = struct.index.presetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() =>
+                          updateStructure((cur) => ({
+                            ...cur,
+                            index: {
+                              ...cur.index,
+                              enabled: true,
+                              presetId: p.id,
+                              columns: p.id === 'clean-list' ? 1 : 2,
+                            },
+                          }))
+                        }
+                        className={`w-full p-2.5 text-left relative ${active ? 'bs-win-tile-active' : 'bs-win-tile'}`}
+                      >
+                        <div className="font-bold">{p.name}</div>
+                        <div className={`text-[10.5px] ${active ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>{p.desc}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1417,10 +1411,10 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
 
         {/* Colonne droite : Aperçu pleine page avec zoom/dézoom */}
-        <div className="lg:col-span-7 xl:col-span-7 bg-[var(--bs-canvas)] p-6 sm:p-8 flex flex-col items-center overflow-auto gap-4">
+        <div className="lg:col-span-7 xl:col-span-7 bs-edit-canvas p-6 sm:p-8 flex flex-col items-center overflow-auto gap-4">
           <div className="w-full flex flex-wrap items-center justify-between gap-2 shrink-0">
             {tab === 'cover' ? (
-              <div className="flex items-center gap-1.5 bg-[var(--bs-surface)] border border-[var(--bs-border)] rounded-xl p-1 text-xs">
+              <div className="flex items-center gap-1 bs-win-inset rounded-xl p-1 text-xs">
                 {(
                   [
                     ['spread', 'À plat (4e + Dos + 1re)'],
@@ -1432,7 +1426,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     key={v}
                     onClick={() => setCoverView(v)}
                     className={`px-3 py-1 rounded-lg font-semibold transition ${
-                      coverView === v ? 'bg-indigo-600 text-white' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                      coverView === v ? 'bs-win-primary' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                     }`}
                   >
                     {lbl}
@@ -1443,14 +1437,14 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <div />
             )}
 
-            <div className="flex items-center gap-1 bg-[var(--bs-surface)] border border-[var(--bs-border)] rounded-xl px-2 py-1 text-xs">
+            <div className="flex items-center gap-1 bs-win-inset rounded-xl px-2 py-1 text-xs">
               <button
                 type="button"
                 aria-label="Dézoomer l'aperçu couverture"
                 title="Dézoomer"
                 disabled={previewZoom <= MIN_ZOOM + 0.001}
                 onClick={() => setPreviewZoom((z) => clampZoom(z - ZOOM_STEP))}
-                className="p-1 rounded hover:bg-[var(--bs-surface-alt)] disabled:opacity-35"
+                className="p-1 rounded-lg bs-win-btn disabled:opacity-35"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -1463,7 +1457,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 title="Zoomer"
                 disabled={previewZoom >= MAX_ZOOM - 0.001}
                 onClick={() => setPreviewZoom((z) => clampZoom(z + ZOOM_STEP))}
-                className="p-1 rounded hover:bg-[var(--bs-surface-alt)] disabled:opacity-35"
+                className="p-1 rounded-lg bs-win-btn disabled:opacity-35"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1472,7 +1466,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 aria-label="Réinitialiser le zoom couverture"
                 title="Réinitialiser à 100%"
                 onClick={() => setPreviewZoom(1)}
-                className="p-1 rounded hover:bg-[var(--bs-surface-alt)]"
+                className="p-1 rounded-lg bs-win-btn"
               >
                 <RotateCcw className="w-3 h-3" />
               </button>

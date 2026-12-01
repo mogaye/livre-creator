@@ -24,23 +24,138 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     expect(container.textContent).toContain('BookStudio');
     expect(container.textContent).toContain('Démarrer une création');
+    expect(container.textContent).toContain('Modèles recommandés');
+    expect(container.textContent).toContain('Nouveau livre');
+    expect(container.textContent).toContain('Manuel scolaire');
     expect(container.textContent).toContain('Mathématiques');
+    expect(container.querySelector('.bs-home-canvas')).not.toBeNull();
 
     // Ouvrir le premier projet via son bouton "Ouvrir"
-    const openBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Ouvrir');
+    const openBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Ouvrir'
+    );
     expect(openBtn).toBeDefined();
     await act(async () => {
       openBtn!.click();
     });
     await flush();
 
-    // Vérifier la présence des 14 onglets du ruban
-    for (const tabLabel of ['Accueil', 'Insertion', 'Mise en page', 'Conception', 'Dessin', 'Formes', 'Images', 'Tableaux', 'Graphiques', 'Références', 'Révision', 'Affichage', 'Animation et présentation', 'Exportation']) {
+    const setSelectValue = (el: HTMLSelectElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
+
+    const categorySelect = container.querySelector(
+      'select[aria-label="Type d\'ouvrage et interface"]'
+    ) as HTMLSelectElement | null;
+    expect(categorySelect).not.toBeNull();
+
+    // S'assurer que l'interface Littérature masque la pédagogie et n'affiche que les onglets adaptés
+    if (categorySelect!.value !== 'litterature') {
+      await act(async () => {
+        setSelectValue(categorySelect!, 'litterature');
+      });
+    }
+    expect(categorySelect!.value).toBe('litterature');
+    expect(container.textContent).toContain('Accueil');
+    expect(container.textContent).toContain('Références');
+    const ribbonNav = container.querySelector('nav');
+    expect(ribbonNav).not.toBeNull();
+    const ribbonNavText = ribbonNav!.textContent ?? '';
+    expect(ribbonNavText).not.toContain('Dessin');
+    expect(ribbonNavText).not.toContain('Graphiques');
+    expect(ribbonNavText).not.toContain('Animation et présentation');
+
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+    const leftPanel = container.querySelector('aside');
+    expect(leftPanel?.textContent).toContain('Éléments littéraires');
+    expect(leftPanel?.textContent).toContain('Épigraphe / Citation');
+    expect(leftPanel?.textContent).not.toContain('Encadrés pédagogiques');
+    expect(leftPanel?.textContent).not.toContain('À retenir');
+
+    // Vérifier le bouton permettant d'afficher temporairement les 14 onglets complets puis de revenir
+    const toggleAllToolsBtn = container.querySelector(
+      'button[aria-label="Basculer tous les outils du ruban"]'
+    ) as HTMLButtonElement | null;
+    expect(toggleAllToolsBtn).not.toBeNull();
+    await act(async () => {
+      toggleAllToolsBtn!.click();
+    });
+    for (const tabLabel of [
+      'Accueil',
+      'Insertion',
+      'Mise en page',
+      'Conception',
+      'Dessin',
+      'Formes',
+      'Images',
+      'Tableaux',
+      'Graphiques',
+      'Références',
+      'Révision',
+      'Affichage',
+      'Animation et présentation',
+      'Exportation',
+    ]) {
       expect(container.textContent).toContain(tabLabel);
     }
+    await act(async () => {
+      toggleAllToolsBtn!.click();
+    });
+
+    // Interface Magazine : colonnes rédaction
+    await act(async () => {
+      setSelectValue(categorySelect!, 'magazines');
+    });
+    const homeTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Accueil'
+    );
+    await act(async () => {
+      homeTab!.click();
+    });
+    expect(container.textContent).toContain('Colonnes rédaction');
+
+    // Interface Présentation visuelle : onglet Animation + Diapos dans Navigation
+    await act(async () => {
+      setSelectValue(categorySelect!, 'presentations-visuelles');
+    });
+    expect(container.querySelector('nav')?.textContent).toContain(
+      'Animation et présentation'
+    );
+    const navPreviewBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Navigation'
+    );
+    await act(async () => {
+      navPreviewBtn!.click();
+    });
+    expect(container.textContent).toContain('Diapos');
+
+    // Basculer sur Livres scolaires et vérifier les encadrés pédagogiques
+    await act(async () => {
+      setSelectValue(categorySelect!, 'livres-scolaires');
+    });
+    const insertionSchoolTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    await act(async () => {
+      insertionSchoolTab!.click();
+    });
+    expect(container.querySelector('aside')?.textContent).toContain('Encadrés pédagogiques');
+    expect(container.querySelector('aside')?.textContent).toContain('À retenir');
 
     // Basculer sur l'onglet Conception
-    const designTab = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Conception');
+    const designTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Conception'
+    );
     await act(async () => {
       designTab!.click();
     });
@@ -95,12 +210,6 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await act(async () => {
       pageSheet!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     });
-
-    const setSelectValue = (el: HTMLSelectElement, value: string) => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-      setter?.call(el, value);
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    };
 
     const getSheetDims = () => {
       const el = container.querySelector('.bs-page-sheet') as HTMLElement | null;
@@ -163,6 +272,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
       coverBtn!.click();
     });
     expect(container.textContent).toContain('Studio de Couverture à plat');
+    expect(container.querySelector('.bs-win-matrix')).not.toBeNull();
     expect(container.querySelector('select[aria-label="Type de reliure"]')).not.toBeNull();
     expect(container.querySelector('input[aria-label="Grammage papier"]')).not.toBeNull();
 
