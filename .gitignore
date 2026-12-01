@@ -9,6 +9,7 @@ dist-ssr/
 npm-debug.log*
 pnpm-debug.log*
 .vite/
+tsconfig.tsbuildinfo
 
 # Éditeurs & OS
 .DS_Store
