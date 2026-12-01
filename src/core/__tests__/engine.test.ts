@@ -3,7 +3,13 @@ import { PDFDocument } from 'pdf-lib';
 import { createBlankDocument, createDefaultPreferences, createId, createPureBlankDocument } from '../model/defaults';
 import { createDefaultBookStructure } from '../editorial/coverPresets';
 import { bytesToBase64 } from '../import/pdfBookAnalyzer';
-import { calculateSpineWidthMm, formatNumber, getSectionDimensionsMm } from '../layout/units';
+import {
+  calculateSpineWidthMm,
+  clampZoom,
+  computeFitZoom,
+  formatNumber,
+  getSectionDimensionsMm,
+} from '../layout/units';
 import { paginateDocument } from '../layout/paginator';
 import { HistoryManager } from '../history/historyManager';
 import {
@@ -41,6 +47,11 @@ describe('BookStudio Core Units & Formats', () => {
     expect(formatNumber(4, 'roman-upper')).toBe('IV');
     expect(formatNumber(27, 'alpha-upper')).toBe('AA');
     expect(calculateSpineWidthMm(200, 90, 'paperback')).toBeGreaterThan(10);
+    expect(clampZoom(0.05)).toBe(0.25);
+    expect(clampZoom(5)).toBe(3);
+    expect(clampZoom(Number.NaN)).toBe(0.85);
+    expect(computeFitZoom(900, 210, 'single')).toBeGreaterThan(0.8);
+    expect(computeFitZoom(900, 210, 'facing')).toBeLessThan(computeFitZoom(900, 210, 'single'));
   });
 });
 
@@ -198,8 +209,10 @@ describe('History, Editorial Tools & Preflight', () => {
 });
 
 describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
-  it('exports a complete PDF with cover, vector text, tables, charts, crop marks and clickable TOC', async () => {
+  it('exports a complete PDF with cover, center header, custom cover font, vector text, tables, charts, crop marks and clickable TOC', async () => {
     const doc = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+    doc.sections[0].header.centerText = 'Centre En-tête';
+    doc.cover.fontFamily = 'EB Garamond';
     expect(toWinAnsiSafe('A → B ≤ C')).toBe('A -> B <= C');
 
     const bytes = await exportDocumentToPdfBytes(doc, {

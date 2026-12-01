@@ -12,6 +12,7 @@ import type {
 import { createDefaultPreferences, createId, createPureBlankDocument } from '../core/model/defaults';
 import { HistoryManager } from '../core/history/historyManager';
 import { paginateDocument, type DocumentLayoutResult } from '../core/layout/paginator';
+import { clampZoom, ZOOM_STEP } from '../core/layout/units';
 import {
   clearActiveSessionMeta,
   clearDraftBackup,
@@ -90,8 +91,7 @@ export type ModalKind =
   | 'history'
   | 'table-edit'
   | 'chart-edit'
-  | 'notes-biblio'
-  | 'shortcuts';
+  | 'notes-biblio';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';
@@ -101,6 +101,10 @@ interface BookStudioContextValue {
   libraryAssets: LibraryAsset[];
   preferences: UIPreferences;
   updatePreferences: (patch: Partial<UIPreferences>) => void;
+  setZoom: (zoom: number) => void;
+  zoomIn: (step?: number) => void;
+  zoomOut: (step?: number) => void;
+  resetZoom: () => void;
 
   doc: BookDocument;
   layout: DocumentLayoutResult;
@@ -251,7 +255,27 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [preferences]);
 
   const updatePreferences = useCallback((patch: Partial<UIPreferences>) => {
-    setPreferences((prev) => ({ ...prev, ...patch }));
+    setPreferences((prev) => ({
+      ...prev,
+      ...patch,
+      ...(patch.zoom !== undefined ? { zoom: clampZoom(patch.zoom) } : {}),
+    }));
+  }, []);
+
+  const setZoom = useCallback((zoom: number) => {
+    setPreferences((prev) => ({ ...prev, zoom: clampZoom(zoom) }));
+  }, []);
+
+  const zoomIn = useCallback((step = ZOOM_STEP) => {
+    setPreferences((prev) => ({ ...prev, zoom: clampZoom(prev.zoom + step) }));
+  }, []);
+
+  const zoomOut = useCallback((step = ZOOM_STEP) => {
+    setPreferences((prev) => ({ ...prev, zoom: clampZoom(prev.zoom - step) }));
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    setPreferences((prev) => ({ ...prev, zoom: 1 }));
   }, []);
 
   const refreshProjects = useCallback(async () => {
@@ -1265,6 +1289,21 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           setActiveModal('export');
           return;
         }
+        if (key === '+' || key === '=' || e.code === 'NumpadAdd') {
+          e.preventDefault();
+          zoomIn();
+          return;
+        }
+        if (key === '-' || e.code === 'NumpadSubtract') {
+          e.preventDefault();
+          zoomOut();
+          return;
+        }
+        if (key === '0' || e.code === 'Numpad0') {
+          e.preventDefault();
+          resetZoom();
+          return;
+        }
         if (key === 'z' && !isEditingText) {
           e.preventDefault();
           undo();
@@ -1328,6 +1367,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     selectedElementIds.length,
     saveNow,
     showToast,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     undo,
     redo,
     copySelectedElements,
@@ -1373,6 +1415,10 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         libraryAssets,
         preferences,
         updatePreferences,
+        setZoom,
+        zoomIn,
+        zoomOut,
+        resetZoom,
         doc,
         layout,
         autoSaveStatus,

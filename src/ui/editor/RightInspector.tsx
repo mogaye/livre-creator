@@ -29,6 +29,7 @@ import type {
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
+import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import { useBookStudio } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
 
@@ -838,7 +839,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             {
                               shapeData: {
                                 ...selectedElement.shapeData!,
-                                labelRuns: e.target.value ? [{ text: e.target.value }] : [],
+                                labelRuns: e.target.value
+                                  ? replaceRunsPreservingFirstStyle(selectedElement.shapeData!.labelRuns ?? [], e.target.value)
+                                  : [],
                               },
                             },
                             'Texte forme'
@@ -917,13 +920,12 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       rows={3}
                       value={getPlainTextFromRuns(selectedElement.textData.runs)}
                       onChange={(e) => {
-                        const r0 = selectedElement.textData!.runs[0] ?? {};
                         updateCanvasElement(
                           selectedElement.id,
                           {
                             textData: {
                               ...selectedElement.textData!,
-                              runs: [{ ...r0, text: e.target.value }],
+                              runs: replaceRunsPreservingFirstStyle(selectedElement.textData!.runs, e.target.value),
                             },
                           },
                           'Texte zone libre'
@@ -1425,26 +1427,140 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
-                    const activeSlice = activePage?.flowSlices.find((s) => s.block.id === selectedBlock.id);
-                    detachFlowBlockToCanvas(
-                      selectedBlock.id,
-                      activeSlice
-                        ? {
-                            pageIndex: activePageIndex,
-                            xMm: activeSlice.xMm,
-                            yMm: activeSlice.yMm,
-                            widthMm: activeSlice.widthMm,
-                            heightMm: Math.max(24, activeSlice.heightMm),
-                          }
-                        : undefined
-                    );
-                  }}
-                  className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs transition"
-                >
-                  <Move className="w-3.5 h-3.5" /> Déplacer &amp; redimensionner librement
-                </button>
+                {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
+                  selectedBlock.type
+                ) && (
+                  <button
+                    onClick={() => {
+                      const activeSlice = activePage?.flowSlices.find((s) => s.block.id === selectedBlock.id);
+                      detachFlowBlockToCanvas(
+                        selectedBlock.id,
+                        activeSlice
+                          ? {
+                              pageIndex: activePageIndex,
+                              xMm: activeSlice.xMm,
+                              yMm: activeSlice.yMm,
+                              widthMm: activeSlice.widthMm,
+                              heightMm: Math.max(24, activeSlice.heightMm),
+                            }
+                          : undefined
+                      );
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs transition"
+                  >
+                    <Move className="w-3.5 h-3.5" /> Déplacer &amp; redimensionner librement
+                  </button>
+                )}
+
+                {selectedBlock.type === 'toc' && (
+                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Sommaire automatique</div>
+                    <label className="block">
+                      <span className="text-[10.5px] text-[var(--bs-muted)]">Titre du sommaire</span>
+                      <input
+                        value={selectedBlock.tocConfig?.title ?? 'Sommaire'}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            {
+                              tocConfig: {
+                                title: e.target.value,
+                                maxLevel: selectedBlock.tocConfig?.maxLevel ?? 3,
+                                showPageNumbers: selectedBlock.tocConfig?.showPageNumbers ?? true,
+                                leaderDots: selectedBlock.tocConfig?.leaderDots ?? true,
+                                detailed: selectedBlock.tocConfig?.detailed ?? false,
+                              },
+                            },
+                            'Titre sommaire'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[10.5px] text-[var(--bs-muted)]">Profondeur des titres</span>
+                      <select
+                        value={selectedBlock.tocConfig?.maxLevel ?? 3}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            {
+                              tocConfig: {
+                                title: selectedBlock.tocConfig?.title ?? 'Sommaire',
+                                maxLevel: (Number(e.target.value) as 1 | 2 | 3) || 3,
+                                showPageNumbers: selectedBlock.tocConfig?.showPageNumbers ?? true,
+                                leaderDots: selectedBlock.tocConfig?.leaderDots ?? true,
+                                detailed: selectedBlock.tocConfig?.detailed ?? false,
+                              },
+                            },
+                            'Niveau sommaire'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                      >
+                        <option value={1}>Niveau 1 uniquement</option>
+                        <option value={2}>Niveaux 1 à 2</option>
+                        <option value={3}>Niveaux 1 à 3</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={selectedBlock.tocConfig?.showPageNumbers ?? true}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            {
+                              tocConfig: {
+                                title: selectedBlock.tocConfig?.title ?? 'Sommaire',
+                                maxLevel: selectedBlock.tocConfig?.maxLevel ?? 3,
+                                showPageNumbers: e.target.checked,
+                                leaderDots: selectedBlock.tocConfig?.leaderDots ?? true,
+                                detailed: selectedBlock.tocConfig?.detailed ?? false,
+                              },
+                            },
+                            'Numéros de page sommaire'
+                          )
+                        }
+                      />
+                      Afficher les numéros de page
+                    </label>
+                    <label className="flex items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={selectedBlock.tocConfig?.leaderDots ?? true}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            {
+                              tocConfig: {
+                                title: selectedBlock.tocConfig?.title ?? 'Sommaire',
+                                maxLevel: selectedBlock.tocConfig?.maxLevel ?? 3,
+                                showPageNumbers: selectedBlock.tocConfig?.showPageNumbers ?? true,
+                                leaderDots: e.target.checked,
+                                detailed: selectedBlock.tocConfig?.detailed ?? false,
+                              },
+                            },
+                            'Points de suite sommaire'
+                          )
+                        }
+                      />
+                      Afficher les points de suite
+                    </label>
+                  </div>
+                )}
+
+                {(selectedBlock.type === 'bibliography' ||
+                  selectedBlock.type === 'glossary' ||
+                  selectedBlock.type === 'index') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('notes-biblio')}
+                    className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                  >
+                    Gérer références, glossaire &amp; index
+                  </button>
+                )}
 
                 {selectedBlock.type === 'callout' && selectedBlock.callout && (
                   <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">

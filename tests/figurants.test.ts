@@ -7,6 +7,8 @@ import {
   searchInDocument,
 } from '../src/core/editorial/editorialTools';
 import { paginateDocument } from '../src/core/layout/paginator';
+import { calculateSpineWidthMm, clampZoom, computeFitZoom } from '../src/core/layout/units';
+import { replaceRunsPreservingFirstStyle } from '../src/core/editorial/formatting';
 import { applyPreflightFix, runPreflightCheck } from '../src/core/preflight/preflightEngine';
 import { exportDocumentToPdfBytes } from '../src/core/export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../src/core/export/docxExporter';
@@ -238,4 +240,29 @@ test('PDF, DOCX, and PPTX exporters succeed with barcode, equation, lists, bibli
 
   const pptxBlob = await exportDocumentToPptxBlob(doc);
   assert.ok(pptxBlob.size > 1000);
+});
+
+test('zoom bounds, fit-width calculation, spine paper weight, and run formatting preservation work accurately', () => {
+  assert.equal(clampZoom(0.1), 0.25);
+  assert.equal(clampZoom(4.5), 3);
+  assert.equal(clampZoom(1.234), 1.23);
+
+  const singleFit = computeFitZoom(1000, 210, 'single');
+  const facingFit = computeFitZoom(1000, 210, 'facing');
+  assert.ok(singleFit > facingFit && facingFit >= 0.25);
+
+  const thinSpine = calculateSpineWidthMm(160, 70, 'paperback');
+  const thickHardcoverSpine = calculateSpineWidthMm(160, 140, 'hardcover');
+  assert.ok(thickHardcoverSpine > thinSpine);
+
+  const styled = replaceRunsPreservingFirstStyle(
+    [{ text: 'Ancien', bold: true, italic: true, color: '#DC2626', fontSizePt: 14 }],
+    'Nouveau texte'
+  );
+  assert.equal(styled.length, 1);
+  assert.equal(styled[0].text, 'Nouveau texte');
+  assert.equal(styled[0].bold, true);
+  assert.equal(styled[0].italic, true);
+  assert.equal(styled[0].color, '#DC2626');
+  assert.equal(styled[0].fontSizePt, 14);
 });

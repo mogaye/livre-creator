@@ -74,7 +74,7 @@ import {
   THEMES,
   type FontCategory,
 } from '../../core/themes/themes';
-import { PAGE_FORMATS } from '../../core/layout/units';
+import { computeFitZoom, MAX_ZOOM, MIN_ZOOM, PAGE_FORMATS } from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
 import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
 import {
@@ -1767,17 +1767,44 @@ export const SideToolPanel: React.FC = () => {
           </SideSection>
           <SideSection title="Zoom">
             <div className="flex items-center gap-1.5">
-              <SideBtn onClick={() => updatePreferences({ zoom: Math.max(0.35, Number((preferences.zoom - 0.1).toFixed(2))) })}>
+              <SideBtn
+                disabled={preferences.zoom <= MIN_ZOOM + 0.001}
+                onClick={() => updatePreferences({ zoom: Number((preferences.zoom - 0.1).toFixed(2)) })}
+              >
                 <ZoomOut className="w-3.5 h-3.5" />
               </SideBtn>
               <span className="flex-1 text-center font-bold">{Math.round(preferences.zoom * 100)}%</span>
-              <SideBtn onClick={() => updatePreferences({ zoom: Math.min(2.2, Number((preferences.zoom + 0.1).toFixed(2))) })}>
+              <SideBtn
+                disabled={preferences.zoom >= MAX_ZOOM - 0.001}
+                onClick={() => updatePreferences({ zoom: Number((preferences.zoom + 0.1).toFixed(2)) })}
+              >
                 <ZoomIn className="w-3.5 h-3.5" />
               </SideBtn>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <SideBtn onClick={() => updatePreferences({ zoom: 0.85 })}>Ajuster</SideBtn>
-              <SideBtn onClick={() => updatePreferences({ zoom: 1 })}>100%</SideBtn>
+            <div className="grid grid-cols-4 gap-1">
+              {[0.5, 0.75, 1.0, 1.5].map((preset) => (
+                <SideBtn
+                  key={preset}
+                  active={Math.round(preferences.zoom * 100) === Math.round(preset * 100)}
+                  onClick={() => updatePreferences({ zoom: preset })}
+                  className="justify-center"
+                >
+                  {Math.round(preset * 100)}%
+                </SideBtn>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <SideBtn
+                onClick={() => {
+                  const leftW = preferences.leftPanelOpen ? (preferences.leftPanelWidthPx ?? 244) : 0;
+                  const rightW = preferences.rightPanelOpen ? (preferences.rightPanelWidthPx ?? 264) : 0;
+                  const estWidth = Math.max(320, (typeof window !== 'undefined' ? window.innerWidth : 1280) - leftW - rightW);
+                  const pageW = activePage?.widthMm ?? 210;
+                  updatePreferences({ zoom: computeFitZoom(estWidth, pageW, preferences.viewMode) });
+                }}
+              >
+                Ajuster largeur
+              </SideBtn>
               <SideBtn
                 onClick={async () => {
                   const { toggleNativeFullscreen } = await import('../../core/editorial/fullscreen');
@@ -1802,7 +1829,10 @@ export const SideToolPanel: React.FC = () => {
                 <Grid className="w-3.5 h-3.5" /> Grille
               </SideBtn>
               <SideBtn active={preferences.snapToGrid} onClick={() => updatePreferences({ snapToGrid: !preferences.snapToGrid })}>
-                Magnétisme
+                Magnét. grille
+              </SideBtn>
+              <SideBtn active={preferences.snapToGuides} onClick={() => updatePreferences({ snapToGuides: !preferences.snapToGuides })}>
+                Guides dyn.
               </SideBtn>
               <SideBtn active={preferences.showMargins} onClick={() => updatePreferences({ showMargins: !preferences.showMargins })}>
                 Marges

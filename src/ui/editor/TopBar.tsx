@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -68,6 +68,12 @@ export const TopBar: React.FC<{
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(doc.title);
   const { isFullscreen, toggleFullscreen } = useFullscreen(showToast);
+
+  useEffect(() => {
+    if (!editingTitle) {
+      setTitleDraft(doc.title);
+    }
+  }, [doc.title, editingTitle]);
 
   const commitTitle = () => {
     setEditingTitle(false);
@@ -298,7 +304,11 @@ export const TopBar: React.FC<{
             })
           }
           title="Basculer aperçu page seule / double page en vis-à-vis"
-          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)] whitespace-nowrap shrink-0 transition"
+          className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition ${
+            preferences.viewMode === 'facing'
+              ? 'border-blue-600 bg-blue-600 text-white'
+              : 'border-[var(--bs-border)] hover:bg-[var(--bs-surface-alt)]'
+          }`}
         >
           <Eye className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden xl:inline">{preferences.viewMode === 'facing' ? 'Double page' : 'Aperçu'}</span>

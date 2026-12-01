@@ -121,3 +121,29 @@ export function calculateSpineWidthMm(
   const coverAllowanceMm = coverType === 'hardcover' ? 4.5 : 0.8;
   return Number((sheets * sheetThicknessMm + coverAllowanceMm).toFixed(2));
 }
+
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 3.0;
+export const ZOOM_STEP = 0.1;
+export const ZOOM_PRESETS = [0.25, 0.5, 0.75, 0.85, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0] as const;
+
+export function clampZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 0.85;
+  return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)) * 100) / 100;
+}
+
+export function computeFitZoom(
+  containerWidthPx: number,
+  pageWidthMm: number,
+  viewMode: 'single' | 'facing' | 'grid' | 'flow' = 'single',
+  paddingPx = 80
+): number {
+  if (!Number.isFinite(containerWidthPx) || containerWidthPx <= 0 || pageWidthMm <= 0) {
+    return 0.85;
+  }
+  const availablePx = Math.max(180, containerWidthPx - paddingPx);
+  const spreadCount = viewMode === 'facing' ? 2 : 1;
+  const pagePxAt100 = pageWidthMm * MM_TO_PX * spreadCount + (spreadCount === 2 ? 8 : 0);
+  return clampZoom(availablePx / pagePxAt100);
+}
+

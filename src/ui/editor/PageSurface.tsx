@@ -638,44 +638,52 @@ export const PageSurface: React.FC<{
         )}
 
         {/* En-tête */}
-        {page.showHeader && (
-          <div
-            style={{
-              left: mmToPx(page.leftMarginMm, zoom),
-              right: mmToPx(page.rightMarginMm, zoom),
-              top: mmToPx(page.topMarginMm, zoom),
-              fontSize: `${section.header.fontSizePt * zoom}pt`,
-              color: section.header.color,
-            }}
-            className={`absolute flex items-center justify-between pointer-events-none ${
-              section.header.showRule ? 'border-b border-slate-200 pb-1' : ''
-            }`}
-          >
-            <span>{resolveHeaderFooterText(section.header.leftText, hfVars)}</span>
-            <span>{resolveHeaderFooterText(section.header.centerText, hfVars)}</span>
-            <span>{resolveHeaderFooterText(section.header.rightText, hfVars)}</span>
-          </div>
-        )}
+        {page.showHeader && (() => {
+          const headerSlot =
+            page.isEven && section.differentEvenOdd && section.evenHeader ? section.evenHeader : section.header;
+          return (
+            <div
+              style={{
+                left: mmToPx(page.leftMarginMm, zoom),
+                right: mmToPx(page.rightMarginMm, zoom),
+                top: mmToPx(page.topMarginMm, zoom),
+                fontSize: `${headerSlot.fontSizePt * zoom}pt`,
+                color: headerSlot.color,
+              }}
+              className={`absolute flex items-center justify-between pointer-events-none ${
+                headerSlot.showRule ? 'border-b border-slate-200 pb-1' : ''
+              }`}
+            >
+              <span>{resolveHeaderFooterText(headerSlot.leftText, hfVars)}</span>
+              <span>{resolveHeaderFooterText(headerSlot.centerText, hfVars)}</span>
+              <span>{resolveHeaderFooterText(headerSlot.rightText, hfVars)}</span>
+            </div>
+          );
+        })()}
 
         {/* Pied de page */}
-        {page.showFooter && (
-          <div
-            style={{
-              left: mmToPx(page.leftMarginMm, zoom),
-              right: mmToPx(page.rightMarginMm, zoom),
-              bottom: mmToPx(page.bottomMarginMm - 4, zoom),
-              fontSize: `${section.footer.fontSizePt * zoom}pt`,
-              color: section.footer.color,
-            }}
-            className={`absolute flex items-center justify-between pointer-events-none ${
-              section.footer.showRule ? 'border-t border-slate-200 pt-1' : ''
-            }`}
-          >
-            <span>{resolveHeaderFooterText(section.footer.leftText, hfVars)}</span>
-            <span>{resolveHeaderFooterText(section.footer.centerText, hfVars)}</span>
-            <span>{resolveHeaderFooterText(section.footer.rightText, hfVars)}</span>
-          </div>
-        )}
+        {page.showFooter && (() => {
+          const footerSlot =
+            page.isEven && section.differentEvenOdd && section.evenFooter ? section.evenFooter : section.footer;
+          return (
+            <div
+              style={{
+                left: mmToPx(page.leftMarginMm, zoom),
+                right: mmToPx(page.rightMarginMm, zoom),
+                bottom: mmToPx(page.bottomMarginMm - 4, zoom),
+                fontSize: `${footerSlot.fontSizePt * zoom}pt`,
+                color: footerSlot.color,
+              }}
+              className={`absolute flex items-center justify-between pointer-events-none ${
+                footerSlot.showRule ? 'border-t border-slate-200 pt-1' : ''
+              }`}
+            >
+              <span>{resolveHeaderFooterText(footerSlot.leftText, hfVars)}</span>
+              <span>{resolveHeaderFooterText(footerSlot.centerText, hfVars)}</span>
+              <span>{resolveHeaderFooterText(footerSlot.rightText, hfVars)}</span>
+            </div>
+          );
+        })()}
 
         {/* Calques en arrière-plan (behind) */}
         {page.elements
@@ -772,6 +780,7 @@ export const PageSurface: React.FC<{
                 document.getElementById(`bs-page-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
               onOpenEquation={() => setActiveModal('equation')}
+              onOpenTableEdit={() => setActiveModal('table-edit')}
             />
           ))
         )}
@@ -927,6 +936,7 @@ const FlowSliceNode: React.FC<{
   onUpdateTable: (table: NonNullable<FlowBlock['table']>) => void;
   onJumpPage: (idx: number) => void;
   onOpenEquation: () => void;
+  onOpenTableEdit: () => void;
 }> = ({
   slice,
   zoom,
@@ -950,6 +960,7 @@ const FlowSliceNode: React.FC<{
   onUpdateTable,
   onJumpPage,
   onOpenEquation,
+  onOpenTableEdit,
 }) => {
   const { block } = slice;
   const firstRun = block.runs[0];
@@ -1058,6 +1069,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onDoubleClick={() => interactive && onOpenTableEdit()}
         style={{
           left: mmToPx(slice.xMm, zoom),
           top: mmToPx(slice.yMm, zoom),
@@ -1268,8 +1280,9 @@ const FlowSliceNode: React.FC<{
     );
   }
 
-  // Paragraphe / Titre / Liste
-  const canEditInline = interactive && isSelected && slice.isFirstSlice && slice.isLastSlice;
+  // Paragraphe / Titre / Liste (éditable même si le bloc est réparti sur plusieurs pages/colonnes)
+  const canEditInline = interactive && isSelected;
+  const isSplitSlice = !slice.isFirstSlice || !slice.isLastSlice;
   const lineText = slice.lines?.map((l) => l.text).join(' ') ?? fullText;
 
   return (
@@ -1293,9 +1306,12 @@ const FlowSliceNode: React.FC<{
 
       {canEditInline ? (
         <textarea
-          autoFocus
+          autoFocus={slice.isFirstSlice}
           value={fullText}
-          rows={Math.max(1, slice.lines?.length ?? 1)}
+          rows={Math.max(
+            slice.lines?.length ?? 1,
+            isSplitSlice ? Math.min(8, Math.max(2, Math.ceil(fullText.length / 55))) : 1
+          )}
           onChange={(e) => onChangeText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {

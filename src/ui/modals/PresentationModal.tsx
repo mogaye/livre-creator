@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Columns, Maximize, Minimize, Play, Square, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns, Maximize, Minimize, Minus, Play, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { clampZoom, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from '../../core/layout/units';
 import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { PageSurface } from '../editor/PageSurface';
@@ -10,11 +11,14 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
   const [slideIdx, setSlideIdx] = useState(activePageIndex);
   const [doublePage, setDoublePage] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState<number | null>(null);
 
   const visiblePages = layout.pages.filter((p) => !p.meta?.isHidden);
   const total = visiblePages.length;
   const current = visiblePages[slideIdx] ?? visiblePages[0];
   const partner = doublePage ? visiblePages[slideIdx + 1] : undefined;
+  const defaultZoom = doublePage ? 0.62 : 0.78;
+  const effectiveZoom = previewZoom ?? defaultZoom;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -25,10 +29,22 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
       if (e.key === 'ArrowLeft') {
         setSlideIdx((i) => Math.max(0, i - (doublePage ? 2 : 1)));
       }
+      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+        e.preventDefault();
+        setPreviewZoom((z) => clampZoom((z ?? defaultZoom) + ZOOM_STEP));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault();
+        setPreviewZoom((z) => clampZoom((z ?? defaultZoom) - ZOOM_STEP));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        setPreviewZoom(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, total, doublePage]);
+  }, [onClose, total, doublePage, defaultZoom]);
 
   useEffect(() => {
     if (!autoPlay) return;
@@ -49,11 +65,45 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
-      <div className="px-5 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs">
+      <div className="px-5 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 text-xs">
         <div className="font-bold">
           Mode Présentation — Page {slideIdx + 1} / {total}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-1.5 py-0.5">
+            <button
+              type="button"
+              aria-label="Dézoomer la présentation"
+              title="Dézoomer"
+              disabled={effectiveZoom <= MIN_ZOOM + 0.001}
+              onClick={() => setPreviewZoom((z) => clampZoom((z ?? defaultZoom) - ZOOM_STEP))}
+              className="p-1 rounded hover:bg-slate-700 disabled:opacity-35"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1.5 font-semibold min-w-[42px] text-center">
+              {Math.round(effectiveZoom * 100)}%
+            </span>
+            <button
+              type="button"
+              aria-label="Zoomer la présentation"
+              title="Zoomer"
+              disabled={effectiveZoom >= MAX_ZOOM - 0.001}
+              onClick={() => setPreviewZoom((z) => clampZoom((z ?? defaultZoom) + ZOOM_STEP))}
+              className="p-1 rounded hover:bg-slate-700 disabled:opacity-35"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Réinitialiser le zoom de la présentation"
+              title="Réinitialiser le zoom"
+              onClick={() => setPreviewZoom(null)}
+              className="p-1 rounded hover:bg-slate-700"
+            >
+              <RotateCcw className="w-3 h-3" />
+            </button>
+          </div>
           <button
             onClick={() => setDoublePage(!doublePage)}
             className={`px-3 py-1.5 rounded-lg border border-slate-700 flex items-center gap-1.5 ${
@@ -97,8 +147,8 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
         </button>
 
         <div key={slideIdx} className={`flex items-center gap-4 ${transitionCls}`}>
-          {current && <PageSurface page={current} zoom={doublePage ? 0.62 : 0.78} interactive={false} />}
-          {partner && <PageSurface page={partner} zoom={0.62} interactive={false} />}
+          {current && <PageSurface page={current} zoom={effectiveZoom} interactive={false} />}
+          {partner && <PageSurface page={partner} zoom={effectiveZoom} interactive={false} />}
         </div>
 
         <button

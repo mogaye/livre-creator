@@ -9,8 +9,10 @@ import {
   Image as ImageIcon,
   Layers,
   ListOrdered,
+  Minus,
   Plus,
   RefreshCw,
+  RotateCcw,
   ScrollText,
   Trash2,
   X,
@@ -23,7 +25,7 @@ import type {
   FrontMatterSectionKey,
 } from '../../core/model/types';
 import { createId } from '../../core/model/defaults';
-import { calculateSpineWidthMm } from '../../core/layout/units';
+import { calculateSpineWidthMm, clampZoom, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from '../../core/layout/units';
 import {
   COVER_TEMPLATES,
   FOREWORD_PRESETS,
@@ -56,6 +58,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   const [tab, setTab] = useState<StudioTab>('cover');
   const [coverView, setCoverView] = useState<CoverPreviewView>('spread');
+  const [previewZoom, setPreviewZoom] = useState(1);
   const [busyExport, setBusyExport] = useState(false);
 
   const struct = useMemo(() => normalizeBookStructure(doc), [doc]);
@@ -73,9 +76,14 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   // Nombre approximatif de pages avant le corps du livre pour afficher les vrais numéros dans le Sommaire/Index
   const coverOffset = doc.cover.enabled ? 1 : 0;
   const tocPages = struct.toc.enabled ? Math.max(1, Math.ceil(tocEntries.length / 22)) : 0;
-  const forewordPages = struct.foreword.enabled ? 1 : 0;
+  const forewordLinesCount = (struct.foreword.body || '').split(/\r?\n/).filter((l) => l.trim()).length;
+  const forewordPages = struct.foreword.enabled ? Math.max(1, Math.ceil(forewordLinesCount / 18)) : 0;
   const howToUsePages = struct.howToUse.enabled ? 1 : 0;
-  const bodyPageOffset = coverOffset + tocPages + forewordPages + howToUsePages + 1;
+  const indexBeforeBookPages =
+    struct.index.enabled && !struct.index.placeAfterBook
+      ? Math.max(1, Math.ceil(indexEntries.length / (struct.index.columns === 2 ? 44 : 24)))
+      : 0;
+  const bodyPageOffset = coverOffset + tocPages + forewordPages + howToUsePages + indexBeforeBookPages + 1;
 
   const updateCover = (patch: Partial<typeof doc.cover>, label = 'Modification couverture') => {
     mutateDoc((prev) => ({ ...prev, cover: { ...prev.cover, ...patch } }), label);
@@ -428,6 +436,42 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     onChange={(e) => updateCover({ showBarcode: e.target.checked })}
                   />
                 </label>
+                <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-[var(--bs-border)]">
+                  <label className="block">
+                    <span className="font-semibold text-[11px]">Reliure (dos : {spineMm} mm)</span>
+                    <select
+                      aria-label="Type de reliure"
+                      value={doc.cover.coverType ?? 'paperback'}
+                      onChange={(e) =>
+                        updateCover(
+                          { coverType: e.target.value as 'paperback' | 'hardcover' },
+                          'Type de reliure'
+                        )
+                      }
+                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      <option value="paperback">Broché (souple)</option>
+                      <option value="hardcover">Relié (cartonné)</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold text-[11px]">Grammage papier (g/m²)</span>
+                    <input
+                      type="number"
+                      aria-label="Grammage papier"
+                      min={60}
+                      max={200}
+                      step={5}
+                      value={doc.cover.paperWeightGsm ?? 90}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        updateCover({ paperWeightGsm: Math.max(60, Math.min(200, raw)) }, 'Grammage papier');
+                      }}
+                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Galerie 16 modèles visuels */}
@@ -1372,10 +1416,10 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
         </div>
 
-        {/* Colonne droite : Aperçu pleine page */}
-        <div className="lg:col-span-7 xl:col-span-7 bg-[var(--bs-canvas)] p-6 sm:p-8 flex flex-col items-center justify-center overflow-auto gap-4">
-          {tab === 'cover' ? (
-            <>
+        {/* Colonne droite : Aperçu pleine page avec zoom/dézoom */}
+        <div className="lg:col-span-7 xl:col-span-7 bg-[var(--bs-canvas)] p-6 sm:p-8 flex flex-col items-center overflow-auto gap-4">
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 shrink-0">
+            {tab === 'cover' ? (
               <div className="flex items-center gap-1.5 bg-[var(--bs-surface)] border border-[var(--bs-border)] rounded-xl p-1 text-xs">
                 {(
                   [
@@ -1395,54 +1439,104 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   </button>
                 ))}
               </div>
+            ) : (
+              <div />
+            )}
 
-              {coverView === 'spread' && (
-                <div className="relative p-3 border border-dashed border-rose-500/70 bg-white/30">
-                  <span className="absolute -top-4 left-2 text-[10px] font-semibold text-rose-600">
-                    4e de fin + Dos ({spineMm} mm) + 1re de couverture · Fonds perdus 3 mm
-                  </span>
-                  <div className="flex shadow-2xl rounded-xs overflow-hidden border border-black/15">
-                    <BackCoverPreview cover={doc.cover} className="w-56 sm:w-64 h-[370px] border-r border-dashed border-white/25" />
-                    <div
-                      style={{
-                        width: `${Math.max(24, Math.min(54, spineMm * 2.2))}px`,
-                        backgroundColor: doc.cover.bgColor,
-                        color: doc.cover.textColor,
-                      }}
-                      className="h-[370px] border-r border-dashed border-white/25 flex flex-col items-center justify-between py-4 px-1 overflow-hidden brightness-90"
-                    >
-                      <span className="text-[8px] font-bold opacity-75">{spineMm}mm</span>
-                      <span
-                        style={{ writingMode: 'vertical-rl' }}
-                        className="rotate-180 text-[10px] font-bold tracking-wide truncate max-h-[240px]"
+            <div className="flex items-center gap-1 bg-[var(--bs-surface)] border border-[var(--bs-border)] rounded-xl px-2 py-1 text-xs">
+              <button
+                type="button"
+                aria-label="Dézoomer l'aperçu couverture"
+                title="Dézoomer"
+                disabled={previewZoom <= MIN_ZOOM + 0.001}
+                onClick={() => setPreviewZoom((z) => clampZoom(z - ZOOM_STEP))}
+                className="p-1 rounded hover:bg-[var(--bs-surface-alt)] disabled:opacity-35"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 font-semibold min-w-[44px] text-center">
+                {Math.round(previewZoom * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="Zoomer l'aperçu couverture"
+                title="Zoomer"
+                disabled={previewZoom >= MAX_ZOOM - 0.001}
+                onClick={() => setPreviewZoom((z) => clampZoom(z + ZOOM_STEP))}
+                className="p-1 rounded hover:bg-[var(--bs-surface-alt)] disabled:opacity-35"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Réinitialiser le zoom couverture"
+                title="Réinitialiser à 100%"
+                onClick={() => setPreviewZoom(1)}
+                className="p-1 rounded hover:bg-[var(--bs-surface-alt)]"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            data-testid="cover-preview-stage"
+            style={{
+              transform: `scale(${previewZoom})`,
+              transformOrigin: 'top center',
+            }}
+            className="flex flex-col items-center py-2 transition-transform duration-150"
+          >
+            {tab === 'cover' ? (
+              <>
+                {coverView === 'spread' && (
+                  <div className="relative p-3 border border-dashed border-rose-500/70 bg-white/30">
+                    <span className="absolute -top-4 left-2 text-[10px] font-semibold text-rose-600">
+                      4e de fin + Dos ({spineMm} mm) + 1re de couverture · Fonds perdus 3 mm
+                    </span>
+                    <div className="flex shadow-2xl rounded-xs overflow-hidden border border-black/15">
+                      <BackCoverPreview cover={doc.cover} className="w-56 sm:w-64 h-[370px] border-r border-dashed border-white/25" />
+                      <div
+                        style={{
+                          width: `${Math.max(24, Math.min(54, spineMm * 2.2))}px`,
+                          backgroundColor: doc.cover.bgColor,
+                          color: doc.cover.textColor,
+                        }}
+                        className="h-[370px] border-r border-dashed border-white/25 flex flex-col items-center justify-between py-4 px-1 overflow-hidden brightness-90"
                       >
-                        {doc.cover.title} — {doc.cover.author}
-                      </span>
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: doc.cover.accentColor }} />
+                        <span className="text-[8px] font-bold opacity-75">{spineMm}mm</span>
+                        <span
+                          style={{ writingMode: 'vertical-rl' }}
+                          className="rotate-180 text-[10px] font-bold tracking-wide truncate max-h-[240px]"
+                        >
+                          {doc.cover.title} — {doc.cover.author}
+                        </span>
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: doc.cover.accentColor }} />
+                      </div>
+                      <FrontCoverPreview cover={doc.cover} className="w-56 sm:w-64 h-[370px]" />
                     </div>
-                    <FrontCoverPreview cover={doc.cover} className="w-56 sm:w-64 h-[370px]" />
                   </div>
-                </div>
-              )}
+                )}
 
-              {coverView === 'front' && (
-                <FrontCoverPreview cover={doc.cover} className="w-[340px] h-[480px] rounded-md shadow-2xl border border-black/15" />
-              )}
+                {coverView === 'front' && (
+                  <FrontCoverPreview cover={doc.cover} className="w-[340px] h-[480px] rounded-md shadow-2xl border border-black/15" />
+                )}
 
-              {coverView === 'back' && (
-                <BackCoverPreview cover={doc.cover} className="w-[340px] h-[480px] rounded-md shadow-2xl border border-black/15" />
-              )}
-            </>
-          ) : (
-            <BookStructurePagePreview
-              mode={tab}
-              struct={struct}
-              tocEntries={tocEntries}
-              indexEntries={indexEntries}
-              bodyPageOffset={bodyPageOffset}
-              accentColor={theme.palette.primary}
-            />
-          )}
+                {coverView === 'back' && (
+                  <BackCoverPreview cover={doc.cover} className="w-[340px] h-[480px] rounded-md shadow-2xl border border-black/15" />
+                )}
+              </>
+            ) : (
+              <BookStructurePagePreview
+                mode={tab}
+                struct={struct}
+                tocEntries={tocEntries}
+                indexEntries={indexEntries}
+                bodyPageOffset={bodyPageOffset}
+                accentColor={theme.palette.primary}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import {
   Bookmark,
   BookOpen,
+  Check,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -12,17 +15,19 @@ import {
   Image as ImageIcon,
   Layers,
   Library,
+  Pencil,
   Plus,
   Star,
   Table2,
   Trash2,
 } from 'lucide-react';
-import type { CanvasElement, NumberingFormat } from '../../core/model/types';
+import type { CanvasElement, HeaderFooterSlot, NumberingFormat, Section } from '../../core/model/types';
 import { createDefaultSection, createId } from '../../core/model/defaults';
 import {
   addChapterToDocument,
   reorderChapters,
 } from '../../core/editorial/editorialTools';
+import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { type LeftSidebarTab, useBookStudio } from '../../state/useBookStudio';
 import { RIBBON_TABS } from './Ribbon';
@@ -67,6 +72,11 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
   const [dragChapterIdx, setDragChapterIdx] = useState<number | null>(null);
   const [showAddChapterForm, setShowAddChapterForm] = useState(false);
   const [chapterTitleDraft, setChapterTitleDraft] = useState('Nouveau Chapitre');
+  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
+  const [editChapterTitle, setEditChapterTitle] = useState('');
+  const [editChapterSubtitle, setEditChapterSubtitle] = useState('');
+  const [editChapterColor, setEditChapterColor] = useState('#2563EB');
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(null);
 
   const jumpToPage = (idx: number) => {
     const safeIdx = Math.max(0, Math.min(layout.pages.length - 1, idx));
@@ -135,18 +145,38 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
         pageMetas: nextMetas,
       };
     }, `Supprimer page ${pageIdx + 1}`);
+    const nextLen = Math.max(1, layout.pages.length - 1);
+    if (activePageIndex >= nextLen) {
+      setActivePageIndex(nextLen - 1);
+    }
   };
 
   const handleSwapPageElements = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx) return;
+    const hasElementsOrMeta =
+      doc.elements.some((e) => e.pageIndex === fromIdx || e.pageIndex === toIdx) ||
+      Boolean(doc.pageMetas[fromIdx] || doc.pageMetas[toIdx]);
+    if (!hasElementsOrMeta) {
+      showToast('Pages purement fluides : réorganisez les chapitres ou les blocs pour modifier l’ordre');
+      return;
+    }
     mutateDoc((prev) => {
       const nextElems = prev.elements.map((e) => {
         if (e.pageIndex === fromIdx) return { ...e, pageIndex: toIdx, pageId: `page-${toIdx + 1}` };
         if (e.pageIndex === toIdx) return { ...e, pageIndex: fromIdx, pageId: `page-${fromIdx + 1}` };
         return e;
       });
-      return { ...prev, elements: nextElems };
-    }, `Déplacer page ${fromIdx + 1} → ${toIdx + 1}`);
+      const metas = [...prev.pageMetas];
+      const maxIdx = Math.max(fromIdx, toIdx);
+      while (metas.length <= maxIdx) {
+        const secId = layout.pages[metas.length]?.sectionId ?? prev.sections[0].id;
+        metas.push({ id: `page-${metas.length + 1}`, sectionId: secId });
+      }
+      const tmp = metas[fromIdx];
+      metas[fromIdx] = { ...metas[toIdx], id: `page-${fromIdx + 1}` };
+      metas[toIdx] = { ...tmp, id: `page-${toIdx + 1}` };
+      return { ...prev, elements: nextElems, pageMetas: metas };
+    }, `Échanger éléments page ${fromIdx + 1} ↔ ${toIdx + 1}`);
     jumpToPage(toIdx);
   };
 
@@ -364,7 +394,11 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         {page.meta?.groupName ? ` · ${page.meta.groupName}` : ''}
                       </span>
                       <div
-                        className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className={`flex items-center gap-0.5 transition-opacity ${
+                          bookmarked || favorite || hidden
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                        }`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -384,7 +418,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         <button
                           onClick={() => togglePageMetaFlag(page.pageIndex, 'isHidden')}
                           title={hidden ? 'Afficher la page' : 'Masquer temporairement'}
-                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                          className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${hidden ? 'text-rose-500' : ''}`}
                         >
                           {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                         </button>
@@ -396,9 +430,10 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                           <Copy className="w-3 h-3" />
                         </button>
                         <button
+                          disabled={layout.pages.length <= 1}
                           onClick={() => handleDeletePage(page.pageIndex)}
-                          title="Supprimer la page"
-                          className="p-1 rounded hover:bg-rose-100 text-rose-600"
+                          title={layout.pages.length <= 1 ? 'Impossible de supprimer la dernière page' : 'Supprimer la page'}
+                          className="p-1 rounded hover:bg-rose-100 text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -467,10 +502,11 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
             )}
             {doc.chapters.map((ch, idx) => {
               const pIdx = layout.chapterPageMap[ch.id] ?? 0;
+              const isEditing = editingChapterId === ch.id;
               return (
                 <div
                   key={ch.id}
-                  draggable
+                  draggable={!isEditing}
                   onDragStart={() => setDragChapterIdx(idx)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
@@ -480,19 +516,134 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     setDragChapterIdx(null);
                   }}
                   onClick={() => {
+                    if (isEditing) return;
                     jumpToPage(pIdx);
                     if (ch.startBlockId) setSelectedBlockId(ch.startBlockId);
                   }}
-                  className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 cursor-pointer space-y-1"
+                  className="group p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 cursor-pointer space-y-1.5"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ch.color }} />
-                      {ch.number}. {ch.title}
-                    </span>
-                    <span className="text-[10px] font-semibold text-[var(--bs-muted)]">p. {pIdx + 1}</span>
-                  </div>
-                  {ch.subtitle && <div className="text-[10px] text-[var(--bs-muted)] truncate">{ch.subtitle}</div>}
+                  {isEditing ? (
+                    <form
+                      onClick={(e) => e.stopPropagation()}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const trimmed = editChapterTitle.trim();
+                        if (!trimmed) return;
+                        mutateDoc((prev) => {
+                          const nextChapters = prev.chapters.map((c) =>
+                            c.id === ch.id
+                              ? {
+                                  ...c,
+                                  title: trimmed,
+                                  subtitle: editChapterSubtitle.trim() || undefined,
+                                  color: editChapterColor,
+                                }
+                              : c
+                          );
+                          const nextFlow = ch.startBlockId
+                            ? prev.flow.map((b) =>
+                                b.id === ch.startBlockId
+                                  ? { ...b, runs: replaceRunsPreservingFirstStyle(b.runs, trimmed) }
+                                  : b
+                              )
+                            : prev.flow;
+                          return { ...prev, chapters: nextChapters, flow: nextFlow };
+                        }, `Modifier chapitre ${trimmed}`);
+                        setEditingChapterId(null);
+                      }}
+                      className="space-y-1.5"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          aria-label="Couleur du chapitre"
+                          value={editChapterColor}
+                          onChange={(e) => setEditChapterColor(e.target.value)}
+                          className="w-6 h-6 border-0 bg-transparent cursor-pointer shrink-0"
+                        />
+                        <input
+                          autoFocus
+                          type="text"
+                          aria-label="Nom du chapitre"
+                          value={editChapterTitle}
+                          onChange={(e) => setEditChapterTitle(e.target.value)}
+                          className="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] outline-none"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        aria-label="Sous-titre du chapitre"
+                        placeholder="Sous-titre (optionnel)…"
+                        value={editChapterSubtitle}
+                        onChange={(e) => setEditChapterSubtitle(e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] outline-none"
+                      />
+                      <div className="flex gap-1">
+                        <button
+                          type="submit"
+                          className="flex-1 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                        >
+                          <Check className="w-3 h-3" /> Valider
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingChapterId(null)}
+                          className="px-2 py-1 rounded border border-[var(--bs-border)] text-[11px]"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold flex items-center gap-1.5 min-w-0 truncate">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ch.color }} />
+                          <span className="truncate">
+                            {ch.number}. {ch.title}
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <span className="text-[10px] font-semibold text-[var(--bs-muted)] mr-0.5">p. {pIdx + 1}</span>
+                          <button
+                            type="button"
+                            title="Modifier ce chapitre"
+                            aria-label={`Modifier le chapitre ${ch.title}`}
+                            onClick={() => {
+                              setEditingChapterId(ch.id);
+                              setEditChapterTitle(ch.title);
+                              setEditChapterSubtitle(ch.subtitle ?? '');
+                              setEditChapterColor(ch.color);
+                            }}
+                            className="p-1 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-muted)] hover:text-blue-600"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Supprimer ce chapitre"
+                            aria-label={`Supprimer le chapitre ${ch.title}`}
+                            onClick={() => {
+                              mutateDoc((prev) => {
+                                const filtered = prev.chapters
+                                  .filter((c) => c.id !== ch.id)
+                                  .map((c, i) => ({ ...c, number: String(i + 1) }));
+                                const nextFlow = prev.flow.map((b) =>
+                                  b.chapterId === ch.id ? { ...b, chapterId: undefined } : b
+                                );
+                                return { ...prev, chapters: filtered, flow: nextFlow };
+                              }, `Supprimer chapitre ${ch.title}`);
+                              showToast(`Chapitre « ${ch.title} » supprimé`);
+                            }}
+                            className="p-1 rounded hover:bg-rose-100 text-rose-600"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      {ch.subtitle && <div className="text-[10px] text-[var(--bs-muted)] truncate">{ch.subtitle}</div>}
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -528,7 +679,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
         {leftTab === 'sections' && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">Sections</span>
+              <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">Sections ({doc.sections.length})</span>
               <button
                 onClick={() => {
                   const sec = createDefaultSection({ title: `Section ${doc.sections.length + 1}` });
@@ -544,71 +695,284 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     }),
                     'Nouvelle section'
                   );
+                  setExpandedSectionId(sec.id);
                 }}
                 className="px-2 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" /> Section
               </button>
             </div>
-            {doc.sections.map((sec) => (
-              <div key={sec.id} className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2 text-xs">
-                <input
-                  value={sec.title}
-                  onChange={(e) =>
-                    mutateDoc(
-                      (prev) => ({
-                        ...prev,
-                        sections: prev.sections.map((s) => (s.id === sec.id ? { ...s, title: e.target.value } : s)),
-                      }),
-                      'Renommer section'
-                    )
-                  }
-                  className="w-full font-bold bg-transparent border-b border-[var(--bs-border)] pb-1 outline-none"
-                />
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  <select
-                    value={sec.numberingFormat}
-                    onChange={(e) =>
-                      mutateDoc(
-                        (prev) => ({
-                          ...prev,
-                          sections: prev.sections.map((s) =>
-                            s.id === sec.id ? { ...s, numberingFormat: e.target.value as NumberingFormat } : s
-                          ),
-                        }),
-                        'Numérotation section'
-                      )
-                    }
-                    className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-                  >
-                    <option value="arabic">1, 2, 3</option>
-                    <option value="roman-upper">I, II, III</option>
-                    <option value="roman-lower">i, ii, iii</option>
-                    <option value="alpha-upper">A, B, C</option>
-                    <option value="none">Sans numéro</option>
-                  </select>
-                  <select
-                    value={sec.startOn}
-                    onChange={(e) =>
-                      mutateDoc(
-                        (prev) => ({
-                          ...prev,
-                          sections: prev.sections.map((s) =>
-                            s.id === sec.id ? { ...s, startOn: e.target.value as typeof sec.startOn } : s
-                          ),
-                        }),
-                        'Début de section'
-                      )
-                    }
-                    className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-                  >
-                    <option value="next">Page suivante</option>
-                    <option value="odd">Page impaire (recto)</option>
-                    <option value="even">Page paire (verso)</option>
-                  </select>
+            {doc.sections.map((sec, secIdx) => {
+              const secPageIdx = Math.max(0, layout.pages.findIndex((p) => p.sectionId === sec.id));
+              const isExpanded = expandedSectionId === sec.id;
+              const updateSec = (patch: Partial<Section>, label: string) =>
+                mutateDoc(
+                  (prev) => ({
+                    ...prev,
+                    sections: prev.sections.map((s) => (s.id === sec.id ? { ...s, ...patch } : s)),
+                  }),
+                  label
+                );
+              const updateSlot = (
+                slotKey: 'header' | 'footer' | 'evenHeader' | 'evenFooter',
+                patch: Partial<HeaderFooterSlot>,
+                label: string
+              ) =>
+                mutateDoc(
+                  (prev) => ({
+                    ...prev,
+                    sections: prev.sections.map((s) => {
+                      if (s.id !== sec.id) return s;
+                      const fallback = slotKey.includes('Header') ? s.header : s.footer;
+                      const current = s[slotKey] ?? { ...fallback };
+                      return { ...s, [slotKey]: { ...current, ...patch } };
+                    }),
+                  }),
+                  label
+                );
+
+              const renderSlotEditor = (
+                slotKey: 'header' | 'footer' | 'evenHeader' | 'evenFooter',
+                title: string,
+                slot: HeaderFooterSlot
+              ) => (
+                <div className="p-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] space-y-1.5 text-[10.5px]">
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>{title}</span>
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={slot.enabled}
+                        onChange={(e) => updateSlot(slotKey, { enabled: e.target.checked }, `Activer ${title}`)}
+                      />
+                      Actif
+                    </label>
+                  </div>
+                  {slot.enabled && (
+                    <>
+                      <div className="grid grid-cols-3 gap-1">
+                        <input
+                          placeholder="Gauche"
+                          aria-label={`${title} gauche`}
+                          value={slot.leftText}
+                          onChange={(e) => updateSlot(slotKey, { leftText: e.target.value }, `${title} gauche`)}
+                          className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                        />
+                        <input
+                          placeholder="Centre"
+                          aria-label={`${title} centre`}
+                          value={slot.centerText}
+                          onChange={(e) => updateSlot(slotKey, { centerText: e.target.value }, `${title} centre`)}
+                          className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                        />
+                        <input
+                          placeholder="Droite"
+                          aria-label={`${title} droite`}
+                          value={slot.rightText}
+                          onChange={(e) => updateSlot(slotKey, { rightText: e.target.value }, `${title} droite`)}
+                          className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={slot.showRule}
+                            onChange={(e) => updateSlot(slotKey, { showRule: e.target.checked }, `Filet ${title}`)}
+                          />
+                          Filet
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <span>pt</span>
+                          <input
+                            type="number"
+                            min={6}
+                            max={16}
+                            value={slot.fontSizePt}
+                            onChange={(e) =>
+                              updateSlot(slotKey, { fontSizePt: Number(e.target.value) || 9 }, `Taille ${title}`)
+                            }
+                            className="w-10 px-1 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-right"
+                          />
+                        </label>
+                        <input
+                          type="color"
+                          aria-label={`Couleur ${title}`}
+                          value={slot.color}
+                          onChange={(e) => updateSlot(slotKey, { color: e.target.value }, `Couleur ${title}`)}
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+
+              return (
+                <div key={sec.id} className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={sec.title}
+                      onChange={(e) => updateSec({ title: e.target.value }, 'Renommer section')}
+                      className="flex-1 min-w-0 font-bold bg-transparent border-b border-[var(--bs-border)] pb-1 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => jumpToPage(secPageIdx)}
+                      title={`Aller à la page ${secPageIdx + 1}`}
+                      className="px-1.5 py-0.5 rounded bg-[var(--bs-surface)] border border-[var(--bs-border)] text-[10px] font-semibold hover:border-blue-500"
+                    >
+                      p. {secPageIdx + 1}
+                    </button>
+                    {doc.sections.length > 1 && (
+                      <button
+                        type="button"
+                        title="Supprimer cette section"
+                        aria-label={`Supprimer ${sec.title}`}
+                        onClick={() => {
+                          const fallbackSecId = doc.sections[secIdx === 0 ? 1 : secIdx - 1].id;
+                          mutateDoc((prev) => ({
+                            ...prev,
+                            sections: prev.sections.filter((s) => s.id !== sec.id),
+                            flow: prev.flow
+                              .filter((b) => !(b.type === 'section-break' && b.targetSectionId === sec.id))
+                              .map((b) => (b.sectionId === sec.id ? { ...b, sectionId: fallbackSecId } : b)),
+                            chapters: prev.chapters.map((c) =>
+                              c.sectionId === sec.id ? { ...c, sectionId: fallbackSecId } : c
+                            ),
+                            pageMetas: prev.pageMetas.map((m) =>
+                              m.sectionId === sec.id ? { ...m, sectionId: fallbackSecId } : m
+                            ),
+                          }), `Supprimer ${sec.title}`);
+                          showToast(`Section « ${sec.title} » fusionnée et supprimée`);
+                        }}
+                        className="p-1 rounded hover:bg-rose-100 text-rose-600"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <select
+                      aria-label={`Format numérotation ${sec.title}`}
+                      value={sec.numberingFormat}
+                      onChange={(e) =>
+                        updateSec({ numberingFormat: e.target.value as NumberingFormat }, 'Numérotation section')
+                      }
+                      className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      <option value="arabic">1, 2, 3</option>
+                      <option value="roman-upper">I, II, III</option>
+                      <option value="roman-lower">i, ii, iii</option>
+                      <option value="alpha-upper">A, B, C</option>
+                      <option value="none">Sans numéro</option>
+                    </select>
+                    <select
+                      aria-label={`Début de section ${sec.title}`}
+                      value={sec.startOn}
+                      onChange={(e) =>
+                        updateSec({ startOn: e.target.value as Section['startOn'] }, 'Début de section')
+                      }
+                      className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      <option value="any">Continu</option>
+                      <option value="next">Page suivante</option>
+                      <option value="odd">Page impaire (recto)</option>
+                      <option value="even">Page paire (verso)</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setExpandedSectionId(isExpanded ? null : sec.id)}
+                    className="w-full py-1 px-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10.5px] font-semibold flex items-center justify-between hover:border-blue-500"
+                  >
+                    <span>En-têtes, pieds &amp; options</span>
+                    {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                        <label className="flex items-center gap-1.5 col-span-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={sec.restartNumbering}
+                            onChange={(e) =>
+                              updateSec({ restartNumbering: e.target.checked }, 'Redémarrer numérotation')
+                            }
+                          />
+                          Redémarrer numérotation de page
+                        </label>
+                        {sec.restartNumbering && (
+                          <label className="block">
+                            <span className="text-[10px] text-[var(--bs-muted)]">N° départ</span>
+                            <input
+                              type="number"
+                              min={1}
+                              value={sec.startPageNumber}
+                              onChange={(e) =>
+                                updateSec(
+                                  { startPageNumber: Math.max(1, Number(e.target.value) || 1) },
+                                  'Page départ section'
+                                )
+                              }
+                              className="w-full mt-0.5 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                            />
+                          </label>
+                        )}
+                        <label className="block">
+                          <span className="text-[10px] text-[var(--bs-muted)]">Écart col. (mm)</span>
+                          <input
+                            type="number"
+                            min={2}
+                            max={24}
+                            step={0.5}
+                            value={sec.columnGapMm}
+                            onChange={(e) =>
+                              updateSec(
+                                { columnGapMm: Math.max(2, Math.min(24, Number(e.target.value) || 6)) },
+                                'Écart colonnes'
+                              )
+                            }
+                            className="w-full mt-0.5 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="flex items-center gap-1.5 text-[10.5px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={sec.differentEvenOdd}
+                          onChange={(e) =>
+                            updateSec({ differentEvenOdd: e.target.checked }, 'Pages paires/impaires')
+                          }
+                        />
+                        En-tête/pied distinct (pages paires/impaires)
+                      </label>
+
+                      {renderSlotEditor('header', 'En-tête', sec.header)}
+                      {renderSlotEditor('footer', 'Pied de page', sec.footer)}
+                      {sec.differentEvenOdd && (
+                        <>
+                          {renderSlotEditor(
+                            'evenHeader',
+                            'En-tête (pages paires)',
+                            sec.evenHeader ?? { ...sec.header }
+                          )}
+                          {renderSlotEditor(
+                            'evenFooter',
+                            'Pied de page (pages paires)',
+                            sec.evenFooter ?? { ...sec.footer }
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 

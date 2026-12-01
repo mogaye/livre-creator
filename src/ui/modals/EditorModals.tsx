@@ -1408,6 +1408,53 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </label>
         </div>
 
+        <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">Couleur d’accent de l’interface</span>
+            <div className="flex items-center gap-1.5">
+              {['#2563EB', '#4F46E5', '#0D9488', '#D97706', '#DC2626', '#7C3AED'].map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  aria-label={`Couleur d'accent ${col}`}
+                  onClick={() => updatePreferences({ accentColor: col })}
+                  style={{ backgroundColor: col }}
+                  className={`w-5 h-5 rounded-full border-2 transition ${
+                    preferences.accentColor.toLowerCase() === col.toLowerCase()
+                      ? 'border-slate-900 dark:border-white scale-110'
+                      : 'border-transparent'
+                  }`}
+                />
+              ))}
+              <input
+                type="color"
+                aria-label="Couleur d’accent personnalisée"
+                value={preferences.accentColor}
+                onChange={(e) => updatePreferences({ accentColor: e.target.value })}
+                className="w-7 h-6 border-0 bg-transparent cursor-pointer"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-[var(--bs-border)]">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={preferences.snapToGrid}
+                onChange={(e) => updatePreferences({ snapToGrid: e.target.checked })}
+              />
+              Aimantation sur la grille
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={preferences.snapToGuides}
+                onChange={(e) => updatePreferences({ snapToGuides: e.target.checked })}
+              />
+              Guides d’alignement dynamiques
+            </label>
+          </div>
+        </div>
+
         <div className="p-3 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
           <div className="font-bold">Connecteur IA externe (optionnel, format OpenAI Chat Completions)</div>
           <input
@@ -1442,6 +1489,9 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
             <span>Ctrl+C / X / V : Copier/Couper/Coller</span>
             <span>Ctrl+D : Dupliquer objet</span>
             <span>Ctrl+G : Grouper objets</span>
+            <span>Ctrl++ / - : Zoom / Dézoom</span>
+            <span>Ctrl+0 : Zoom 100%</span>
+            <span>Ctrl+Molette : Zoom fluide</span>
             <span>Ctrl+F / H : Rechercher/Remplacer</span>
             <span>Ctrl+P : Exporter/Imprimer</span>
             <span>Suppr / Échap : Supprimer/Désél.</span>

@@ -298,13 +298,16 @@ async function renderFrontCoverPage(
     }
   }
 
+  const coverHeadingFont = pickFont(doc.cover.fontFamily, true, false, fonts);
+  const coverBodyFont = pickFont(doc.cover.fontFamily, false, false, fonts);
+
   // Libellé collection / édition
   if (doc.cover.editionLabel) {
     coverPage.drawText(toWinAnsiSafe(doc.cover.editionLabel.toUpperCase()), {
       x: mmToPt(22),
       y: hPt - mmToPt(40),
       size: 10,
-      font: fonts.sansBold,
+      font: doc.cover.fontFamily ? coverHeadingFont : fonts.sansBold,
       color: accentRgb,
     });
   }
@@ -317,7 +320,7 @@ async function renderFrontCoverPage(
       x: mmToPt(22),
       y: ty,
       size: 30,
-      font: fonts.serifBold,
+      font: doc.cover.fontFamily ? coverHeadingFont : fonts.serifBold,
       color: textRgb,
     });
     ty -= 36;
@@ -332,7 +335,7 @@ async function renderFrontCoverPage(
         x: mmToPt(22),
         y: ty,
         size: 15,
-        font: fonts.sans,
+        font: doc.cover.fontFamily ? coverBodyFont : fonts.sans,
         color: textRgb,
         opacity: 0.9,
       });
@@ -354,7 +357,7 @@ async function renderFrontCoverPage(
       x: mmToPt(22),
       y: mmToPt(28),
       size: 15,
-      font: fonts.sansBold,
+      font: doc.cover.fontFamily ? coverHeadingFont : fonts.sansBold,
       color: textRgb,
     });
   }
@@ -366,7 +369,7 @@ async function renderFrontCoverPage(
       x: mmToPt(22),
       y: mmToPt(17),
       size: 9.5,
-      font: fonts.sans,
+      font: doc.cover.fontFamily ? coverBodyFont : fonts.sans,
       color: textRgb,
       opacity: 0.78,
     });
@@ -415,12 +418,15 @@ async function renderBackCoverPage(
   // Bandeau accent en haut
   backPage.drawRectangle({ x: mmToPt(22), y: hPt - mmToPt(26), width: mmToPt(24), height: mmToPt(2), color: accentRgb });
 
+  const backHeadingFont = pickFont(doc.cover.fontFamily, true, false, fonts);
+  const backBodyFont = pickFont(doc.cover.fontFamily, false, false, fonts);
+
   const backTitle = doc.cover.backTitle || 'À propos de l’ouvrage';
   backPage.drawText(toWinAnsiSafe(backTitle.toUpperCase()), {
     x: mmToPt(22),
     y: hPt - mmToPt(36),
     size: 11,
-    font: fonts.sansBold,
+    font: doc.cover.fontFamily ? backHeadingFont : fonts.sansBold,
     color: accentRgb,
   });
 
@@ -441,7 +447,7 @@ async function renderBackCoverPage(
           x: mmToPt(22),
           y: curY,
           size: 11.5,
-          font: fonts.sans,
+          font: doc.cover.fontFamily ? backBodyFont : fonts.sans,
           color: textRgb,
           opacity: 0.92,
         });
@@ -469,7 +475,7 @@ async function renderBackCoverPage(
       x: mmToPt(22),
       y: mmToPt(26),
       size: 11,
-      font: fonts.sansBold,
+      font: doc.cover.fontFamily ? backHeadingFont : fonts.sansBold,
       color: textRgb,
     });
   }
@@ -478,7 +484,7 @@ async function renderBackCoverPage(
       x: mmToPt(22),
       y: mmToPt(19),
       size: 9.5,
-      font: fonts.sans,
+      font: doc.cover.fontFamily ? backBodyFont : fonts.sans,
       color: textRgb,
       opacity: 0.8,
     });
@@ -1198,6 +1204,17 @@ export async function exportDocumentToPdfBytes(
         if (slot.leftText) {
           pdfPage.drawText(toWinAnsiSafe(resolveHeaderFooterText(slot.leftText, hfVars)), {
             x: colLeft,
+            y: yHeader,
+            size: slot.fontSizePt,
+            font: fonts.sans,
+            color: colColor,
+          });
+        }
+        if (slot.centerText) {
+          const centerTxt = toWinAnsiSafe(resolveHeaderFooterText(slot.centerText, hfVars));
+          const cw = fonts.sans.widthOfTextAtSize(centerTxt, slot.fontSizePt);
+          pdfPage.drawText(centerTxt, {
+            x: (colLeft + colRight) / 2 - cw / 2,
             y: yHeader,
             size: slot.fontSizePt,
             font: fonts.sans,

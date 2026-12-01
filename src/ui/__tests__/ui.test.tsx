@@ -47,12 +47,65 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.textContent).toContain('Académique classique');
     expect(container.textContent).toContain('Coloré et pédagogique');
 
-    // Ouvrir le Studio Couverture
+    // Tester zoom et dézoom de la feuille dans la barre d'état + raccourcis clavier
+    const getSheetWidth = () =>
+      Number.parseFloat((container.querySelector('.bs-page-sheet') as HTMLElement | null)?.style.width || '0');
+    const zoomInBtn = container.querySelector('button[aria-label="Zoomer"]') as HTMLButtonElement | null;
+    const zoomOutBtn = container.querySelector('button[aria-label="Dézoomer"]') as HTMLButtonElement | null;
+    const zoomResetBtn = container.querySelector('button[aria-label="Réinitialiser le zoom à 100%"]') as HTMLButtonElement | null;
+    const zoomSelect = container.querySelector('select[aria-label="Préréglages de zoom"]') as HTMLSelectElement | null;
+
+    expect(zoomInBtn).not.toBeNull();
+    expect(zoomOutBtn).not.toBeNull();
+    expect(zoomResetBtn).not.toBeNull();
+    expect(zoomSelect).not.toBeNull();
+
+    const widthBefore = getSheetWidth();
+    await act(async () => {
+      zoomInBtn!.click();
+    });
+    const widthZoomedIn = getSheetWidth();
+    expect(widthZoomedIn).toBeGreaterThan(widthBefore);
+
+    await act(async () => {
+      zoomOutBtn!.click();
+      zoomOutBtn!.click();
+    });
+    const widthZoomedOut = getSheetWidth();
+    expect(widthZoomedOut).toBeLessThan(widthBefore);
+
+    await act(async () => {
+      zoomResetBtn!.click();
+    });
+    expect(zoomSelect!.value).toBe('100');
+
+    // Raccourcis clavier Ctrl+- et Ctrl+0
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', ctrlKey: true }));
+    });
+    expect(zoomSelect!.value).toBe('90');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true }));
+    });
+    expect(zoomSelect!.value).toBe('100');
+
+    // Ouvrir le Studio Couverture et vérifier reliure/grammage + zoom aperçu
     const coverBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Couverture'));
     await act(async () => {
       coverBtn!.click();
     });
     expect(container.textContent).toContain('Studio de Couverture à plat');
+    expect(container.querySelector('select[aria-label="Type de reliure"]')).not.toBeNull();
+    expect(container.querySelector('input[aria-label="Grammage papier"]')).not.toBeNull();
+
+    const coverZoomIn = container.querySelector('button[aria-label="Zoomer l\'aperçu couverture"]') as HTMLButtonElement | null;
+    const coverStage = container.querySelector('[data-testid="cover-preview-stage"]') as HTMLElement | null;
+    expect(coverZoomIn).not.toBeNull();
+    expect(coverStage).not.toBeNull();
+    await act(async () => {
+      coverZoomIn!.click();
+    });
+    expect(coverStage!.style.transform).toContain('scale(1.1)');
 
     // Tester le repli des panneaux et du ruban via Mode Focus
     const closeCoverBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -63,6 +116,28 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
         closeCoverBtn.click();
       });
     }
+
+    // Revenir sur le mode Navigation du panneau gauche puis tester Sections (options en-têtes/pieds)
+    const navModeBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Navigation');
+    expect(navModeBtn).toBeDefined();
+    await act(async () => {
+      navModeBtn!.click();
+    });
+    const sectionsTabBtn = container.querySelector('button[title="Sections"]') as HTMLButtonElement | null;
+    expect(sectionsTabBtn).not.toBeNull();
+    await act(async () => {
+      sectionsTabBtn!.click();
+    });
+    const expandSecBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('En-têtes, pieds & options')
+    );
+    expect(expandSecBtn).toBeDefined();
+    await act(async () => {
+      expandSecBtn!.click();
+    });
+    expect(container.textContent).toContain('Redémarrer numérotation de page');
+    expect(container.textContent).toContain('En-tête/pied distinct (pages paires/impaires)');
+
     const collapseLeftBtn = container.querySelector('button[title="Replier ce panneau pour élargir la page"]') as HTMLButtonElement | null;
     expect(collapseLeftBtn).not.toBeNull();
     await act(async () => {

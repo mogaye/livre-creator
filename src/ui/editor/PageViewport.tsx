@@ -1,20 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Maximize2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { computeListMarkersMap } from '../../core/editorial/editorialTools';
-import { mmToPt, mmToPx } from '../../core/layout/units';
+import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
+import {
+  computeFitZoom,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  mmToPt,
+  mmToPx,
+  ZOOM_PRESETS,
+} from '../../core/layout/units';
 import { useBookStudio } from '../../state/useBookStudio';
 import { PageSurface } from './PageSurface';
 
 /**
  * Zone centrale de création avec virtualisation intelligente pour supporter 100-500+ pages,
- * règles graduées, mode page seule / vis-à-vis / grille / flux continu.
+ * règles graduées, zoom/dézoom interactif, mode page seule / vis-à-vis / grille / flux continu.
  */
 export const PageViewport: React.FC = () => {
   const {
     doc,
     layout,
     preferences,
+    setZoom,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     activePageIndex,
     setActivePageIndex,
     setSelectedBlockId,
@@ -25,6 +37,8 @@ export const PageViewport: React.FC = () => {
   } = useBookStudio();
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef(preferences.zoom);
+  zoomRef.current = preferences.zoom;
   const [visibleWindow, setVisibleWindow] = useState({ start: 0, end: 8 });
   const listMarkers = useMemo(() => computeListMarkersMap(doc.flow), [doc.flow]);
 
@@ -41,15 +55,58 @@ export const PageViewport: React.FC = () => {
     setVisibleWindow({ start, end });
   }, [activePageIndex, layout.pages.length, useVirtualization]);
 
+  // Zoom / dézoom à la molette ou au pincement trackpad (Ctrl/Cmd + molette)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      setZoom(zoomRef.current + delta);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [setZoom]);
+
   const handleScroll = () => {
-    if (!useVirtualization || !scrollRef.current) return;
     const container = scrollRef.current;
-    const estPagePx = mmToPx(layout.pages[0]?.heightMm ?? 297, preferences.zoom) + 32;
-    const approxIdx = Math.max(0, Math.floor(container.scrollTop / Math.max(120, estPagePx)));
-    const start = Math.max(0, approxIdx - 4);
-    const end = Math.min(layout.pages.length - 1, approxIdx + 7);
-    if (start !== visibleWindow.start || end !== visibleWindow.end) {
-      setVisibleWindow({ start, end });
+    if (!container) return;
+
+    if (useVirtualization) {
+      const estPagePx = mmToPx(layout.pages[0]?.heightMm ?? 297, preferences.zoom) + 32;
+      const approxIdx = Math.max(0, Math.floor(container.scrollTop / Math.max(120, estPagePx)));
+      const start = Math.max(0, approxIdx - 4);
+      const end = Math.min(layout.pages.length - 1, approxIdx + 7);
+      if (start !== visibleWindow.start || end !== visibleWindow.end) {
+        setVisibleWindow({ start, end });
+      }
+    }
+
+    if (preferences.viewMode !== 'flow' && layout.pages.length > 1) {
+      const containerRect = container.getBoundingClientRect();
+      if (containerRect.height > 0) {
+        const targetY = containerRect.top + containerRect.height * 0.38;
+        let closestIdx = activePageIndex;
+        let bestDist = Infinity;
+        const nodes = container.querySelectorAll<HTMLElement>('[id^="bs-page-"]');
+        nodes.forEach((node) => {
+          const idxStr = node.id.replace('bs-page-', '');
+          const idx = Number(idxStr);
+          if (!Number.isFinite(idx)) return;
+          const rect = node.getBoundingClientRect();
+          if (rect.height === 0) return;
+          const centerY = rect.top + rect.height / 2;
+          const dist = Math.abs(centerY - targetY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            closestIdx = idx;
+          }
+        });
+        if (closestIdx !== activePageIndex && closestIdx >= 0 && closestIdx < layout.pages.length) {
+          setActivePageIndex(closestIdx);
+        }
+      }
     }
   };
 
@@ -74,6 +131,20 @@ export const PageViewport: React.FC = () => {
     return cm * 10;
   };
 
+  const rulerStepCm = preferences.zoom < 0.45 ? 5 : preferences.zoom < 0.7 ? 2 : 1;
+  const zoomPct = Math.round(preferences.zoom * 100);
+  const presetValues = useMemo(() => {
+    const base = new Set<number>(ZOOM_PRESETS.map((z) => Math.round(z * 100)));
+    base.add(zoomPct);
+    return Array.from(base).sort((a, b) => a - b);
+  }, [zoomPct]);
+
+  const handleFitWidth = () => {
+    const containerWidth = scrollRef.current?.clientWidth ?? 900;
+    const fit = computeFitZoom(containerWidth, activePage?.widthMm ?? 210, preferences.viewMode);
+    setZoom(fit);
+  };
+
   return (
     <main className="flex-1 flex flex-col min-w-0 bg-[var(--bs-canvas)] relative overflow-hidden">
       {/* Règle horizontale graduée (mm, cm ou pt) */}
@@ -90,15 +161,17 @@ export const PageViewport: React.FC = () => {
             style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
             className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75"
           >
-            {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) => (
-              <div
-                key={cm}
-                style={{ left: mmToPx(cm * 10, preferences.zoom) }}
-                className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
-              >
-                {formatRulerTick(cm)}
-              </div>
-            ))}
+            {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) =>
+              cm % rulerStepCm === 0 ? (
+                <div
+                  key={cm}
+                  style={{ left: mmToPx(cm * 10, preferences.zoom) }}
+                  className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
+                >
+                  {formatRulerTick(cm)}
+                </div>
+              ) : null
+            )}
           </div>
         </div>
       )}
@@ -111,7 +184,14 @@ export const PageViewport: React.FC = () => {
       >
         {preferences.viewMode === 'flow' ? (
           /* Mode Flux Continu (style Word brouillon/plan pour frappe longue) */
-          <div className="w-full max-w-3xl bg-white text-slate-900 rounded-xl shadow-lg p-8 space-y-3">
+          <div
+            style={{
+              width: `${Math.round(720 * preferences.zoom)}px`,
+              minWidth: '300px',
+              fontSize: `${Math.max(10, Math.round(14 * preferences.zoom))}px`,
+            }}
+            className="bg-white text-slate-900 rounded-xl shadow-lg p-8 space-y-3 shrink-0 transition-[width] duration-150"
+          >
             <div className="text-xs font-bold uppercase tracking-wider text-blue-600 border-b pb-2 mb-4">
               Mode Flux Continu — Rédaction rapide (pagination calculée en direct)
             </div>
@@ -170,7 +250,10 @@ export const PageViewport: React.FC = () => {
                       <span className="font-semibold truncate">{specialSummary[blk.type]}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {(blk.type === 'table' || blk.type === 'equation' || blk.type === 'bibliography' || blk.type === 'glossary') && (
+                      {(blk.type === 'table' ||
+                        blk.type === 'equation' ||
+                        blk.type === 'bibliography' ||
+                        blk.type === 'glossary') && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -221,11 +304,20 @@ export const PageViewport: React.FC = () => {
                       setSelectedElementIds([]);
                     }}
                     onChange={(e) => {
-                      const r0 = blk.runs[0] ?? {};
-                      updateBlock(blk.id, { runs: [{ ...r0, text: e.target.value }] }, 'Saisie flux');
+                      updateBlock(
+                        blk.id,
+                        { runs: replaceRunsPreservingFirstStyle(blk.runs, e.target.value) },
+                        'Saisie flux'
+                      );
+                    }}
+                    style={{
+                      fontSize:
+                        blk.type === 'heading'
+                          ? `${Math.max(13, Math.round(18 * preferences.zoom))}px`
+                          : `${Math.max(10, Math.round(14 * preferences.zoom))}px`,
                     }}
                     className={`flex-1 bg-transparent outline-none focus:bg-blue-50/40 rounded p-1.5 resize-none ${
-                      blk.type === 'heading' ? 'font-bold text-lg text-blue-900' : 'text-sm leading-relaxed'
+                      blk.type === 'heading' ? 'font-bold text-blue-900' : 'leading-relaxed'
                     }`}
                   />
                 </div>
@@ -246,7 +338,7 @@ export const PageViewport: React.FC = () => {
         ) : preferences.viewMode === 'grid' ? (
           <div className="w-full flex flex-wrap justify-center gap-6">
             {layout.pages.map((page) => (
-              <PageSurface key={page.id + page.pageIndex} page={page} zoom={Math.min(preferences.zoom, 0.52)} />
+              <PageSurface key={page.id + page.pageIndex} page={page} zoom={preferences.zoom} />
             ))}
           </div>
         ) : (
@@ -275,27 +367,106 @@ export const PageViewport: React.FC = () => {
         )}
       </div>
 
-      {/* Barre d'état inférieure */}
-      <footer className="no-print h-9 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-6 flex items-center justify-between text-xs text-[var(--bs-muted)] shrink-0">
-        <div className="flex items-center gap-4">
-          <span>
+      {/* Barre d'état inférieure avec contrôle complet zoom / dézoom */}
+      <footer className="no-print h-9 border-t border-[var(--bs-border)] bg-[var(--bs-surface)] px-4 sm:px-6 flex items-center justify-between gap-3 text-xs text-[var(--bs-muted)] shrink-0">
+        <div className="flex items-center gap-4 min-w-0">
+          <span className="whitespace-nowrap">
             Page <strong className="text-[var(--bs-text)]">{activePageIndex + 1}</strong> / {layout.pages.length}
           </span>
           {activePage && (
-            <span className="hidden sm:inline">
+            <span className="hidden sm:inline whitespace-nowrap">
               {activePage.widthMm} × {activePage.heightMm} mm · {activePage.columns} col.
             </span>
           )}
-          <span className="hidden md:inline truncate max-w-[260px]">{activePage?.activeChapterTitle}</span>
+          <span className="hidden md:inline truncate max-w-[240px]">{activePage?.activeChapterTitle}</span>
         </div>
-        <div className="flex items-center gap-4">
-          <span>{layout.wordCount} mots</span>
-          <span className="hidden sm:inline">{layout.characterCount} caractères</span>
-          <span className="px-2 py-0.5 rounded-md bg-[var(--bs-surface-alt)] font-medium text-[var(--bs-text)]">
-            {Math.round(preferences.zoom * 100)}%
-          </span>
+
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <span className="hidden lg:inline">{layout.wordCount} mots</span>
+          <span className="hidden xl:inline">{layout.characterCount} caractères</span>
+
+          <div
+            role="group"
+            aria-label="Contrôles de zoom de la feuille"
+            className="flex items-center gap-1 bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] rounded-lg px-1.5 py-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => zoomOut()}
+              disabled={preferences.zoom <= MIN_ZOOM + 0.001}
+              aria-label="Dézoomer"
+              title="Dézoomer (Ctrl+-)"
+              className="p-1 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+
+            <input
+              type="range"
+              aria-label="Niveau de zoom"
+              title={`Zoom : ${zoomPct}%`}
+              min={Math.round(MIN_ZOOM * 100)}
+              max={Math.round(MAX_ZOOM * 100)}
+              step={5}
+              value={zoomPct}
+              onChange={(e) => setZoom(Number(e.target.value) / 100)}
+              className="hidden sm:block w-20 md:w-24 accent-blue-600 cursor-pointer"
+            />
+
+            <button
+              type="button"
+              onClick={() => zoomIn()}
+              disabled={preferences.zoom >= MAX_ZOOM - 0.001}
+              aria-label="Zoomer"
+              title="Zoomer (Ctrl++)"
+              className="p-1 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+
+            <select
+              aria-label="Préréglages de zoom"
+              title="Choisir un niveau de zoom"
+              value={zoomPct}
+              onChange={(e) => setZoom(Number(e.target.value) / 100)}
+              className="px-1.5 py-0.5 rounded bg-[var(--bs-surface)] border border-[var(--bs-border)] text-[11px] font-semibold text-[var(--bs-text)] outline-none cursor-pointer"
+            >
+              {presetValues.map((pct) => (
+                <option key={pct} value={pct}>
+                  {pct}%
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => resetZoom()}
+              aria-label="Réinitialiser le zoom à 100%"
+              title="Taille réelle 100% (Ctrl+0)"
+              className={`hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium transition ${
+                zoomPct === 100
+                  ? 'bg-blue-600 text-white'
+                  : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
+              }`}
+            >
+              <RotateCcw className="w-3 h-3" />
+              100%
+            </button>
+
+            <button
+              type="button"
+              onClick={handleFitWidth}
+              aria-label="Ajuster la feuille à la largeur"
+              title="Ajuster la feuille à la largeur de l'écran"
+              className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium hover:bg-[var(--bs-surface)] text-[var(--bs-text)] transition"
+            >
+              <Maximize2 className="w-3 h-3" />
+              Ajuster
+            </button>
+          </div>
         </div>
       </footer>
     </main>
   );
 };
+
