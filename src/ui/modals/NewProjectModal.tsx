@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookPlus, FilePlus2, Sparkles, Upload, Wand2, X } from 'lucide-react';
 import type { ProjectCategory } from '../../core/model/types';
-import { createBlankDocument } from '../../core/model/defaults';
+import { createPureBlankDocument } from '../../core/model/defaults';
 import {
   generateStructuredBook,
   PROJECT_CATEGORIES,
@@ -55,7 +55,9 @@ export const NewProjectModal: React.FC<{
 
   const handleCreateBlank = async () => {
     const cat: ProjectCategory = selectedCategory === 'all' ? 'documents-personnalises' : selectedCategory;
-    await createNewProject(createBlankDocument(title.trim() || 'Document vierge', cat, themeId, author));
+    const cleanTitle = title.trim() === 'Mon Nouvel Ouvrage' || !title.trim() ? 'Document vierge' : title.trim();
+    const cleanAuthor = author.trim() === 'Prénom Nom' ? '' : author.trim();
+    await createNewProject(createPureBlankDocument(cleanTitle, cat, themeId, cleanAuthor));
     onClose();
   };
 
@@ -133,7 +135,11 @@ export const NewProjectModal: React.FC<{
                 <Wand2 className="w-3.5 h-3.5" /> Structure générée / IA
               </button>
               <button
-                onClick={() => setMode('blank')}
+                onClick={() => {
+                  setMode('blank');
+                  if (title === 'Mon Nouvel Ouvrage') setTitle('Document vierge');
+                  if (author === 'Prénom Nom') setAuthor('');
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
                   mode === 'blank'
                     ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'

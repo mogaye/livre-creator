@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBlankDocument, createId } from '../model/defaults';
+import { createBlankDocument, createDefaultPreferences, createId, createPureBlankDocument } from '../model/defaults';
 import { calculateSpineWidthMm, formatNumber, getSectionDimensionsMm } from '../layout/units';
 import { paginateDocument } from '../layout/paginator';
 import { HistoryManager } from '../history/historyManager';
@@ -222,5 +222,22 @@ describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
 
     const csvRes = csvToBookDocument('Tableau CSV', 'Nom;Score\nAlice;18\nBob;15');
     expect(csvRes.importedStats.tables).toBe(1);
+  });
+
+  it('creates a completely empty blank sheet with zero starter text, headers, or margins', () => {
+    const doc = createPureBlankDocument();
+    expect(doc.flow).toHaveLength(0);
+    expect(doc.chapters).toHaveLength(0);
+    expect(doc.elements).toHaveLength(0);
+    expect(doc.cover.enabled).toBe(false);
+
+    const layout = paginateDocument(doc);
+    expect(layout.pages).toHaveLength(1);
+    expect(layout.wordCount).toBe(0);
+    expect(layout.characterCount).toBe(0);
+    expect(layout.pages[0].flowSlices).toHaveLength(0);
+    expect(layout.pages[0].showHeader).toBe(false);
+    expect(layout.pages[0].showFooter).toBe(false);
+    expect(createDefaultPreferences().showMargins).toBe(false);
   });
 });

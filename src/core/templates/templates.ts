@@ -5,7 +5,7 @@ import type {
   FlowBlock,
   ProjectCategory,
 } from '../model/types';
-import { createBlankDocument, createDefaultSection, createId } from '../model/defaults';
+import { createBlankDocument, createDefaultSection, createId, createPureBlankDocument } from '../model/defaults';
 import { buildStylesForTheme, getThemeById } from '../themes/themes';
 
 export interface ProjectCategoryInfo {
@@ -767,9 +767,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     name: 'Document vierge',
     category: 'documents-personnalises',
     themeId: 'minimaliste',
-    description: 'Page vierge prête pour tout type de livre ou document.',
+    description: 'Feuille blanche entièrement vierge, prête pour tout type de document.',
     badge: 'Vierge',
-    build: (title, author) => createBlankDocument(title || 'Document sans titre', 'documents-personnalises', 'minimaliste', author || 'Auteur'),
+    build: (title, author) => createPureBlankDocument(title || 'Document vierge', 'documents-personnalises', 'minimaliste', author || ''),
   },
   {
     id: 'math-textbook',

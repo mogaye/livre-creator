@@ -25,7 +25,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { BookDocument, ProjectCategory, ProjectStatus } from '../../core/model/types';
-import { createBlankDocument } from '../../core/model/defaults';
+import { createPureBlankDocument } from '../../core/model/defaults';
 import { paginateDocument } from '../../core/layout/paginator';
 import { importFileToDocument } from '../../core/import/documentImporter';
 import { PROJECT_CATEGORIES, PROJECT_TEMPLATES } from '../../core/templates/templates';
@@ -150,7 +150,7 @@ export const Dashboard: React.FC = () => {
     { label: 'Magazine', sub: '2 colonnes éditorial', icon: Newspaper, color: 'from-rose-600 to-red-600', onClick: () => void handleQuickTemplate('editorial-magazine') },
     { label: 'Guide pratique', sub: 'Pas-à-pas illustré', icon: Sparkles, color: 'from-emerald-600 to-teal-600', onClick: () => void handleQuickTemplate('practical-guide') },
     { label: 'Catalogue', sub: 'Fiches & tableaux', icon: Layers, color: 'from-purple-600 to-pink-600', onClick: () => { setInitialCategory('catalogues'); setShowNewModal(true); } },
-    { label: 'Document vierge', sub: 'A4 personnalisable', icon: FilePlus2, color: 'from-slate-600 to-slate-800', onClick: () => void createNewProject(createBlankDocument('Document sans titre')) },
+    { label: 'Document vierge', sub: 'Feuille blanche pure', icon: FilePlus2, color: 'from-slate-600 to-slate-800', onClick: () => void createNewProject(createPureBlankDocument('Document vierge')) },
     { label: 'Importer fichier', sub: 'DOCX, PDF, TXT, CSV', icon: Upload, color: 'from-cyan-600 to-blue-700', onClick: () => fileInputRef.current?.click() },
   ];
 

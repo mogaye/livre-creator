@@ -288,9 +288,10 @@ export const PageSurface: React.FC<{
       const rect = sheetRef.current.getBoundingClientRect();
       const xMm = Math.max(10, Math.min(page.widthMm - 60, pxToMm(e.clientX - rect.left, zoom)));
       const yMm = Math.max(10, Math.min(page.heightMm - 30, pxToMm(e.clientY - rect.top, zoom)));
+      const newId = createId('txt');
       addCanvasElement(
         {
-          id: createId('txt'),
+          id: newId,
           pageIndex: page.pageIndex,
           pageId: page.id,
           type: 'text',
@@ -311,7 +312,7 @@ export const PageSurface: React.FC<{
           strokeWidthPt: 0.8,
           borderRadiusMm: 2,
           textData: {
-            runs: [{ text: 'Saisissez votre texte…' }],
+            runs: [{ text: '' }],
             align: 'left',
             verticalAlign: 'top',
             paddingMm: 2.5,
@@ -320,6 +321,7 @@ export const PageSurface: React.FC<{
         },
         'Zone de texte libre'
       );
+      setEditingElementId(newId);
       setActiveTool('select');
       return;
     }
@@ -327,6 +329,7 @@ export const PageSurface: React.FC<{
     if (!isDrawingMode || !sheetRef.current) {
       if (e.target === sheetRef.current) {
         setSelectedElementIds([]);
+        setSelectedBlockId(null);
       }
       return;
     }
@@ -488,6 +491,64 @@ export const PageSurface: React.FC<{
 
   const bleedPx = preferences.showBleed ? mmToPx(page.bleedMm, zoom) : 0;
 
+  const handleSheetDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!interactive || isDrawingMode || e.target !== sheetRef.current || !sheetRef.current) return;
+    const rect = sheetRef.current.getBoundingClientRect();
+    const xMm = Math.max(8, Math.min(page.widthMm - 60, pxToMm(e.clientX - rect.left, zoom)));
+    const yMm = Math.max(8, Math.min(page.heightMm - 24, pxToMm(e.clientY - rect.top, zoom)));
+    const newId = createId('txt');
+    addCanvasElement(
+      {
+        id: newId,
+        pageIndex: page.pageIndex,
+        pageId: page.id,
+        type: 'text',
+        layerName: 'Texte libre',
+        xMm: Number(xMm.toFixed(1)),
+        yMm: Number(yMm.toFixed(1)),
+        widthMm: 100,
+        heightMm: 22,
+        rotationDeg: 0,
+        zIndex: doc.elements.length + 1,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'in-front',
+        anchorType: 'page',
+        fillColor: 'transparent',
+        strokeColor: 'transparent',
+        strokeWidthPt: 0,
+        borderRadiusMm: 0,
+        textData: {
+          runs: [{ text: '' }],
+          align: 'left',
+          verticalAlign: 'top',
+          paddingMm: 1.5,
+          lineHeight: 1.4,
+        },
+      },
+      'Saisie directe sur page'
+    );
+    setEditingElementId(newId);
+  };
+
+  const finishElementEdit = (el: CanvasElement) => {
+    setEditingElementId(null);
+    if (
+      el.type === 'text' &&
+      el.textData &&
+      getPlainTextFromRuns(el.textData.runs).trim() === '' &&
+      !el.strokeWidthPt
+    ) {
+      mutateDoc(
+        (prev) => ({ ...prev, elements: prev.elements.filter((item) => item.id !== el.id) }),
+        'Nettoyage zone vide',
+        true
+      );
+      setSelectedElementIds([]);
+    }
+  };
+
   return (
     <div
       id={`bs-page-${page.pageIndex}`}
@@ -508,6 +569,7 @@ export const PageSurface: React.FC<{
       <div
         ref={sheetRef}
         onPointerDown={handleSheetPointerDown}
+        onDoubleClick={handleSheetDoubleClick}
         style={{
           width: widthPx,
           height: heightPx,
@@ -618,7 +680,7 @@ export const PageSurface: React.FC<{
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
-              onFinishEdit={() => setEditingElementId(null)}
+              onFinishEdit={() => finishElementEdit(el)}
               onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
             />
           ))}
@@ -732,7 +794,7 @@ export const PageSurface: React.FC<{
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
-              onFinishEdit={() => setEditingElementId(null)}
+              onFinishEdit={() => finishElementEdit(el)}
               onUpdateElement={(patch, lbl) => updateCanvasElement(el.id, patch, lbl)}
             />
           ))}

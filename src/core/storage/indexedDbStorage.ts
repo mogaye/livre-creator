@@ -4,7 +4,8 @@ const DB_NAME = 'bookstudio-db';
 const DB_VERSION = 1;
 const STORE_PROJECTS = 'projects';
 const STORE_LIBRARY = 'library';
-const PREFS_KEY = 'bookstudio-ui-preferences';
+const PREFS_KEY = 'bookstudio-ui-preferences-v2';
+const LEGACY_PREFS_KEY = 'bookstudio-ui-preferences';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -127,8 +128,15 @@ export async function estimateStorageBytes(): Promise<{ usedBytes: number; quota
 export function loadPreferences(defaults: UIPreferences): UIPreferences {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    if (raw) {
+      return { ...defaults, ...JSON.parse(raw) };
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_PREFS_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as Partial<UIPreferences>;
+      return { ...defaults, ...legacy, showMargins: defaults.showMargins };
+    }
+    return defaults;
   } catch {
     return defaults;
   }

@@ -679,7 +679,29 @@ export const SideToolPanel: React.FC = () => {
                 const st = doc.styles[sid];
                 if (!st) return null;
                 return (
-                  <SideBtn key={sid} active={selectedBlock?.styleId === sid} onClick={() => selectedBlock && applyStyleToBlock(selectedBlock.id, st)}>
+                  <SideBtn
+                    key={sid}
+                    active={selectedBlock?.styleId === sid}
+                    onClick={() => {
+                      if (selectedBlock) {
+                        applyStyleToBlock(selectedBlock.id, st);
+                      } else {
+                        const lvl = st.role.startsWith('heading') ? (Number(st.role.slice(-1)) as 1 | 2 | 3) : undefined;
+                        insertBlockAfter(
+                          null,
+                          {
+                            id: createId('blk'),
+                            sectionId: activeSection.id,
+                            type: lvl ? 'heading' : 'paragraph',
+                            level: lvl,
+                            styleId: st.id,
+                            runs: [{ text: '' }],
+                          },
+                          st.name
+                        );
+                      }
+                    }}
+                  >
                     {st.name.split(' ')[0]} {st.role.startsWith('heading') ? st.role.slice(-1) : ''}
                   </SideBtn>
                 );

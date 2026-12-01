@@ -123,7 +123,7 @@ export function createDefaultPreferences(): UIPreferences {
     gridStepMm: 5,
     snapToGrid: true,
     snapToGuides: true,
-    showMargins: true,
+    showMargins: false,
     showSafetyZone: false,
     showBleed: false,
     viewMode: 'single',
@@ -206,6 +206,84 @@ export function createBlankDocument(
     pageMetas: [],
     elements: [],
     cover: createDefaultCover(title, author, theme.id),
+    footnotes: [],
+    bibliography: [],
+    glossary: [],
+    comments: [],
+    numbering: {
+      chapters: 'arabic',
+      figuresPrefix: 'Figure',
+      tablesPrefix: 'Tableau',
+      exercisesPrefix: 'Exercice',
+      equationsPrefix: 'Éq.',
+    },
+    snapshots: [],
+  };
+}
+
+/**
+ * Crée une véritable feuille vierge sans aucun texte, titre, chapitre,
+ * en-tête, pied de page ni couverture pré-remplis.
+ */
+export function createPureBlankDocument(
+  title = 'Document vierge',
+  category: ProjectCategory = 'documents-personnalises',
+  themeId = 'minimaliste',
+  author = ''
+): BookDocument {
+  const now = new Date().toISOString();
+  const theme = getThemeById(themeId);
+  const section = createDefaultSection({
+    header: {
+      enabled: false,
+      leftText: '{bookTitle}',
+      centerText: '',
+      rightText: '{chapterTitle}',
+      showRule: true,
+      fontSizePt: 8.5,
+      color: '#64748B',
+    },
+    footer: {
+      enabled: false,
+      leftText: '{author}',
+      centerText: '',
+      rightText: 'Page {page} / {totalPages}',
+      showRule: true,
+      fontSizePt: 8.5,
+      color: '#64748B',
+    },
+  });
+
+  return {
+    id: createId('doc'),
+    version: 1,
+    title,
+    subtitle: '',
+    author,
+    publisher: '',
+    isbn: '',
+    language: 'fr',
+    category,
+    status: 'draft',
+    isFavorite: false,
+    isShared: false,
+    createdAt: now,
+    updatedAt: now,
+    themeId: theme.id,
+    styles: buildStylesForTheme(theme),
+    sections: [section],
+    chapters: [],
+    flow: [],
+    pageMetas: [],
+    elements: [],
+    cover: {
+      ...createDefaultCover(title, author || 'Auteur', theme.id),
+      enabled: false,
+      subtitle: '',
+      publisher: '',
+      isbn: '',
+      backBlurb: '',
+    },
     footnotes: [],
     bibliography: [],
     glossary: [],

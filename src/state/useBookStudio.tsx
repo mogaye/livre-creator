@@ -9,7 +9,7 @@ import type {
   TextRun,
   UIPreferences,
 } from '../core/model/types';
-import { createBlankDocument, createDefaultPreferences, createId } from '../core/model/defaults';
+import { createDefaultPreferences, createId, createPureBlankDocument } from '../core/model/defaults';
 import { HistoryManager } from '../core/history/historyManager';
 import { paginateDocument, type DocumentLayoutResult } from '../core/layout/paginator';
 import {
@@ -185,7 +185,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [libraryAssets, setLibraryAssets] = useState<LibraryAsset[]>([]);
   const [preferences, setPreferences] = useState<UIPreferences>(() => loadPreferences(createDefaultPreferences()));
 
-  const [doc, setDoc] = useState<BookDocument>(() => createBlankDocument('Mon Premier Livre'));
+  const [doc, setDoc] = useState<BookDocument>(() => createPureBlankDocument('Document vierge'));
   const historyRef = useRef(new HistoryManager(80));
   const [historyTick, setHistoryTick] = useState(0);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
@@ -465,21 +465,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       mutateDoc((prev) => {
         const idx = prev.flow.findIndex((b) => b.id === blockId);
         const filtered = prev.flow.filter((b) => b.id !== blockId);
-        const nextFlow: FlowBlock[] =
-          filtered.length > 0
-            ? filtered
-            : [
-                {
-                  id: createId('blk'),
-                  sectionId: prev.sections[0].id,
-                  type: 'paragraph',
-                  styleId: 'body',
-                  runs: [{ text: '' }],
-                },
-              ];
-        const fallback = nextFlow[Math.max(0, idx - 1)]?.id ?? null;
+        const fallback = filtered[Math.max(0, idx - 1)]?.id ?? null;
         setSelectedBlockId(fallback);
-        return { ...prev, flow: nextFlow };
+        return { ...prev, flow: filtered };
       }, 'Suppression bloc');
     },
     [mutateDoc]
@@ -653,18 +641,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const remainingFlow = prev.flow.filter((b) => b.id !== blockId);
         return {
           ...prev,
-          flow:
-            remainingFlow.length > 0
-              ? remainingFlow
-              : [
-                  {
-                    id: createId('blk'),
-                    sectionId: prev.sections[0].id,
-                    type: 'paragraph',
-                    styleId: 'body',
-                    runs: [{ text: '' }],
-                  },
-                ],
+          flow: remainingFlow,
           elements: [...prev.elements, newEl],
         };
       }, 'Convertir en objet libre déplaçable');
