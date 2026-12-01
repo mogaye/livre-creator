@@ -15,6 +15,7 @@ import { mmToPx, pxToMm } from '../../core/layout/units';
 import { createId } from '../../core/model/defaults';
 import {
   buildAlphabeticalIndex,
+  computeListMarkersMap,
   resolveHeaderFooterText,
 } from '../../core/editorial/editorialTools';
 import {
@@ -106,6 +107,18 @@ export const PageSurface: React.FC<{
     const hasIndex = page.flowSlices.some((s) => s.block.type === 'index');
     return hasIndex ? buildAlphabeticalIndex(doc, layout) : [];
   }, [doc, layout, page.flowSlices]);
+
+  const listMarkers = useMemo(() => computeListMarkersMap(doc.flow), [doc.flow]);
+
+  const pageBreakBlocks = useMemo(
+    () =>
+      doc.flow.filter(
+        (b) =>
+          (b.type === 'page-break' || b.type === 'column-break' || b.type === 'section-break') &&
+          layout.blockPageMap[b.id] === page.pageIndex
+      ),
+    [doc.flow, layout.blockPageMap, page.pageIndex]
+  );
 
   const snapValue = (valMm: number, candidates: number[]): { value: number; snappedTo?: number } => {
     const thresholdMm = 2.2;
@@ -706,6 +719,7 @@ export const PageSurface: React.FC<{
               isSelected={selectedBlockId === slice.block.id}
               styleDef={doc.styles[slice.block.styleId] ?? doc.styles.body}
               themePrimary={theme.palette.primary}
+              listMarker={listMarkers[slice.block.id]}
               tocEntries={layout.tocEntries}
               bibliography={doc.bibliography}
               glossary={doc.glossary}
@@ -760,6 +774,52 @@ export const PageSurface: React.FC<{
               onOpenEquation={() => setActiveModal('equation')}
             />
           ))
+        )}
+
+        {/* Repères interactifs de sauts de page / colonne / section */}
+        {interactive && pageBreakBlocks.length > 0 && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ top: mmToPx(2, zoom), right: mmToPx(page.rightMarginMm, zoom) }}
+            className="no-print absolute z-30 flex flex-wrap gap-1 justify-end"
+          >
+            {pageBreakBlocks.map((brk) => {
+              const label =
+                brk.type === 'column-break'
+                  ? 'Saut colonne'
+                  : brk.type === 'section-break'
+                  ? 'Saut section'
+                  : 'Saut page';
+              return (
+                <div
+                  key={brk.id}
+                  onClick={() => {
+                    setActivePageIndex(page.pageIndex);
+                    setSelectedBlockId(brk.id);
+                    setSelectedElementIds([]);
+                  }}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border cursor-pointer ${
+                    selectedBlockId === brk.id
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-100/95 text-slate-600 border-slate-300 hover:border-blue-400'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <button
+                    type="button"
+                    title="Supprimer ce saut"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      deleteBlock(brk.id);
+                    }}
+                    className="hover:text-rose-500 font-bold leading-none"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
 
         {/* Notes de bas de page de la page */}
@@ -851,6 +911,7 @@ const FlowSliceNode: React.FC<{
   isSelected: boolean;
   styleDef: StyleDefinition;
   themePrimary: string;
+  listMarker?: string;
   tocEntries: ReturnType<typeof useBookStudio>['layout']['tocEntries'];
   bibliography: ReturnType<typeof useBookStudio>['doc']['bibliography'];
   glossary: ReturnType<typeof useBookStudio>['doc']['glossary'];
@@ -873,6 +934,7 @@ const FlowSliceNode: React.FC<{
   isSelected,
   styleDef,
   themePrimary,
+  listMarker,
   tocEntries,
   bibliography,
   glossary,
@@ -1043,6 +1105,20 @@ const FlowSliceNode: React.FC<{
 
   if (block.type === 'image-inline' && block.image) {
     const wPx = mmToPx(slice.widthMm * (block.image.widthPct / 100), zoom);
+    const inlineFrameCls =
+      block.image.frame === 'circle'
+        ? 'rounded-full object-cover aspect-square'
+        : block.image.frame === 'oval'
+        ? 'rounded-[50%] object-cover'
+        : block.image.frame === 'rounded'
+        ? 'rounded-lg object-contain'
+        : block.image.frame === 'polaroid'
+        ? 'p-2 pb-5 bg-white shadow-md border border-slate-200 object-contain'
+        : block.image.frame === 'double'
+        ? 'p-1 border-2 border-double border-slate-700 object-contain'
+        : block.image.frame === 'shadow'
+        ? 'rounded shadow-xl object-contain'
+        : 'rounded object-contain';
     return (
       <div
         onClick={(e) => {
@@ -1055,9 +1131,10 @@ const FlowSliceNode: React.FC<{
           top: mmToPx(slice.yMm, zoom),
           width: mmToPx(slice.widthMm, zoom),
         }}
-        className={`absolute flex flex-col items-center ${isSelected && interactive ? 'ring-2 ring-blue-500' : ''}`}
+        className={`absolute flex flex-col items-center ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
-        <img src={block.image.src} alt={block.image.alt} style={{ width: wPx }} className="rounded object-contain max-h-60" />
+        {flowToolbar}
+        <img src={block.image.src} alt={block.image.alt} style={{ width: wPx }} className={`max-h-60 ${inlineFrameCls}`} />
         {block.image.caption && (
           <div style={{ fontSize: `${9 * zoom}pt` }} className="italic text-slate-500 mt-1">
             {block.image.caption}
@@ -1083,8 +1160,9 @@ const FlowSliceNode: React.FC<{
           width: mmToPx(slice.widthMm, zoom),
           fontSize: `${10 * zoom}pt`,
         }}
-        className={`absolute text-slate-800 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1' : ''}`}
+        className={`absolute text-slate-800 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
+        {flowToolbar}
         <h2 style={{ color: themePrimary, fontSize: `${15 * zoom}pt` }} className="font-bold mb-2">
           {block.tocConfig?.title || 'Sommaire'}
         </h2>
@@ -1114,9 +1192,15 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'bibliography') {
     return (
       <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
-        className="absolute text-slate-800 space-y-1"
+        className={`absolute text-slate-800 space-y-1 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
+        {flowToolbar}
         <h3 className="font-bold text-slate-900">Références bibliographiques</h3>
         {bibliography.length === 0 ? (
           <p className="text-slate-400 italic">Aucune référence ajoutée (onglet Références).</p>
@@ -1134,9 +1218,15 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'glossary') {
     return (
       <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
-        className="absolute text-slate-800 space-y-1"
+        className={`absolute text-slate-800 space-y-1 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
+        {flowToolbar}
         <h3 className="font-bold text-slate-900">Glossaire</h3>
         {glossary.length === 0 ? (
           <p className="text-slate-400 italic">Aucun terme défini.</p>
@@ -1154,16 +1244,26 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'index') {
     return (
       <div
+        onClick={(e) => {
+          if (!interactive) return;
+          e.stopPropagation();
+          onSelect();
+        }}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${9.5 * zoom}pt` }}
-        className="absolute text-slate-800 space-y-0.5"
+        className={`absolute text-slate-800 space-y-0.5 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
+        {flowToolbar}
         <h3 className="font-bold text-slate-900 mb-1">Index alphabétique</h3>
-        {alphaIndex.map((item) => (
-          <div key={item.term} className="flex justify-between">
-            <span>{item.term}</span>
-            <span className="text-slate-500">{item.pages.join(', ')}</span>
-          </div>
-        ))}
+        {alphaIndex.length === 0 ? (
+          <p className="text-slate-400 italic">Aucun terme indexé automatiquement.</p>
+        ) : (
+          alphaIndex.map((item) => (
+            <div key={item.term} className="flex justify-between">
+              <span>{item.term}</span>
+              <span className="text-slate-500">{item.pages.join(', ')}</span>
+            </div>
+          ))
+        )}
       </div>
     );
   }
@@ -1187,7 +1287,7 @@ const FlowSliceNode: React.FC<{
       {flowToolbar}
       {slice.isFirstSlice && block.type === 'list-item' && (
         <span style={{ left: mmToPx(1.5, zoom) }} className="absolute font-bold">
-          {block.listType === 'decimal' ? '1.' : block.customBullet || '•'}
+          {listMarker || (block.listType === 'decimal' ? '1.' : block.customBullet || '•')}
         </span>
       )}
 
@@ -1438,7 +1538,16 @@ const CanvasElementNode: React.FC<{
             ) : (
               el.shapeData.labelRuns &&
               el.shapeData.labelRuns.length > 0 && (
-                <span className="absolute inset-2 flex items-center justify-center text-center text-xs font-semibold text-slate-800 pointer-events-none">
+                <span
+                  style={buildInlineRunCss({
+                    run: el.shapeData.labelRuns[0],
+                    zoom,
+                    fallbackColor: '#1E293B',
+                    defaultFontSizePt: 11,
+                    align: 'center',
+                  })}
+                  className="absolute inset-2 flex items-center justify-center text-center pointer-events-none"
+                >
                   {renderRunsInline(el.shapeData.labelRuns)}
                 </span>
               )
@@ -1603,6 +1712,7 @@ const CanvasElementNode: React.FC<{
                     stroke={stk.color}
                     strokeWidth={stk.widthPt * 1.4}
                     strokeOpacity={stk.opacity}
+                    strokeDasharray={stk.tool === 'connector' ? '4 2' : undefined}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
@@ -1614,6 +1724,12 @@ const CanvasElementNode: React.FC<{
                       fill={stk.color}
                       transform={`translate(${last.x * 100}, ${last.y * 100}) rotate(${(angle * 180) / Math.PI})`}
                     />
+                  )}
+                  {stk.tool === 'connector' && stk.points[0] && last && (
+                    <>
+                      <circle cx={stk.points[0].x * 100} cy={stk.points[0].y * 100} r={2.5} fill={stk.color} />
+                      <circle cx={last.x * 100} cy={last.y * 100} r={2.5} fill={stk.color} />
+                    </>
                   )}
                 </g>
               );

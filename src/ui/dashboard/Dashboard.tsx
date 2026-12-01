@@ -74,6 +74,7 @@ export const Dashboard: React.FC = () => {
     renameProject,
     updateProjectStatus,
     toggleProjectFavorite,
+    toggleProjectShared,
     removeProject,
     showToast,
   } = useBookStudio();
@@ -549,9 +550,19 @@ export const Dashboard: React.FC = () => {
                         />
                       </button>
 
-                      <span className={`absolute top-3 right-3 text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${statusInfo.cls}`}>
-                        {statusInfo.label}
-                      </span>
+                      <div className="absolute top-3 right-3 flex items-center gap-1">
+                        {p.isShared && (
+                          <span
+                            title="Projet partagé"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200"
+                          >
+                            <Share2 className="w-2.5 h-2.5" /> Partagé
+                          </span>
+                        )}
+                        <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${statusInfo.cls}`}>
+                          {statusInfo.label}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Détails projet */}
@@ -602,7 +613,7 @@ export const Dashboard: React.FC = () => {
                           {openMenuId === p.id && (
                             <div
                               onMouseLeave={() => setOpenMenuId(null)}
-                              className="absolute right-0 bottom-8 z-40 w-44 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-xl py-1 text-xs"
+                              className="absolute right-0 bottom-8 z-40 w-48 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] shadow-xl py-1 text-xs"
                             >
                               <button
                                 onClick={() => {
@@ -635,6 +646,33 @@ export const Dashboard: React.FC = () => {
                               <button
                                 onClick={() => {
                                   setOpenMenuId(null);
+                                  void toggleProjectShared(p.id);
+                                }}
+                                className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                              >
+                                <Share2 className="w-3.5 h-3.5" /> {p.isShared ? 'Retirer du partage' : 'Partager'}
+                              </button>
+                              <div className="px-3 py-1 border-y border-[var(--bs-border)] my-0.5 space-y-1">
+                                <div className="text-[10px] font-bold uppercase text-[var(--bs-muted)]">Statut</div>
+                                <select
+                                  aria-label={`Statut de ${p.title}`}
+                                  value={p.status}
+                                  onClick={(ev) => ev.stopPropagation()}
+                                  onChange={(ev) => {
+                                    setOpenMenuId(null);
+                                    void updateProjectStatus(p.id, ev.target.value as ProjectStatus);
+                                  }}
+                                  className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+                                >
+                                  <option value="draft">Brouillon</option>
+                                  <option value="review">En révision</option>
+                                  <option value="ready">Prêt à imprimer</option>
+                                  <option value="archived">Archivé</option>
+                                </select>
+                              </div>
+                              <button
+                                onClick={() => {
+                                  setOpenMenuId(null);
                                   void updateProjectStatus(p.id, p.status === 'archived' ? 'draft' : 'archived');
                                 }}
                                 className="w-full px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
@@ -660,7 +698,7 @@ export const Dashboard: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] overflow-hidden">
+            <div className="rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-[var(--bs-surface-alt)] border-b border-[var(--bs-border)] text-[var(--bs-muted)] uppercase">
                   <tr>
@@ -674,34 +712,93 @@ export const Dashboard: React.FC = () => {
                 </thead>
                 <tbody>
                   {filteredProjects.map((p) => {
-                    const statusInfo = STATUS_LABELS[p.status];
                     const catName = PROJECT_CATEGORIES.find((c) => c.id === p.category)?.label ?? p.category;
                     return (
                       <tr key={p.id} className="border-b border-[var(--bs-border)] last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
                         <td className="py-2.5 px-4 font-bold">
-                          <button onClick={() => openProject(p)} className="hover:text-blue-600 flex items-center gap-2">
-                            <Heart className={`w-3.5 h-3.5 ${p.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-slate-300'}`} />
-                            {p.title}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label={p.isFavorite ? `Retirer ${p.title} des favoris` : `Ajouter ${p.title} aux favoris`}
+                              onClick={() => void toggleProjectFavorite(p.id)}
+                              className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700/70"
+                            >
+                              <Heart className={`w-3.5 h-3.5 ${p.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
+                            </button>
+                            {renamingId === p.id ? (
+                              <input
+                                autoFocus
+                                value={renameValue}
+                                onChange={(e) => setRenameValue(e.target.value)}
+                                onBlur={() => void commitRename(p)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') void commitRename(p);
+                                  if (e.key === 'Escape') setRenamingId(null);
+                                }}
+                                className="px-2 py-0.5 text-xs font-bold border border-blue-500 rounded bg-[var(--bs-surface-alt)] outline-none"
+                              />
+                            ) : (
+                              <button type="button" onClick={() => openProject(p)} className="hover:text-blue-600 text-left">
+                                {p.title}
+                              </button>
+                            )}
+                            {p.isShared && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+                                Partagé
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 px-4 text-[var(--bs-muted)]">{catName}</td>
                         <td className="py-2.5 px-4">{pageCounts[p.id] ?? 1}</td>
                         <td className="py-2.5 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusInfo.cls}`}>
-                            {statusInfo.label}
-                          </span>
+                          <select
+                            aria-label={`Statut de ${p.title}`}
+                            value={p.status}
+                            onChange={(e) => void updateProjectStatus(p.id, e.target.value as ProjectStatus)}
+                            className="px-2 py-0.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] font-semibold"
+                          >
+                            <option value="draft">Brouillon</option>
+                            <option value="review">En révision</option>
+                            <option value="ready">Prêt à imprimer</option>
+                            <option value="archived">Archivé</option>
+                          </select>
                         </td>
                         <td className="py-2.5 px-4 text-[var(--bs-muted)]">
                           {new Date(p.updatedAt).toLocaleDateString('fr-FR')}
                         </td>
-                        <td className="py-2.5 px-4 text-right space-x-1.5">
-                          <button onClick={() => openProject(p)} className="text-blue-600 font-semibold hover:underline">
+                        <td className="py-2.5 px-4 text-right space-x-2 whitespace-nowrap">
+                          <button type="button" onClick={() => openProject(p)} className="text-blue-600 font-semibold hover:underline">
                             Ouvrir
                           </button>
-                          <button onClick={() => void duplicateProject(p)} className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenamingId(p.id);
+                              setRenameValue(p.title);
+                            }}
+                            className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                          >
+                            Renommer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void toggleProjectShared(p.id)}
+                            className={p.isShared ? 'text-indigo-600 font-semibold hover:underline' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'}
+                          >
+                            {p.isShared ? 'Privé' : 'Partager'}
+                          </button>
+                          <button type="button" onClick={() => void duplicateProject(p)} className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]">
                             Dupliquer
                           </button>
-                          <button onClick={() => void removeProject(p.id)} className="text-rose-600 hover:underline">
+                          <button
+                            type="button"
+                            onClick={() => void updateProjectStatus(p.id, p.status === 'archived' ? 'draft' : 'archived')}
+                            className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                          >
+                            {p.status === 'archived' ? 'Restaurer' : 'Archiver'}
+                          </button>
+                          <button type="button" onClick={() => void removeProject(p.id)} className="text-rose-600 hover:underline">
                             Supprimer
                           </button>
                         </td>
@@ -728,5 +825,3 @@ export const Dashboard: React.FC = () => {
     </div>
   );
 };
-
-void Share2;

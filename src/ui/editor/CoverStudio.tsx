@@ -197,6 +197,8 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('Livre PDF complet généré dans l’ordre normal avec couverture avant et fin');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur lors de la génération du livre PDF');
     } finally {
       setBusyExport(false);
     }

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
-import { mmToPx } from '../../core/layout/units';
+import { computeListMarkersMap } from '../../core/editorial/editorialTools';
+import { mmToPt, mmToPx } from '../../core/layout/units';
 import { useBookStudio } from '../../state/useBookStudio';
 import { PageSurface } from './PageSurface';
 
@@ -16,11 +18,15 @@ export const PageViewport: React.FC = () => {
     activePageIndex,
     setActivePageIndex,
     setSelectedBlockId,
+    setSelectedElementIds,
     updateBlock,
+    deleteBlock,
+    setActiveModal,
   } = useBookStudio();
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [visibleWindow, setVisibleWindow] = useState({ start: 0, end: 8 });
+  const listMarkers = useMemo(() => computeListMarkersMap(doc.flow), [doc.flow]);
 
   // Virtualisation légère sur documents longs (> 18 pages)
   const useVirtualization = layout.pages.length > 18 && preferences.viewMode !== 'flow';
@@ -62,11 +68,24 @@ export const PageViewport: React.FC = () => {
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
 
+  const formatRulerTick = (cm: number) => {
+    if (preferences.unit === 'cm') return cm;
+    if (preferences.unit === 'pt') return Math.round(mmToPt(cm * 10));
+    return cm * 10;
+  };
+
   return (
     <main className="flex-1 flex flex-col min-w-0 bg-[var(--bs-canvas)] relative overflow-hidden">
-      {/* Règle horizontale graduée (en mm ou cm) */}
+      {/* Règle horizontale graduée (mm, cm ou pt) */}
       {preferences.showRulers && preferences.viewMode !== 'flow' && activePage && (
-        <div className="no-print h-5 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none">
+        <div
+          data-testid="bs-ruler"
+          data-unit={preferences.unit}
+          className="no-print h-5 border-b border-[var(--bs-border)] bg-[var(--bs-surface)]/85 backdrop-blur-xs flex items-center justify-center px-8 overflow-hidden shrink-0 select-none relative"
+        >
+          <span className="absolute left-2 text-[8.5px] font-bold uppercase text-[var(--bs-muted)]">
+            {preferences.unit}
+          </span>
           <div
             style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
             className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75"
@@ -77,7 +96,7 @@ export const PageViewport: React.FC = () => {
                 style={{ left: mmToPx(cm * 10, preferences.zoom) }}
                 className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
               >
-                {preferences.unit === 'cm' ? cm : cm * 10}
+                {formatRulerTick(cm)}
               </div>
             ))}
           </div>
@@ -98,22 +117,109 @@ export const PageViewport: React.FC = () => {
             </div>
             {doc.flow.map((blk) => {
               const pIdx = layout.blockPageMap[blk.id] ?? 0;
-              if (blk.type === 'page-break' || blk.type === 'section-break') {
+              if (blk.type === 'page-break' || blk.type === 'section-break' || blk.type === 'column-break') {
+                const breakLabel =
+                  blk.type === 'page-break' ? 'Page' : blk.type === 'column-break' ? 'Colonne' : 'Section';
                 return (
-                  <div key={blk.id} className="my-3 flex items-center gap-2 text-[11px] text-slate-400">
+                  <div key={blk.id} className="my-3 flex items-center gap-2 text-[11px] text-slate-500">
                     <div className="flex-1 border-t border-dashed border-slate-300" />
-                    <span>Saut ({blk.type === 'page-break' ? 'Page' : 'Section'})</span>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-medium">
+                      Saut ({breakLabel})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteBlock(blk.id)}
+                      title={`Supprimer saut (${breakLabel})`}
+                      className="px-1.5 py-0.5 rounded text-rose-600 hover:bg-rose-50 font-semibold flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3 h-3" /> Suppr.
+                    </button>
                     <div className="flex-1 border-t border-dashed border-slate-300" />
+                  </div>
+                );
+              }
+              if (
+                blk.type === 'table' ||
+                blk.type === 'equation' ||
+                blk.type === 'image-inline' ||
+                blk.type === 'toc' ||
+                blk.type === 'bibliography' ||
+                blk.type === 'glossary' ||
+                blk.type === 'index'
+              ) {
+                const specialSummary: Record<string, string> = {
+                  table: `Tableau (${blk.table?.rows.length ?? 0} lignes × ${blk.table?.rows[0]?.length ?? 0} col.)`,
+                  equation: `Équation LaTeX : ${blk.equation?.latex ?? ''}`,
+                  'image-inline': `Image intégrée : ${blk.image?.caption || blk.image?.alt || 'Illustration'}`,
+                  toc: `Sommaire automatique (${layout.tocEntries.length} entrées)`,
+                  bibliography: `Bibliographie (${doc.bibliography.length} référence(s))`,
+                  glossary: `Glossaire (${doc.glossary.length} terme(s))`,
+                  index: `Index alphabétique automatique`,
+                };
+                return (
+                  <div
+                    key={blk.id}
+                    onClick={() => {
+                      setSelectedBlockId(blk.id);
+                      setSelectedElementIds([]);
+                    }}
+                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 text-[10px] text-slate-400 shrink-0">p. {pIdx + 1}</span>
+                      <span className="font-semibold truncate">{specialSummary[blk.type]}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {(blk.type === 'table' || blk.type === 'equation' || blk.type === 'bibliography' || blk.type === 'glossary') && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBlockId(blk.id);
+                            setSelectedElementIds([]);
+                            setActiveModal(
+                              blk.type === 'table'
+                                ? 'table-edit'
+                                : blk.type === 'equation'
+                                ? 'equation'
+                                : 'notes-biblio'
+                            );
+                          }}
+                          className="px-2 py-1 rounded border border-blue-500 text-blue-600 font-semibold hover:bg-blue-50"
+                        >
+                          Éditer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteBlock(blk.id);
+                        }}
+                        className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                        title="Supprimer ce bloc"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               }
               return (
                 <div key={blk.id} className="group flex items-start gap-3">
                   <span className="w-10 text-[10px] text-slate-400 pt-2 shrink-0">p. {pIdx + 1}</span>
+                  {blk.type === 'list-item' && (
+                    <span className="pt-2 text-xs font-bold text-slate-600 shrink-0">
+                      {listMarkers[blk.id] || '•'}
+                    </span>
+                  )}
                   <textarea
                     value={getPlainTextFromRuns(blk.runs)}
                     rows={Math.max(1, Math.ceil(getPlainTextFromRuns(blk.runs).length / 75))}
-                    onFocus={() => setSelectedBlockId(blk.id)}
+                    onFocus={() => {
+                      setSelectedBlockId(blk.id);
+                      setSelectedElementIds([]);
+                    }}
                     onChange={(e) => {
                       const r0 = blk.runs[0] ?? {};
                       updateBlock(blk.id, { runs: [{ ...r0, text: e.target.value }] }, 'Saisie flux');

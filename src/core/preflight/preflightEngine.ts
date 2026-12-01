@@ -1,7 +1,14 @@
-import type { BookDocument } from '../model/types';
-import { getPlainTextFromRuns, type DocumentLayoutResult } from '../layout/paginator';
+import type { BookDocument, TextRun } from '../model/types';
+import { createId } from '../model/defaults';
+import { getPlainTextFromRuns, paginateDocument, type DocumentLayoutResult } from '../layout/paginator';
 
 export type PreflightSeverity = 'error' | 'warning' | 'info';
+export type PreflightAutoFixKey =
+  | 'fix-fr-punctuation'
+  | 'fix-double-spaces'
+  | 'add-toc'
+  | 'set-bleed-3mm'
+  | 'clamp-to-page';
 
 export interface PreflightIssue {
   id: string;
@@ -13,7 +20,8 @@ export interface PreflightIssue {
   title: string;
   description: string;
   suggestion: string;
-  autoFixKey?: 'fix-fr-punctuation' | 'fix-double-spaces';
+  autoFixKey?: PreflightAutoFixKey;
+  actionModal?: 'cover-studio';
 }
 
 export function runPreflightCheck(doc: BookDocument, layout: DocumentLayoutResult): PreflightIssue[] {
@@ -126,6 +134,7 @@ export function runPreflightCheck(doc: BookDocument, layout: DocumentLayoutResul
       title: 'Aucun sommaire automatique inséré',
       description: `Votre document contient ${doc.chapters.length} chapitres mais aucun bloc Sommaire.`,
       suggestion: 'Insérez un Sommaire automatique depuis l’onglet Références.',
+      autoFixKey: 'add-toc',
     });
   }
 
@@ -162,6 +171,7 @@ export function runPreflightCheck(doc: BookDocument, layout: DocumentLayoutResul
           title: `Élément « ${el.layerName} » hors format de page`,
           description: `L’objet dépasse les limites physiques (${page.widthMm} × ${page.heightMm} mm) de la page ${page.pageNumber}.`,
           suggestion: 'Recadrez ou alignez l’objet à l’intérieur de la page.',
+          autoFixKey: 'clamp-to-page',
         });
       } else if (
         el.xMm < page.safetyMarginMm ||
@@ -209,6 +219,7 @@ export function runPreflightCheck(doc: BookDocument, layout: DocumentLayoutResul
       title: 'Fond perdu inférieur à 2 mm',
       description: 'Les imprimeurs recommandent généralement un fond perdu de 3 mm pour les livres avec fonds colorés.',
       suggestion: 'Réglez le fond perdu à 3 mm dans Mise en page.',
+      autoFixKey: 'set-bleed-3mm',
     });
   }
 
@@ -221,10 +232,23 @@ export function runPreflightCheck(doc: BookDocument, layout: DocumentLayoutResul
       title: 'Code ISBN manquant sur la couverture',
       description: 'La quatrième de couverture est active mais aucun numéro ISBN n’est renseigné.',
       suggestion: 'Complétez le champ ISBN dans le Studio Couverture.',
+      actionModal: 'cover-studio',
     });
   }
 
   return issues;
+}
+
+function fixRunsTypography(runs: TextRun[], fixKey: 'fix-fr-punctuation' | 'fix-double-spaces'): TextRun[] {
+  return runs.map((run) => {
+    let txt = run.text;
+    if (fixKey === 'fix-double-spaces') {
+      txt = txt.replace(/ {2,}/g, ' ');
+    } else if (fixKey === 'fix-fr-punctuation') {
+      txt = txt.replace(/([A-Za-zÀ-ÿ0-9\)])([;!?])/g, '$1\u00A0$2');
+    }
+    return txt === run.text ? run : { ...run, text: txt };
+  });
 }
 
 export function autoFixTypography(doc: BookDocument, fixKey: 'fix-fr-punctuation' | 'fix-double-spaces'): BookDocument {
@@ -232,15 +256,72 @@ export function autoFixTypography(doc: BookDocument, fixKey: 'fix-fr-punctuation
     ...doc,
     flow: doc.flow.map((blk) => ({
       ...blk,
-      runs: blk.runs.map((run) => {
-        let txt = run.text;
-        if (fixKey === 'fix-double-spaces') {
-          txt = txt.replace(/ {2,}/g, ' ');
-        } else if (fixKey === 'fix-fr-punctuation') {
-          txt = txt.replace(/([A-Za-zÀ-ÿ0-9\)])([;!?])/g, '$1\u00A0$2');
-        }
-        return txt === run.text ? run : { ...run, text: txt };
-      }),
+      runs: fixRunsTypography(blk.runs, fixKey),
     })),
+    elements: doc.elements.map((el) => {
+      if (el.type === 'text' && el.textData) {
+        return { ...el, textData: { ...el.textData, runs: fixRunsTypography(el.textData.runs, fixKey) } };
+      }
+      if (el.type === 'callout' && el.calloutData) {
+        return { ...el, calloutData: { ...el.calloutData, runs: fixRunsTypography(el.calloutData.runs, fixKey) } };
+      }
+      return el;
+    }),
   };
+}
+
+export function applyPreflightFix(doc: BookDocument, issue: PreflightIssue): BookDocument {
+  if (!issue.autoFixKey) return doc;
+  if (issue.autoFixKey === 'fix-double-spaces' || issue.autoFixKey === 'fix-fr-punctuation') {
+    return autoFixTypography(doc, issue.autoFixKey);
+  }
+  if (issue.autoFixKey === 'add-toc') {
+    if (doc.flow.some((b) => b.type === 'toc')) return doc;
+    return {
+      ...doc,
+      flow: [
+        {
+          id: createId('toc'),
+          sectionId: doc.sections[0]?.id ?? 'sec-1',
+          type: 'toc',
+          styleId: 'body',
+          runs: [],
+          tocConfig: { title: 'Sommaire', maxLevel: 3, showPageNumbers: true, leaderDots: true, detailed: true },
+        },
+        ...doc.flow,
+      ],
+    };
+  }
+  if (issue.autoFixKey === 'set-bleed-3mm') {
+    return {
+      ...doc,
+      sections: doc.sections.map((s) => (s.bleedMm < 3 ? { ...s, bleedMm: 3 } : s)),
+    };
+  }
+  if (issue.autoFixKey === 'clamp-to-page' && issue.targetId) {
+    const layout = paginateDocument(doc);
+    const page = layout.pages[issue.pageIndex] ?? layout.pages[0];
+    if (!page) return doc;
+    const pad = Math.max(4, page.safetyMarginMm);
+    return {
+      ...doc,
+      elements: doc.elements.map((el) => {
+        if (el.id !== issue.targetId) return el;
+        const maxW = Math.max(10, page.widthMm - pad * 2);
+        const maxH = Math.max(10, page.heightMm - pad * 2);
+        const widthMm = Math.min(el.widthMm, maxW);
+        const heightMm = Math.min(el.heightMm, maxH);
+        const xMm = Math.max(pad, Math.min(el.xMm, page.widthMm - pad - widthMm));
+        const yMm = Math.max(pad, Math.min(el.yMm, page.heightMm - pad - heightMm));
+        return {
+          ...el,
+          xMm: Number(xMm.toFixed(1)),
+          yMm: Number(yMm.toFixed(1)),
+          widthMm: Number(widthMm.toFixed(1)),
+          heightMm: Number(heightMm.toFixed(1)),
+        };
+      }),
+    };
+  }
+  return doc;
 }

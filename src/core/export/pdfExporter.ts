@@ -19,7 +19,11 @@ import type {
 import { getPlainTextFromRuns, paginateDocument, wrapTextToLines } from '../layout/paginator';
 import { calculateSpineWidthMm, mmToPt, ptToMm } from '../layout/units';
 import { CALLOUT_PRESETS } from '../model/defaults';
-import { resolveHeaderFooterText } from '../editorial/editorialTools';
+import {
+  buildAlphabeticalIndex,
+  computeListMarkersMap,
+  resolveHeaderFooterText,
+} from '../editorial/editorialTools';
 import { getThemeById } from '../themes/themes';
 import {
   normalizeBookStructure,
@@ -1071,6 +1075,8 @@ export async function exportDocumentToPdfBytes(
   };
 
   const layout = paginateDocument(doc);
+  const listMarkers = computeListMarkersMap(doc.flow);
+  const inlineAlphaIndex = doc.flow.some((b) => b.type === 'index') ? buildAlphabeticalIndex(doc, layout) : [];
   const theme = getThemeById(doc.themeId);
   const struct = normalizeBookStructure(doc);
 
@@ -1421,6 +1427,66 @@ export async function exportDocumentToPdfBytes(
           continue;
         }
 
+        if (blk.type === 'bibliography') {
+          pdfPage.drawText(toWinAnsiSafe('Références bibliographiques'), {
+            x: toPdfX(slice.xMm),
+            y: toPdfYTop(slice.yMm + 6),
+            size: 13,
+            font: fonts.serifBold,
+            color: hexToRgb(theme.palette.primary),
+          });
+          doc.bibliography.slice(0, 18).forEach((b, idx) => {
+            pdfPage.drawText(toWinAnsiSafe(`[${b.key}] ${b.author} (${b.year}). ${b.title}`), {
+              x: toPdfX(slice.xMm),
+              y: toPdfYTop(slice.yMm + 13 + idx * 5.5),
+              size: 9.5,
+              font: fonts.sans,
+              color: hexToRgb(theme.palette.text),
+            });
+          });
+          continue;
+        }
+
+        if (blk.type === 'glossary') {
+          pdfPage.drawText(toWinAnsiSafe('Glossaire'), {
+            x: toPdfX(slice.xMm),
+            y: toPdfYTop(slice.yMm + 6),
+            size: 13,
+            font: fonts.serifBold,
+            color: hexToRgb(theme.palette.primary),
+          });
+          doc.glossary.slice(0, 18).forEach((g, idx) => {
+            pdfPage.drawText(toWinAnsiSafe(`${g.term} : ${g.definition}`), {
+              x: toPdfX(slice.xMm),
+              y: toPdfYTop(slice.yMm + 13 + idx * 5.5),
+              size: 9.5,
+              font: fonts.sans,
+              color: hexToRgb(theme.palette.text),
+            });
+          });
+          continue;
+        }
+
+        if (blk.type === 'index') {
+          pdfPage.drawText(toWinAnsiSafe('Index alphabétique'), {
+            x: toPdfX(slice.xMm),
+            y: toPdfYTop(slice.yMm + 6),
+            size: 13,
+            font: fonts.serifBold,
+            color: hexToRgb(theme.palette.primary),
+          });
+          inlineAlphaIndex.slice(0, 20).forEach((item, idx) => {
+            pdfPage.drawText(toWinAnsiSafe(`${item.term} ........ ${item.pages.join(', ')}`), {
+              x: toPdfX(slice.xMm),
+              y: toPdfYTop(slice.yMm + 13 + idx * 5.2),
+              size: 9,
+              font: fonts.sans,
+              color: hexToRgb(theme.palette.text),
+            });
+          });
+          continue;
+        }
+
         const bold = Boolean(style.bold || blk.runs[0]?.bold || blk.type === 'heading');
         const italic = Boolean(style.italic || blk.runs[0]?.italic);
         const font = pickFont(blk.runs[0]?.fontFamily || style.fontFamily, bold, italic, fonts);
@@ -1444,8 +1510,9 @@ export async function exportDocumentToPdfBytes(
           }
 
           if (idx === 0 && slice.isFirstSlice && blk.type === 'list-item') {
-            pdfPage.drawText('-', {
-              x: toPdfX(slice.xMm + 1.5),
+            const marker = toWinAnsiSafe(listMarkers[blk.id] || '-');
+            pdfPage.drawText(marker, {
+              x: toPdfX(slice.xMm + 1),
               y: toPdfYTop(lineYMm),
               size: fontSizePt,
               font: fonts.sansBold,
@@ -1764,6 +1831,71 @@ async function drawCanvasElementToPdf(
           height: Math.max(2, bh),
           color: hexToRgb(series.color, '#2563EB'),
         });
+      });
+    }
+    return;
+  }
+
+  if (el.type === 'equation' && el.equationData) {
+    const fillOpacity = el.fillOpacity ?? 1;
+    const hasFill = Boolean(el.fillColor && el.fillColor !== 'transparent' && fillOpacity > 0);
+    pdfPage.drawRectangle({
+      x,
+      y,
+      width: w,
+      height: h,
+      color: hasFill ? hexToRgb(el.fillColor, '#F8FAFC') : rgb(0.97, 0.98, 1),
+      opacity: opacity * fillOpacity,
+      borderColor: el.strokeColor && el.strokeColor !== 'transparent' ? hexToRgb(el.strokeColor, '#CBD5E1') : undefined,
+      borderWidth: el.strokeWidthPt && el.strokeColor !== 'transparent' ? el.strokeWidthPt : 0.6,
+    });
+    pdfPage.drawText(toWinAnsiSafe(el.equationData.latex), {
+      x: x + 10,
+      y: y + h / 2 - 4,
+      size: el.equationData.fontSizePt || 11,
+      font: fonts.mono,
+      color: hexToRgb(el.equationData.color, '#0F172A'),
+    });
+    return;
+  }
+
+  if (el.type === 'barcode' && el.barcodeData) {
+    pdfPage.drawRectangle({
+      x,
+      y,
+      width: w,
+      height: h,
+      color: rgb(1, 1, 1),
+      borderColor: hexToRgb('#CBD5E1'),
+      borderWidth: 0.7,
+    });
+    const clean = (el.barcodeData.isbn || '9782123456789').replace(/[^0-9X]/gi, '') || '9782123456789';
+    const barsCount = 26;
+    const innerW = Math.max(20, w - 16);
+    const barStep = innerW / barsCount;
+    const barBottom = el.barcodeData.showText ? y + 14 : y + 6;
+    const barHeight = Math.max(8, h - (el.barcodeData.showText ? 22 : 12));
+    for (let i = 0; i < barsCount; i++) {
+      const ch = clean.charCodeAt(i % clean.length);
+      const bwBar = Math.max(0.8, ((ch + i) % 3 === 0 ? 1.8 : 0.9));
+      pdfPage.drawRectangle({
+        x: x + 8 + i * barStep,
+        y: barBottom,
+        width: Math.min(bwBar, barStep * 0.75),
+        height: barHeight,
+        color: rgb(0.05, 0.08, 0.14),
+      });
+    }
+    if (el.barcodeData.showText) {
+      const label = toWinAnsiSafe(
+        `ISBN ${el.barcodeData.isbn}${el.barcodeData.price ? `  |  ${el.barcodeData.price}` : ''}`
+      );
+      pdfPage.drawText(label, {
+        x: x + 8,
+        y: y + 4,
+        size: 7.5,
+        font: fonts.mono,
+        color: rgb(0.1, 0.14, 0.2),
       });
     }
     return;

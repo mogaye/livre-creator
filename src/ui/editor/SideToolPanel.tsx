@@ -95,13 +95,22 @@ import { FontSelect } from '../components/FontSelect';
 
 const SHAPE_GALLERY: { kind: ShapeKind; label: string; group: string }[] = [
   { kind: 'rectangle', label: 'Rectangle', group: 'Simples' },
+  { kind: 'square', label: 'Carré', group: 'Simples' },
   { kind: 'rounded-rect', label: 'Rect. arrondi', group: 'Simples' },
   { kind: 'circle', label: 'Cercle', group: 'Simples' },
+  { kind: 'ellipse', label: 'Ellipse', group: 'Simples' },
   { kind: 'triangle', label: 'Triangle', group: 'Simples' },
+  { kind: 'triangle-down', label: 'Triangle inv.', group: 'Simples' },
   { kind: 'diamond', label: 'Losange', group: 'Simples' },
+  { kind: 'trapezoid', label: 'Trapèze', group: 'Simples' },
+  { kind: 'parallelogram', label: 'Parallélo.', group: 'Simples' },
+  { kind: 'pentagon', label: 'Pentagone', group: 'Simples' },
   { kind: 'hexagon', label: 'Hexagone', group: 'Simples' },
+  { kind: 'octagon', label: 'Octogone', group: 'Simples' },
   { kind: 'arrow-right', label: 'Flèche droite', group: 'Communication' },
+  { kind: 'arrow-left', label: 'Flèche gauche', group: 'Communication' },
   { kind: 'arrow-double', label: 'Flèche double', group: 'Communication' },
+  { kind: 'arrow-curved', label: 'Flèche courbée', group: 'Communication' },
   { kind: 'ribbon', label: 'Ruban', group: 'Communication' },
   { kind: 'badge', label: 'Badge', group: 'Communication' },
   { kind: 'speech-bubble', label: 'Bulle dialogue', group: 'Communication' },
@@ -115,6 +124,7 @@ const SHAPE_GALLERY: { kind: ShapeKind; label: string; group: string }[] = [
   { kind: 'cloud', label: 'Nuage', group: 'Décoratives' },
   { kind: 'lightning', label: 'Éclair', group: 'Décoratives' },
   { kind: 'sun', label: 'Soleil', group: 'Décoratives' },
+  { kind: 'moon', label: 'Lune', group: 'Décoratives' },
   { kind: 'wave', label: 'Vague', group: 'Décoratives' },
 ];
 
@@ -809,7 +819,7 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn
                 active={fmt.isListItem && fmt.listType === 'decimal'}
                 disabled={!fmt.canFormatFlowStructure}
-                title="Liste numérotée (paragraphe du flux)"
+                title="Liste numérotée 1. 2. 3."
                 onClick={() =>
                   textTarget.kind === 'block' &&
                   updateBlock(
@@ -821,6 +831,33 @@ export const SideToolPanel: React.FC = () => {
               >
                 <ListOrdered className="w-3.5 h-3.5" />
               </SideBtn>
+              {(
+                [
+                  ['alpha-lower', 'a.', 'Liste alphabétique minuscule'],
+                  ['alpha-upper', 'A.', 'Liste alphabétique majuscule'],
+                  ['roman-upper', 'I.', 'Liste en chiffres romains'],
+                ] as const
+              ).map(([lt, lbl, tip]) => (
+                <SideBtn
+                  key={lt}
+                  active={fmt.isListItem && fmt.listType === lt}
+                  disabled={!fmt.canFormatFlowStructure}
+                  title={tip}
+                  onClick={() =>
+                    textTarget.kind === 'block' &&
+                    updateBlock(
+                      textTarget.block.id,
+                      {
+                        type: textTarget.block.type === 'list-item' && textTarget.block.listType === lt ? 'paragraph' : 'list-item',
+                        listType: lt,
+                      },
+                      `Liste ${lbl}`
+                    )
+                  }
+                >
+                  <span className="text-[11px] font-bold">{lbl}</span>
+                </SideBtn>
+              ))}
               <SideBtn
                 active={fmt.canFormatFlowStructure && fmt.firstLineIndentMm > 0}
                 disabled={!fmt.canFormatFlowStructure}
@@ -924,7 +961,17 @@ export const SideToolPanel: React.FC = () => {
                 <Columns className="w-3.5 h-3.5" /> Saut colonne
               </SideBtn>
               <SideBtn
-                className="col-span-2 justify-center"
+                onClick={() =>
+                  insertBlockAfter(
+                    selectedBlock?.id ?? null,
+                    { id: createId('brk'), sectionId: activeSection.id, type: 'section-break', styleId: 'body', runs: [], breakKind: 'section-next' },
+                    'Saut de section'
+                  )
+                }
+              >
+                <FileText className="w-3.5 h-3.5" /> Saut section
+              </SideBtn>
+              <SideBtn
                 onClick={() =>
                   insertBlockAfter(
                     selectedBlock?.id ?? null,
@@ -933,7 +980,7 @@ export const SideToolPanel: React.FC = () => {
                   )
                 }
               >
-                <Type className="w-3.5 h-3.5" /> Ajouter un paragraphe
+                <Type className="w-3.5 h-3.5" /> Paragraphe
               </SideBtn>
             </div>
           </SideSection>
@@ -957,6 +1004,39 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
               <SideBtn onClick={() => setActiveModal('equation')}>
                 <Sigma className="w-3.5 h-3.5" /> Équation
+              </SideBtn>
+              <SideBtn
+                className="col-span-2 justify-center"
+                onClick={() =>
+                  addCanvasElement(
+                    {
+                      id: createId('bar'),
+                      pageIndex: activePageIndex,
+                      pageId: activePage?.id ?? 'page-1',
+                      type: 'barcode',
+                      layerName: 'Code-barres ISBN',
+                      xMm: 130,
+                      yMm: 225,
+                      widthMm: 52,
+                      heightMm: 24,
+                      rotationDeg: 0,
+                      zIndex: doc.elements.length + 1,
+                      opacity: 1,
+                      locked: false,
+                      visible: true,
+                      wrapMode: 'in-front',
+                      anchorType: 'page',
+                      barcodeData: {
+                        isbn: doc.cover.isbn || '978-2-1234-5678-9',
+                        price: '',
+                        showText: true,
+                      },
+                    },
+                    'Insertion code-barres ISBN'
+                  )
+                }
+              >
+                Code-barres ISBN
               </SideBtn>
             </div>
           </SideSection>
@@ -1207,6 +1287,7 @@ export const SideToolPanel: React.FC = () => {
                   ['highlighter', 'Surligneur', Highlighter],
                   ['line', 'Ligne', Eraser],
                   ['arrow', 'Flèche', ArrowUp],
+                  ['connector', 'Connecteur', Indent],
                 ] as const
               ).map(([toolId, lbl, Icon]) => (
                 <SideBtn
@@ -1587,6 +1668,41 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn className="col-span-2 justify-center" active={activeSection.differentFirstPage} onClick={() => updateSection({ differentFirstPage: !activeSection.differentFirstPage }, '1re page isolée')}>
                 1re page différente
               </SideBtn>
+              {(
+                [
+                  ['bibliography', 'Bloc Bibliographie', 'Bibliographie insérée en fin de livre'],
+                  ['glossary', 'Bloc Glossaire', 'Glossaire inséré en fin de livre'],
+                  ['index', 'Index alphabétique', 'Index alphabétique inséré en fin de livre'],
+                ] as const
+              ).map(([bType, lbl, msg]) => {
+                const existing = doc.flow.find((b) => b.type === bType);
+                return (
+                  <SideBtn
+                    key={bType}
+                    active={Boolean(existing)}
+                    onClick={() => {
+                      if (existing) {
+                        setSelectedBlockId(existing.id);
+                        showToast('Bloc déjà présent dans le document');
+                        return;
+                      }
+                      const newBlk: FlowBlock = {
+                        id: createId(bType.slice(0, 3)),
+                        sectionId: doc.sections[doc.sections.length - 1]?.id ?? activeSection.id,
+                        type: bType,
+                        styleId: 'body',
+                        runs: [],
+                      };
+                      mutateDoc((prev) => ({ ...prev, flow: [...prev.flow, newBlk] }), `Insertion ${lbl}`);
+                      setSelectedBlockId(newBlk.id);
+                      showToast(msg);
+                    }}
+                  >
+                    <BookMarked className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{lbl}</span>
+                  </SideBtn>
+                );
+              })}
               <SideBtn className="col-span-2 justify-center" onClick={() => setActiveModal('notes-biblio')}>
                 <BookmarkPlus className="w-3.5 h-3.5" /> Notes, Biblio, Glossaire &amp; Index
               </SideBtn>

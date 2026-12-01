@@ -1212,6 +1212,172 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </button>
                 )}
 
+                {selectedElement.type === 'equation' && selectedElement.equationData && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Équation KaTeX</div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('equation')}
+                      className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                    >
+                      Modifier la formule (LaTeX)
+                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Taille (pt)</span>
+                        <input
+                          type="number"
+                          min={8}
+                          max={32}
+                          value={selectedElement.equationData.fontSizePt}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { equationData: { ...selectedElement.equationData!, fontSizePt: Number(e.target.value) || 12 } },
+                              'Taille équation'
+                            )
+                          }
+                          className="w-11 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Couleur</span>
+                        <input
+                          type="color"
+                          value={selectedElement.equationData.color || '#0F172A'}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { equationData: { ...selectedElement.equationData!, color: e.target.value } },
+                              'Couleur équation'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {selectedElement.type === 'barcode' && selectedElement.barcodeData && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Code-barres ISBN</div>
+                    <label className="block">
+                      <span className="text-[11px] text-[var(--bs-muted)]">Numéro ISBN</span>
+                      <input
+                        value={selectedElement.barcodeData.isbn}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { barcodeData: { ...selectedElement.barcodeData!, isbn: e.target.value } },
+                            'ISBN code-barres'
+                          )
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] text-[var(--bs-muted)]">Prix affiché (optionnel)</span>
+                      <input
+                        value={selectedElement.barcodeData.price || ''}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { barcodeData: { ...selectedElement.barcodeData!, price: e.target.value } },
+                            'Prix code-barres'
+                          )
+                        }
+                        placeholder="ex. 19,90 €"
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedElement.barcodeData.showText !== false}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            { barcodeData: { ...selectedElement.barcodeData!, showText: e.target.checked } },
+                            'Texte code-barres'
+                          )
+                        }
+                      />
+                      Afficher le texte ISBN
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCanvasElement(
+                          selectedElement.id,
+                          {
+                            barcodeData: {
+                              ...selectedElement.barcodeData!,
+                              isbn: doc.cover.isbn || '978-2-1234-5678-9',
+                            },
+                          },
+                          'Sync ISBN couverture'
+                        )
+                      }
+                      className="w-full py-1.5 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 font-semibold text-[11px]"
+                    >
+                      Synchroniser depuis la couverture
+                    </button>
+                  </div>
+                )}
+
+                {selectedElement.type === 'drawing' && selectedElement.drawingData && selectedElement.drawingData.strokes.length > 0 && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Tracé ({selectedElement.drawingData.strokes[0]?.tool})</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Couleur</span>
+                        <input
+                          type="color"
+                          value={selectedElement.drawingData.strokes[0]?.color || '#0F172A'}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                drawingData: {
+                                  strokes: selectedElement.drawingData!.strokes.map((s) => ({ ...s, color: e.target.value })),
+                                },
+                              },
+                              'Couleur tracé'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
+                        <span>Ép. (pt)</span>
+                        <input
+                          type="number"
+                          min={0.5}
+                          max={24}
+                          step={0.5}
+                          value={selectedElement.drawingData.strokes[0]?.widthPt ?? 2}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                drawingData: {
+                                  strokes: selectedElement.drawingData!.strokes.map((s) => ({
+                                    ...s,
+                                    widthPt: Math.max(0.5, Number(e.target.value) || 2),
+                                  })),
+                                },
+                              },
+                              'Épaisseur tracé'
+                            )
+                          }
+                          className="w-10 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   onClick={() =>
                     void saveToPersonalLibrary({
@@ -1294,7 +1460,31 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] font-semibold"
                     />
-                    <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={selectedBlock.callout.variant}
+                      onChange={(e) => {
+                        const v = e.target.value as CalloutVariant;
+                        updateBlock(
+                          selectedBlock.id,
+                          {
+                            callout: {
+                              ...selectedBlock.callout!,
+                              variant: v,
+                              title: CALLOUT_PRESETS[v].label,
+                            },
+                          },
+                          'Type encadré'
+                        );
+                      }}
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      {Object.entries(CALLOUT_PRESETS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="grid grid-cols-3 gap-1.5">
                       <select
                         value={selectedBlock.callout.stylePreset}
                         onChange={(e) =>
@@ -1309,15 +1499,15 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             'Style encadré'
                           )
                         }
-                        className="px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                        className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10.5px]"
                       >
                         <option value="classic">Classique</option>
-                        <option value="accent-left">Bordure gauche</option>
-                        <option value="filled">Fond teinté</option>
+                        <option value="accent-left">Bordure G</option>
+                        <option value="filled">Teinté</option>
                         <option value="badge">Badge</option>
                       </select>
-                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
-                        <span>Taille</span>
+                      <label className="flex items-center justify-between px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span className="text-[10px]">pt</span>
                         <input
                           type="number"
                           min={7}
@@ -1330,11 +1520,108 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                               'Taille encadré'
                             )
                           }
-                          className="w-10 text-right bg-transparent outline-none"
+                          className="w-8 text-right bg-transparent outline-none"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span className="text-[10px]">Coul.</span>
+                        <input
+                          type="color"
+                          value={
+                            selectedBlock.callout.color ||
+                            CALLOUT_PRESETS[selectedBlock.callout.variant]?.defaultColor ||
+                            '#2563EB'
+                          }
+                          onChange={(e) =>
+                            updateBlock(
+                              selectedBlock.id,
+                              { callout: { ...selectedBlock.callout!, color: e.target.value } },
+                              'Couleur encadré'
+                            )
+                          }
+                          className="w-5 h-4 border-0 bg-transparent cursor-pointer"
                         />
                       </label>
                     </div>
                   </div>
+                )}
+
+                {selectedBlock.type === 'image-inline' && selectedBlock.image && (
+                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                    <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Image dans le flux</div>
+                    <label className="block">
+                      <div className="flex justify-between text-[11px]">
+                        <span>Largeur</span>
+                        <span className="font-semibold">{selectedBlock.image.widthPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={20}
+                        max={100}
+                        step={5}
+                        value={selectedBlock.image.widthPct}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            { image: { ...selectedBlock.image!, widthPct: Number(e.target.value) } },
+                            'Largeur image fluide'
+                          )
+                        }
+                        className="w-full"
+                      />
+                    </label>
+                    <select
+                      value={selectedBlock.image.frame}
+                      onChange={(e) =>
+                        updateBlock(
+                          selectedBlock.id,
+                          { image: { ...selectedBlock.image!, frame: e.target.value as ImageFramePreset } },
+                          'Cadre image fluide'
+                        )
+                      }
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    >
+                      {['none', 'rounded', 'circle', 'oval', 'polaroid', 'editorial', 'double', 'shadow'].map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      placeholder="Légende…"
+                      value={selectedBlock.image.caption || ''}
+                      onChange={(e) =>
+                        updateBlock(
+                          selectedBlock.id,
+                          { image: { ...selectedBlock.image!, caption: e.target.value } },
+                          'Légende image fluide'
+                        )
+                      }
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    />
+                    <input
+                      placeholder="Texte alternatif…"
+                      value={selectedBlock.image.alt}
+                      onChange={(e) =>
+                        updateBlock(
+                          selectedBlock.id,
+                          { image: { ...selectedBlock.image!, alt: e.target.value } },
+                          'Texte alt image fluide'
+                        )
+                      }
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+                    />
+                  </div>
+                )}
+
+                {selectedBlock.type === 'equation' && selectedBlock.equation && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('equation')}
+                    className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                  >
+                    Éditer la formule (LaTeX)
+                  </button>
                 )}
 
                 <label className="block">

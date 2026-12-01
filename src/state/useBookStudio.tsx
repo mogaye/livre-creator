@@ -162,6 +162,7 @@ interface BookStudioContextValue {
   renameProject: (id: string, newTitle: string) => Promise<void>;
   updateProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
   toggleProjectFavorite: (id: string) => Promise<void>;
+  toggleProjectShared: (id: string) => Promise<void>;
   removeProject: (id: string) => Promise<void>;
   refreshProjects: () => Promise<void>;
 
@@ -682,10 +683,29 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     async (id: string) => {
       const target = projects.find((p) => p.id === id);
       if (!target) return;
-      await saveProject({ ...target, isFavorite: !target.isFavorite, updatedAt: new Date().toISOString() });
+      const nextFav = !target.isFavorite;
+      await saveProject({ ...target, isFavorite: nextFav, updatedAt: new Date().toISOString() });
+      if (doc.id === id) {
+        setDoc((prev) => ({ ...prev, isFavorite: nextFav }));
+      }
       await refreshProjects();
     },
-    [projects, refreshProjects]
+    [projects, doc.id, refreshProjects]
+  );
+
+  const toggleProjectShared = useCallback(
+    async (id: string) => {
+      const target = projects.find((p) => p.id === id);
+      if (!target) return;
+      const nextShared = !target.isShared;
+      await saveProject({ ...target, isShared: nextShared, updatedAt: new Date().toISOString() });
+      if (doc.id === id) {
+        setDoc((prev) => ({ ...prev, isShared: nextShared }));
+      }
+      await refreshProjects();
+      showToast(nextShared ? 'Projet marqué comme partagé' : 'Projet repassé en privé');
+    },
+    [projects, doc.id, refreshProjects, showToast]
   );
 
   const removeProject = useCallback(
@@ -1405,6 +1425,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         renameProject,
         updateProjectStatus,
         toggleProjectFavorite,
+        toggleProjectShared,
         removeProject,
         refreshProjects,
         updateBlock,

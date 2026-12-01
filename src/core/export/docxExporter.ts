@@ -15,7 +15,8 @@ import {
   WidthType,
 } from 'docx';
 import type { BookDocument, TextAlign } from '../model/types';
-import { getPlainTextFromRuns } from '../layout/paginator';
+import { getPlainTextFromRuns, paginateDocument } from '../layout/paginator';
+import { buildAlphabeticalIndex, computeListMarkersMap } from '../editorial/editorialTools';
 import { CALLOUT_PRESETS } from '../model/defaults';
 
 function mapAlignment(align: TextAlign | undefined) {
@@ -46,9 +47,13 @@ function mapHeadingLevel(level: 1 | 2 | 3 | 4 | undefined) {
 
 export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob> {
   const children: (Paragraph | Table)[] = [];
+  const listMarkers = computeListMarkersMap(doc.flow);
+  const needsLayout = doc.flow.some((b) => b.type === 'toc' || b.type === 'index');
+  const layout = needsLayout ? paginateDocument(doc) : null;
+  const alphaIndex = layout && doc.flow.some((b) => b.type === 'index') ? buildAlphabeticalIndex(doc, layout) : [];
 
   for (const blk of doc.flow) {
-    if (blk.type === 'page-break' || blk.type === 'section-break') {
+    if (blk.type === 'page-break' || blk.type === 'section-break' || blk.type === 'column-break') {
       children.push(new Paragraph({ children: [new PageBreak()] }));
       continue;
     }
@@ -116,11 +121,117 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
       continue;
     }
 
+    if (blk.type === 'toc' && layout) {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_1,
+          children: [new DocxTextRun({ text: blk.tocConfig?.title || 'Sommaire', bold: true })],
+        })
+      );
+      for (const entry of layout.tocEntries.filter((e) => e.level <= (blk.tocConfig?.maxLevel ?? 3))) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 60 },
+            children: [
+              new DocxTextRun({
+                text: `${'  '.repeat(entry.level - 1)}${entry.title} — p. ${entry.displayPageNumber}`,
+                bold: entry.level === 1,
+              }),
+            ],
+          })
+        );
+      }
+      continue;
+    }
+
+    if (blk.type === 'bibliography') {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          children: [new DocxTextRun({ text: 'Références bibliographiques', bold: true })],
+        })
+      );
+      for (const b of doc.bibliography) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 60 },
+            children: [
+              new DocxTextRun({ text: `[${b.key}] `, bold: true }),
+              new DocxTextRun({ text: `${b.author} (${b.year}). ` }),
+              new DocxTextRun({ text: b.title, italics: true }),
+            ],
+          })
+        );
+      }
+      continue;
+    }
+
+    if (blk.type === 'glossary') {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          children: [new DocxTextRun({ text: 'Glossaire', bold: true })],
+        })
+      );
+      for (const g of doc.glossary) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 60 },
+            children: [
+              new DocxTextRun({ text: `${g.term} : `, bold: true }),
+              new DocxTextRun({ text: g.definition }),
+            ],
+          })
+        );
+      }
+      continue;
+    }
+
+    if (blk.type === 'index') {
+      children.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          children: [new DocxTextRun({ text: 'Index alphabétique', bold: true })],
+        })
+      );
+      for (const item of alphaIndex) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 40 },
+            children: [
+              new DocxTextRun({ text: `${item.term} ........ ${item.pages.join(', ')}` }),
+            ],
+          })
+        );
+      }
+      continue;
+    }
+
+    if (blk.type === 'image-inline' && blk.image) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [
+            new DocxTextRun({
+              text: `[Image : ${blk.image.caption || blk.image.alt || 'Illustration'}]`,
+              italics: true,
+              color: '475569',
+            }),
+          ],
+        })
+      );
+      continue;
+    }
+
     const style = doc.styles[blk.styleId] ?? doc.styles.body;
+    const isBulletList = blk.type === 'list-item' && (blk.listType ?? 'bullet') === 'bullet';
+    const isOrderedList = blk.type === 'list-item' && !isBulletList;
+    const orderedPrefix = isOrderedList ? `${listMarkers[blk.id] || '1.'} ` : '';
+
     const runs = (blk.runs.length > 0 ? blk.runs : [{ text: '' }]).map(
-      (r) =>
+      (r, idx) =>
         new DocxTextRun({
-          text: r.text,
+          text: idx === 0 && orderedPrefix ? `${orderedPrefix}${r.text}` : r.text,
           bold: r.bold ?? style.bold,
           italics: r.italic ?? style.italic,
           strike: r.strike,
@@ -134,7 +245,7 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
     children.push(
       new Paragraph({
         heading: blk.type === 'heading' ? mapHeadingLevel(blk.level) : undefined,
-        bullet: blk.type === 'list-item' && blk.listType === 'bullet' ? { level: (blk.level ?? 1) - 1 } : undefined,
+        bullet: isBulletList ? { level: Math.max(0, (blk.level ?? 1) - 1) } : undefined,
         alignment: mapAlignment(blk.align ?? style.align),
         spacing: {
           before: Math.round((blk.spaceBeforeMm ?? style.spaceBeforeMm) * 20),

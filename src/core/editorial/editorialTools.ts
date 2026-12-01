@@ -8,17 +8,58 @@ import type {
 } from '../model/types';
 import { createId } from '../model/defaults';
 import { getPlainTextFromRuns, paginateDocument, type DocumentLayoutResult } from '../layout/paginator';
+import { formatNumber } from '../layout/units';
 import { buildStylesForTheme, getThemeById } from '../themes/themes';
+
+export function computeListMarkersMap(flow: FlowBlock[]): Record<string, string> {
+  const markers: Record<string, string> = {};
+  let activeKind: string | null = null;
+  let counter = 0;
+
+  for (const blk of flow) {
+    if (blk.type !== 'list-item') {
+      activeKind = null;
+      counter = 0;
+      continue;
+    }
+    const kind = blk.listType ?? 'bullet';
+    if (kind === 'bullet') {
+      activeKind = 'bullet';
+      counter = 0;
+      markers[blk.id] = blk.customBullet || '•';
+      continue;
+    }
+    if (activeKind === kind) {
+      counter += 1;
+    } else {
+      activeKind = kind;
+      counter = 1;
+    }
+    if (kind === 'decimal') {
+      markers[blk.id] = `${counter}.`;
+    } else if (kind === 'alpha-lower') {
+      markers[blk.id] = `${formatNumber(counter, 'alpha-lower')}.`;
+    } else if (kind === 'alpha-upper') {
+      markers[blk.id] = `${formatNumber(counter, 'alpha-upper')}.`;
+    } else if (kind === 'roman-upper') {
+      markers[blk.id] = `${formatNumber(counter, 'roman-upper')}.`;
+    } else {
+      markers[blk.id] = `${counter}.`;
+    }
+  }
+  return markers;
+}
 
 export interface SearchMatch {
   id: string;
   blockId: string;
+  elementId?: string;
   pageIndex: number;
   chapterTitle: string;
   snippet: string;
   matchIndex: number;
   matchLength: number;
-  source: 'flow' | 'heading' | 'footnote';
+  source: 'flow' | 'heading' | 'footnote' | 'element';
 }
 
 export interface SearchOptions {
@@ -252,25 +293,118 @@ export function searchInDocument(
     if (options.scope === 'headings' && blk.type !== 'heading') continue;
     if (options.scope === 'chapter' && options.chapterId && blk.chapterId !== options.chapterId) continue;
 
-    const text = getPlainTextFromRuns(blk.runs);
-    if (!text) continue;
+    const collectMatches = (
+      text: string,
+      meta: { blockId: string; elementId?: string; pageIndex: number; chapterTitle: string; source: SearchMatch['source'] }
+    ) => {
+      if (!text) return;
+      regex.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = regex.exec(text)) !== null) {
+        const start = Math.max(0, m.index - 24);
+        const end = Math.min(text.length, m.index + m[0].length + 24);
+        const snippet = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+        matches.push({
+          id: createId('match'),
+          blockId: meta.blockId,
+          elementId: meta.elementId,
+          pageIndex: meta.pageIndex,
+          chapterTitle: meta.chapterTitle,
+          snippet,
+          matchIndex: m.index,
+          matchLength: m[0].length,
+          source: meta.source,
+        });
+      }
+    };
 
-    regex.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = regex.exec(text)) !== null) {
-      const start = Math.max(0, m.index - 24);
-      const end = Math.min(text.length, m.index + m[0].length + 24);
-      const snippet = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
-      matches.push({
-        id: createId('match'),
-        blockId: blk.id,
-        pageIndex: layout.blockPageMap[blk.id] ?? 0,
-        chapterTitle: (blk.chapterId && chapterMap.get(blk.chapterId)) || 'Document',
-        snippet,
-        matchIndex: m.index,
-        matchLength: m[0].length,
-        source: blk.type === 'heading' ? 'heading' : 'flow',
-      });
+    const pageIndex = layout.blockPageMap[blk.id] ?? 0;
+    const chapterTitle = (blk.chapterId && chapterMap.get(blk.chapterId)) || 'Document';
+    const source: SearchMatch['source'] = blk.type === 'heading' ? 'heading' : 'flow';
+
+    if (options.scope === 'all' && blk.type === 'callout' && blk.callout?.title) {
+      collectMatches(blk.callout.title, { blockId: blk.id, pageIndex, chapterTitle, source });
+    }
+
+    if (options.scope === 'all' && blk.type === 'table' && blk.table) {
+      for (const row of blk.table.rows) {
+        for (const cell of row) {
+          collectMatches(getPlainTextFromRuns(cell.runs), { blockId: blk.id, pageIndex, chapterTitle, source });
+        }
+      }
+    }
+
+    const text = getPlainTextFromRuns(blk.runs);
+    if (text) {
+      collectMatches(text, { blockId: blk.id, pageIndex, chapterTitle, source });
+    }
+  }
+
+  if (options.scope === 'all') {
+    for (const el of doc.elements) {
+      const label = `${el.layerName} (Page ${el.pageIndex + 1})`;
+      if (el.type === 'text' && el.textData) {
+        const text = getPlainTextFromRuns(el.textData.runs);
+        if (text) {
+          regex.lastIndex = 0;
+          let m: RegExpExecArray | null;
+          while ((m = regex.exec(text)) !== null) {
+            const start = Math.max(0, m.index - 24);
+            const end = Math.min(text.length, m.index + m[0].length + 24);
+            const snippet = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+            matches.push({
+              id: createId('match'),
+              blockId: '',
+              elementId: el.id,
+              pageIndex: el.pageIndex,
+              chapterTitle: label,
+              snippet,
+              matchIndex: m.index,
+              matchLength: m[0].length,
+              source: 'element',
+            });
+          }
+        }
+      } else if (el.type === 'callout' && el.calloutData) {
+        const combined = [el.calloutData.title, getPlainTextFromRuns(el.calloutData.runs)].filter(Boolean).join(' — ');
+        if (combined) {
+          regex.lastIndex = 0;
+          let m: RegExpExecArray | null;
+          while ((m = regex.exec(combined)) !== null) {
+            const start = Math.max(0, m.index - 24);
+            const end = Math.min(combined.length, m.index + m[0].length + 24);
+            const snippet = (start > 0 ? '…' : '') + combined.slice(start, end) + (end < combined.length ? '…' : '');
+            matches.push({
+              id: createId('match'),
+              blockId: '',
+              elementId: el.id,
+              pageIndex: el.pageIndex,
+              chapterTitle: label,
+              snippet,
+              matchIndex: m.index,
+              matchLength: m[0].length,
+              source: 'element',
+            });
+          }
+        }
+      }
+    }
+
+    for (const fn of doc.footnotes) {
+      regex.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = regex.exec(fn.text)) !== null) {
+        matches.push({
+          id: createId('match'),
+          blockId: fn.blockId,
+          pageIndex: layout.blockPageMap[fn.blockId] ?? 0,
+          chapterTitle: `Note ${fn.number}`,
+          snippet: fn.text,
+          matchIndex: m.index,
+          matchLength: m[0].length,
+          source: 'footnote',
+        });
+      }
     }
   }
 
@@ -300,6 +434,25 @@ export function replaceInRuns(
   return { runs: nextRuns, count };
 }
 
+function replaceInString(
+  text: string,
+  query: string,
+  replacement: string,
+  options: { caseSensitive?: boolean; wholeWord?: boolean }
+): { text: string; count: number } {
+  if (!query || !text) return { text, count: 0 };
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = options.wholeWord ? `\\b${escaped}\\b` : escaped;
+  const flags = options.caseSensitive ? 'g' : 'gi';
+  const regex = new RegExp(pattern, flags);
+  let count = 0;
+  const nextText = text.replace(regex, () => {
+    count += 1;
+    return replacement;
+  });
+  return { text: nextText, count };
+}
+
 export function replaceAllInDocument(
   doc: BookDocument,
   query: string,
@@ -307,16 +460,108 @@ export function replaceAllInDocument(
   options: SearchOptions
 ): { doc: BookDocument; replacementsCount: number } {
   let total = 0;
+
+  if (options.scope === 'notes') {
+    const nextFootnotes = doc.footnotes.map((fn) => {
+      const res = replaceInString(fn.text, query, replacement, options);
+      total += res.count;
+      return res.count > 0 ? { ...fn, text: res.text } : fn;
+    });
+    return {
+      doc: { ...doc, footnotes: nextFootnotes },
+      replacementsCount: total,
+    };
+  }
+
   const nextFlow = doc.flow.map((blk) => {
     if (options.scope === 'headings' && blk.type !== 'heading') return blk;
     if (options.scope === 'chapter' && options.chapterId && blk.chapterId !== options.chapterId) return blk;
+    let nextBlk = blk;
+    let changed = false;
+
     const res = replaceInRuns(blk.runs, query, replacement, options);
+    if (res.count > 0) {
+      total += res.count;
+      nextBlk = { ...nextBlk, runs: res.runs };
+      changed = true;
+    }
+
+    if (options.scope === 'all' && blk.type === 'callout' && blk.callout?.title) {
+      const titleRes = replaceInString(blk.callout.title, query, replacement, options);
+      if (titleRes.count > 0) {
+        total += titleRes.count;
+        nextBlk = { ...nextBlk, callout: { ...blk.callout, title: titleRes.text } };
+        changed = true;
+      }
+    }
+
+    if (options.scope === 'all' && blk.type === 'table' && blk.table) {
+      let tableChanged = false;
+      const nextRows = blk.table.rows.map((row) =>
+        row.map((cell) => {
+          const cellRes = replaceInRuns(cell.runs, query, replacement, options);
+          if (cellRes.count > 0) {
+            total += cellRes.count;
+            tableChanged = true;
+            return { ...cell, runs: cellRes.runs };
+          }
+          return cell;
+        })
+      );
+      if (tableChanged) {
+        nextBlk = { ...nextBlk, table: { ...blk.table, rows: nextRows } };
+        changed = true;
+      }
+    }
+
+    return changed ? nextBlk : blk;
+  });
+
+  if (options.scope !== 'all') {
+    return {
+      doc: { ...doc, flow: nextFlow },
+      replacementsCount: total,
+    };
+  }
+
+  const nextFootnotes = doc.footnotes.map((fn) => {
+    const res = replaceInString(fn.text, query, replacement, options);
     total += res.count;
-    return res.count > 0 ? { ...blk, runs: res.runs } : blk;
+    return res.count > 0 ? { ...fn, text: res.text } : fn;
+  });
+
+  const nextElements = doc.elements.map((el) => {
+    if (el.type === 'text' && el.textData) {
+      const res = replaceInRuns(el.textData.runs, query, replacement, options);
+      if (res.count > 0) {
+        total += res.count;
+        return { ...el, textData: { ...el.textData, runs: res.runs } };
+      }
+    }
+    if (el.type === 'callout' && el.calloutData) {
+      let nextCallout = el.calloutData;
+      let changed = false;
+      const titleRes = replaceInString(nextCallout.title, query, replacement, options);
+      if (titleRes.count > 0) {
+        total += titleRes.count;
+        nextCallout = { ...nextCallout, title: titleRes.text };
+        changed = true;
+      }
+      const runsRes = replaceInRuns(nextCallout.runs, query, replacement, options);
+      if (runsRes.count > 0) {
+        total += runsRes.count;
+        nextCallout = { ...nextCallout, runs: runsRes.runs };
+        changed = true;
+      }
+      if (changed) {
+        return { ...el, calloutData: nextCallout };
+      }
+    }
+    return el;
   });
 
   return {
-    doc: { ...doc, flow: nextFlow },
+    doc: { ...doc, flow: nextFlow, footnotes: nextFootnotes, elements: nextElements },
     replacementsCount: total,
   };
 }

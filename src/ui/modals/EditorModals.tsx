@@ -22,7 +22,7 @@ import {
   replaceAllInDocument,
   searchInDocument,
 } from '../../core/editorial/editorialTools';
-import { autoFixTypography, runPreflightCheck } from '../../core/preflight/preflightEngine';
+import { applyPreflightFix, runPreflightCheck } from '../../core/preflight/preflightEngine';
 import { exportDocumentToPdfBytes, pdfBytesToBlob, type PdfExportPreset } from '../../core/export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
 import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
@@ -55,7 +55,7 @@ const ModalShell: React.FC<{ title: string; subtitle?: string; onClose: () => vo
 
 /* 1. RECHERCHER ET REMPLACER */
 export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, showToast } = useBookStudio();
+  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, setSelectedElementIds, showToast } = useBookStudio();
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -149,7 +149,13 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
               key={m.id}
               onClick={() => {
                 setActivePageIndex(m.pageIndex);
-                setSelectedBlockId(m.blockId);
+                if (m.elementId) {
+                  setSelectedElementIds([m.elementId]);
+                  setSelectedBlockId(null);
+                } else {
+                  setSelectedBlockId(m.blockId || null);
+                  setSelectedElementIds([]);
+                }
                 document.getElementById(`bs-page-${m.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 onClose();
               }}
@@ -411,6 +417,9 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
   const { doc, selectedElementIds, updateCanvasElement } = useBookStudio();
   const el = doc.elements.find((e) => e.id === selectedElementIds[0] && e.type === 'chart');
   const [chart, setChart] = useState(el?.chartData ? structuredClone(el.chartData) : undefined);
+  const [seriesRaw, setSeriesRaw] = useState<string[]>(() =>
+    el?.chartData ? el.chartData.series.map((s) => s.values.join(', ')) : []
+  );
 
   if (!el || !chart) {
     return (
@@ -419,6 +428,8 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
       </ModalShell>
     );
   }
+
+  const palette = ['#2563EB', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4'];
 
   return (
     <ModalShell title="Données & Style du Graphique" onClose={onClose} maxW="max-w-4xl">
@@ -456,6 +467,32 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
               className="w-full mt-1 px-3 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
             />
           </label>
+          <div className="flex flex-wrap gap-3 text-[11px]">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={chart.showLegend !== false}
+                onChange={(e) => setChart({ ...chart, showLegend: e.target.checked })}
+              />
+              Légende
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(chart.showValues)}
+                onChange={(e) => setChart({ ...chart, showValues: e.target.checked })}
+              />
+              Valeurs
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={chart.showGrid !== false}
+                onChange={(e) => setChart({ ...chart, showGrid: e.target.checked })}
+              />
+              Grille
+            </label>
+          </div>
           {chart.series.map((s, idx) => (
             <div key={s.id} className="p-2.5 rounded-lg border border-[var(--bs-border)] space-y-1.5">
               <div className="flex items-center gap-2">
@@ -479,24 +516,69 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
                     })
                   }
                 />
+                {chart.series.length > 1 && (
+                  <button
+                    type="button"
+                    title="Supprimer cette série"
+                    onClick={() => {
+                      setChart({ ...chart, series: chart.series.filter((_, i) => i !== idx) });
+                      setSeriesRaw((prev) => prev.filter((_, i) => i !== idx));
+                    }}
+                    className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <input
-                value={s.values.join(', ')}
-                onChange={(e) =>
+                value={seriesRaw[idx] ?? s.values.join(', ')}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setSeriesRaw((prev) => {
+                    const next = [...prev];
+                    next[idx] = raw;
+                    return next;
+                  });
+                  const parsed = raw
+                    .split(',')
+                    .map((n) => n.trim())
+                    .filter((n) => n.length > 0)
+                    .map((n) => (Number.isFinite(Number(n)) ? Number(n) : 0));
                   setChart({
                     ...chart,
                     series: chart.series.map((item, i) =>
-                      i === idx
-                        ? { ...item, values: e.target.value.split(',').map((n) => Number(n.trim()) || 0) }
-                        : item
+                      i === idx ? { ...item, values: parsed.length > 0 ? parsed : [0] } : item
                     ),
-                  })
-                }
+                  });
+                }}
                 placeholder="10, 20, 30, 40"
                 className="w-full px-2 py-1 rounded border border-[var(--bs-border)] font-mono"
               />
             </div>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              const nextIdx = chart.series.length;
+              const defaultVals = chart.labels.map((_, i) => (i + 1) * 15);
+              setChart({
+                ...chart,
+                series: [
+                  ...chart.series,
+                  {
+                    id: createId('ser'),
+                    name: `Série ${nextIdx + 1}`,
+                    color: palette[nextIdx % palette.length],
+                    values: defaultVals,
+                  },
+                ],
+              });
+              setSeriesRaw((prev) => [...prev, defaultVals.join(', ')]);
+            }}
+            className="w-full py-1.5 rounded-lg border border-dashed border-blue-500 text-blue-600 font-semibold hover:bg-blue-50/40"
+          >
+            + Ajouter une série
+          </button>
         </div>
 
         <div className="border border-[var(--bs-border)] rounded-xl p-3 bg-white h-72">
@@ -524,7 +606,7 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
 /* 5. CONTRÔLE QUALITÉ & PRÉPRESSE */
 export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, setSelectedElementIds, showToast } = useBookStudio();
+  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, setSelectedElementIds, setActiveModal, showToast } = useBookStudio();
   const issues = useMemo(() => runPreflightCheck(doc, layout), [doc, layout]);
 
   return (
@@ -576,12 +658,20 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 {issue.autoFixKey && (
                   <button
                     onClick={() => {
-                      mutateDoc((prev) => autoFixTypography(prev, issue.autoFixKey!), 'Correction automatique');
-                      showToast('Correction typographique appliquée');
+                      mutateDoc((prev) => applyPreflightFix(prev, issue), `Correction : ${issue.title}`);
+                      showToast('Correction appliquée');
                     }}
                     className="px-2.5 py-1 rounded border border-emerald-500 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] flex items-center gap-1"
                   >
                     <Wrench className="w-3 h-3" /> Corriger
+                  </button>
+                )}
+                {issue.actionModal === 'cover-studio' && (
+                  <button
+                    onClick={() => setActiveModal('cover-studio')}
+                    className="px-2.5 py-1 rounded border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                  >
+                    Ouvrir Couverture
                   </button>
                 )}
               </div>
@@ -619,6 +709,9 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const handleExportPdf = async () => {
     setBusy(true);
     try {
+      const total = Math.max(1, layout.pages.length);
+      const safeFrom = Math.max(1, Math.min(total, Math.round(fromPage) || 1));
+      const safeTo = Math.max(safeFrom, Math.min(total, Math.round(toPage) || total));
       const bytes = await exportDocumentToPdfBytes(doc, {
         preset,
         includeCover,
@@ -627,10 +720,12 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         includeBleed: preset === 'print' ? includeBleed : false,
         includeCropMarks: preset === 'print' ? includeCropMarks : false,
         includeClickableToc,
-        pageRange: { from: fromPage, to: toPage },
+        pageRange: { from: safeFrom, to: safeTo },
       });
       download(pdfBytesToBlob(bytes), `${doc.title}.pdf`);
       showToast('PDF généré et téléchargé avec succès');
+    } catch {
+      showToast('Erreur lors de la génération du PDF');
     } finally {
       setBusy(false);
     }
@@ -713,16 +808,20 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               min={1}
               max={layout.pages.length}
               value={fromPage}
-              onChange={(e) => setFromPage(Number(e.target.value))}
+              onChange={(e) => {
+                const v = Math.max(1, Math.min(layout.pages.length, Number(e.target.value) || 1));
+                setFromPage(v);
+                if (v > toPage) setToPage(v);
+              }}
               className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
             />
             <span>à</span>
             <input
               type="number"
-              min={1}
+              min={fromPage}
               max={layout.pages.length}
               value={toPage}
-              onChange={(e) => setToPage(Number(e.target.value))}
+              onChange={(e) => setToPage(Math.max(fromPage, Math.min(layout.pages.length, Number(e.target.value) || layout.pages.length)))}
               className="w-16 px-2 py-1 rounded border border-[var(--bs-border)]"
             />
             <button
@@ -737,24 +836,40 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <button
+            disabled={busy}
             onClick={async () => {
-              const blob = await exportDocumentToDocxBlob(doc);
-              download(blob, `${doc.title}.docx`);
-              showToast('Word (.docx) téléchargé');
+              setBusy(true);
+              try {
+                const blob = await exportDocumentToDocxBlob(doc);
+                download(blob, `${doc.title}.docx`);
+                showToast('Word (.docx) téléchargé');
+              } catch {
+                showToast('Erreur lors de l’export Word (.docx)');
+              } finally {
+                setBusy(false);
+              }
             }}
-            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1 disabled:opacity-50"
           >
             <div className="font-bold">Microsoft Word (.docx)</div>
             <div className="text-[var(--bs-muted)]">Conserve titres, styles, tableaux et en-têtes/pieds.</div>
           </button>
 
           <button
+            disabled={busy}
             onClick={async () => {
-              const blob = await exportDocumentToPptxBlob(doc);
-              download(blob, `${doc.title}.pptx`);
-              showToast('PowerPoint (.pptx) téléchargé');
+              setBusy(true);
+              try {
+                const blob = await exportDocumentToPptxBlob(doc);
+                download(blob, `${doc.title}.pptx`);
+                showToast('PowerPoint (.pptx) téléchargé');
+              } catch {
+                showToast('Erreur lors de l’export PowerPoint (.pptx)');
+              } finally {
+                setBusy(false);
+              }
             }}
-            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1"
+            className="p-3 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-left space-y-1 disabled:opacity-50"
           >
             <div className="font-bold">PowerPoint (.pptx)</div>
             <div className="text-[var(--bs-muted)]">Exporte les pages sous forme de diapositives modifiables.</div>
@@ -851,7 +966,7 @@ export const HistoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
 /* 8. NOTES, BIBLIOGRAPHIE, GLOSSAIRE & COMMENTAIRES */
 export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, activePageIndex, selectedBlockId, mutateDoc, showToast } = useBookStudio();
+  const { doc, activePageIndex, selectedBlockId, setSelectedBlockId, mutateDoc, showToast } = useBookStudio();
   const [tab, setTab] = useState<'footnotes' | 'biblio' | 'glossary' | 'comments'>('comments');
   const [fnText, setFnText] = useState('');
   const [bibAuthor, setBibAuthor] = useState('');
@@ -860,6 +975,35 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
   const [glTerm, setGlTerm] = useState('');
   const [glDef, setGlDef] = useState('');
   const [commentText, setCommentText] = useState('');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+
+  const ensureFlowRefBlock = (bType: 'bibliography' | 'glossary' | 'index', label: string) => {
+    const existing = doc.flow.find((b) => b.type === bType);
+    if (existing) {
+      setSelectedBlockId(existing.id);
+      showToast(`Bloc ${label} déjà présent dans le livre`);
+      return;
+    }
+    const blkId = createId(bType.slice(0, 3));
+    mutateDoc(
+      (prev) => ({
+        ...prev,
+        flow: [
+          ...prev.flow,
+          {
+            id: blkId,
+            sectionId: prev.sections[prev.sections.length - 1]?.id ?? prev.sections[0].id,
+            type: bType,
+            styleId: 'body',
+            runs: [],
+          },
+        ],
+      }),
+      `Insertion ${label}`
+    );
+    setSelectedBlockId(blkId);
+    showToast(`Bloc ${label} inséré en fin de document`);
+  };
 
   return (
     <ModalShell title="Notes, Bibliographie, Glossaire & Commentaires" onClose={onClose}>
@@ -922,29 +1066,94 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
               </button>
             </div>
             {doc.comments.map((c) => (
-              <div key={c.id} className="p-3 rounded-xl border border-[var(--bs-border)] flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-bold flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-amber-500" /> {c.author} · {c.pageId}
+              <div key={c.id} className="p-3 rounded-xl border border-[var(--bs-border)] space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-bold flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-amber-500" /> {c.author} · {c.pageId}
+                    </div>
+                    <p className={`mt-1 ${c.resolved ? 'line-through opacity-60' : ''}`}>{c.text}</p>
                   </div>
-                  <p className={`mt-1 ${c.resolved ? 'line-through opacity-60' : ''}`}>{c.text}</p>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            comments: prev.comments.map((item) =>
+                              item.id === c.id ? { ...item, resolved: !item.resolved } : item
+                            ),
+                          }),
+                          'Résoudre commentaire'
+                        )
+                      }
+                      className="px-2.5 py-1 rounded border border-[var(--bs-border)]"
+                    >
+                      {c.resolved ? 'Rouvrir' : 'Résoudre'}
+                    </button>
+                    <button
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => ({ ...prev, comments: prev.comments.filter((item) => item.id !== c.id) }),
+                          'Supprimer commentaire'
+                        )
+                      }
+                      title="Supprimer ce commentaire"
+                      className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <button
-                  onClick={() =>
-                    mutateDoc(
-                      (prev) => ({
-                        ...prev,
-                        comments: prev.comments.map((item) =>
-                          item.id === c.id ? { ...item, resolved: !item.resolved } : item
-                        ),
-                      }),
-                      'Résoudre commentaire'
-                    )
-                  }
-                  className="px-2.5 py-1 rounded border border-[var(--bs-border)]"
-                >
-                  {c.resolved ? 'Rouvrir' : 'Résoudre'}
-                </button>
+                {c.replies.length > 0 && (
+                  <div className="pl-4 border-l-2 border-[var(--bs-border)] space-y-1 text-[11px]">
+                    {c.replies.map((rep) => (
+                      <div key={rep.id}>
+                        <span className="font-semibold">{rep.author} :</span> {rep.text}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-1.5 pt-1">
+                  <input
+                    value={replyDrafts[c.id] || ''}
+                    onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                    placeholder="Répondre à ce commentaire…"
+                    className="flex-1 px-2.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+                  />
+                  <button
+                    onClick={() => {
+                      const replyText = (replyDrafts[c.id] || '').trim();
+                      if (!replyText) return;
+                      mutateDoc(
+                        (prev) => ({
+                          ...prev,
+                          comments: prev.comments.map((item) =>
+                            item.id === c.id
+                              ? {
+                                  ...item,
+                                  replies: [
+                                    ...item.replies,
+                                    {
+                                      id: createId('rep'),
+                                      author: prev.author,
+                                      text: replyText,
+                                      createdAt: new Date().toISOString(),
+                                    },
+                                  ],
+                                }
+                              : item
+                          ),
+                        }),
+                        'Réponse commentaire'
+                      );
+                      setReplyDrafts((prev) => ({ ...prev, [c.id]: '' }));
+                    }}
+                    className="px-2.5 py-1 rounded border border-blue-500 text-blue-600 font-semibold text-[11px]"
+                  >
+                    Répondre
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -988,7 +1197,15 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 </span>
                 <button
                   onClick={() =>
-                    mutateDoc((prev) => ({ ...prev, footnotes: prev.footnotes.filter((f) => f.id !== fn.id) }), 'Supprimer note')
+                    mutateDoc(
+                      (prev) => ({
+                        ...prev,
+                        footnotes: prev.footnotes
+                          .filter((f) => f.id !== fn.id)
+                          .map((f, idx) => ({ ...f, number: idx + 1 })),
+                      }),
+                      'Supprimer note'
+                    )
                   }
                   className="text-rose-600"
                 >
@@ -1001,6 +1218,15 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
         {tab === 'biblio' && (
           <div className="space-y-3">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => ensureFlowRefBlock('bibliography', 'Bibliographie')}
+                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+              >
+                Insérer le bloc Bibliographie dans le livre
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <input value={bibAuthor} onChange={(e) => setBibAuthor(e.target.value)} placeholder="Auteur" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
               <input value={bibTitle} onChange={(e) => setBibTitle(e.target.value)} placeholder="Titre de l’ouvrage" className="sm:col-span-2 px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
@@ -1057,6 +1283,22 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
         {tab === 'glossary' && (
           <div className="space-y-3">
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => ensureFlowRefBlock('glossary', 'Glossaire')}
+                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+              >
+                Insérer le bloc Glossaire
+              </button>
+              <button
+                type="button"
+                onClick={() => ensureFlowRefBlock('index', 'Index alphabétique')}
+                className="px-3 py-1.5 rounded-lg border border-blue-500 text-blue-600 font-semibold text-[11px]"
+              >
+                Insérer l’Index alphabétique
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input value={glTerm} onChange={(e) => setGlTerm(e.target.value)} placeholder="Terme" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
               <input value={glDef} onChange={(e) => setGlDef(e.target.value)} placeholder="Définition" className="px-2.5 py-1.5 rounded border border-[var(--bs-border)]" />
