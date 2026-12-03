@@ -5,12 +5,14 @@ import type {
   FlowBlock,
   LibraryAsset,
   ProjectStatus,
+  Section,
   StyleDefinition,
   TextRun,
   UIPreferences,
 } from '../core/model/types';
 import { createDefaultPreferences, createId, createPureBlankDocument } from '../core/model/defaults';
 import { HistoryManager } from '../core/history/historyManager';
+import { applySectionFormatToDocument } from '../core/layout/formatAdapter';
 import { paginateDocument, type DocumentLayoutResult } from '../core/layout/paginator';
 import { clampZoom, ZOOM_STEP } from '../core/layout/units';
 import {
@@ -94,7 +96,8 @@ export type ModalKind =
   | 'history'
   | 'table-edit'
   | 'chart-edit'
-  | 'notes-biblio';
+  | 'notes-biblio'
+  | 'paste-book';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';
@@ -154,6 +157,12 @@ interface BookStudioContextValue {
 
   // Mutations & Undo/Redo
   mutateDoc: (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory?: boolean) => void;
+  updateSectionFormat: (
+    sectionId: string,
+    patch: Partial<Section>,
+    label?: string,
+    applyToMatchingSections?: boolean
+  ) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -499,6 +508,25 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     },
     []
+  );
+
+  const updateSectionFormat = useCallback(
+    (
+      sectionId: string,
+      patch: Partial<Section>,
+      label = 'Format de page',
+      applyToMatchingSections = true
+    ) => {
+      mutateDoc(
+        (prev) =>
+          applySectionFormatToDocument(prev, sectionId, patch, {
+            applyToMatchingSections,
+            currentLayout: layoutRef.current,
+          }),
+        label
+      );
+    },
+    [mutateDoc]
   );
 
   // Déclenchement auto-save après délai configurable
@@ -1300,9 +1328,13 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const isEditingText =
+      const isEditingText = Boolean(
         target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable ||
+            target.closest?.('[contenteditable="true"]'))
+      );
 
       if (e.ctrlKey || e.metaKey) {
         const key = e.key.toLowerCase();
@@ -1353,17 +1385,17 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return;
         }
         if (!isEditingText) {
-          if (key === 'c') {
+          if (key === 'c' && selectedElementIds.length > 0) {
             e.preventDefault();
             copySelectedElements();
             return;
           }
-          if (key === 'x') {
+          if (key === 'x' && selectedElementIds.length > 0) {
             e.preventDefault();
             cutSelectedElements();
             return;
           }
-          if (key === 'v') {
+          if (key === 'v' && clipboardElements.length > 0) {
             e.preventDefault();
             pasteElements();
             return;
@@ -1403,6 +1435,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     screen,
     activeModal,
     selectedElementIds.length,
+    clipboardElements.length,
     saveNow,
     showToast,
     zoomIn,
@@ -1496,6 +1529,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         toastMessage,
         showToast,
         mutateDoc,
+        updateSectionFormat,
         undo,
         redo,
         canUndo,

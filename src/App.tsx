@@ -9,6 +9,7 @@ import { PageViewport } from './ui/editor/PageViewport';
 import { CollapsedRightRail, RightInspector } from './ui/editor/RightInspector';
 import { CoverStudio } from './ui/editor/CoverStudio';
 import { AIAssistantModal } from './ui/modals/AIAssistantModal';
+import { PasteBookModal } from './ui/modals/PasteBookModal';
 import { PresentationModal } from './ui/modals/PresentationModal';
 import {
   ChartEditorModal,
@@ -147,6 +148,7 @@ const BookStudioShell: React.FC = () => {
           {activeModal === 'history' && <HistoryModal onClose={closeModal} />}
           {activeModal === 'notes-biblio' && <NotesBiblioModal onClose={closeModal} />}
           {activeModal === 'preferences' && <PreferencesModal onClose={closeModal} />}
+          {activeModal === 'paste-book' && <PasteBookModal onClose={closeModal} />}
         </div>
       )}
 

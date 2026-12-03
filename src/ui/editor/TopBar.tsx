@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
   Download,
   History,
@@ -208,6 +209,23 @@ export const TopBar: React.FC = () => {
         >
           <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden lg:inline">Couverture</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveModal('paste-book')}
+          title={
+            doc.category === 'litterature'
+              ? 'Coller un texte dans le roman (gras, italique, souligné, retours à la ligne)'
+              : 'Coller un texte directement dans le livre (gras, italique, souligné, retours à la ligne)'
+          }
+          aria-label="Coller un texte dans le livre"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0"
+        >
+          <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden lg:inline">
+            {doc.category === 'litterature' ? 'Coller roman' : 'Coller texte'}
+          </span>
         </button>
       </div>
 

@@ -138,6 +138,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     zoomOut,
     resetZoom,
     mutateDoc,
+    updateSectionFormat,
     updateBlock,
     deleteBlock,
     moveFlowBlock,
@@ -2191,18 +2192,11 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           : 'Orientation Paysage — cliquer pour passer en Portrait'
                       }
                       onClick={() =>
-                        mutateDoc(
-                          (prev) => ({
-                            ...prev,
-                            sections: prev.sections.map((s) =>
-                              s.id === activeSection.id
-                                ? {
-                                    ...s,
-                                    orientation: activeSection.orientation === 'portrait' ? 'landscape' : 'portrait',
-                                  }
-                                : s
-                            ),
-                          }),
+                        updateSectionFormat(
+                          activeSection.id,
+                          {
+                            orientation: activeSection.orientation === 'portrait' ? 'landscape' : 'portrait',
+                          },
                           `Orientation ${activeSection.orientation === 'portrait' ? 'paysage' : 'portrait'}`
                         )
                       }
@@ -2218,11 +2212,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       onChange={(e) => {
                         const nextFmt = e.target.value as PageFormatKey;
                         const patch = buildSectionFormatPatch(nextFmt, activeSection);
-                        mutateDoc(
-                          (prev) => ({
-                            ...prev,
-                            sections: prev.sections.map((s) => (s.id === activeSection.id ? { ...s, ...patch } : s)),
-                          }),
+                        updateSectionFormat(
+                          activeSection.id,
+                          patch,
                           `Format ${PAGE_FORMATS[nextFmt].shortLabel}`
                         );
                       }}
@@ -2253,15 +2245,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             const raw = Number(e.target.value);
                             if (!Number.isFinite(raw)) return;
                             const clamped = Math.max(50, Math.min(800, raw));
-                            mutateDoc(
-                              (prev) => ({
-                                ...prev,
-                                sections: prev.sections.map((s) =>
-                                  s.id === activeSection.id ? { ...s, customWidthMm: clamped } : s
-                                ),
-                              }),
-                              'Largeur perso'
-                            );
+                            updateSectionFormat(activeSection.id, { customWidthMm: clamped }, 'Largeur perso');
                           }}
                           className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                         />
@@ -2278,15 +2262,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             const raw = Number(e.target.value);
                             if (!Number.isFinite(raw)) return;
                             const clamped = Math.max(50, Math.min(800, raw));
-                            mutateDoc(
-                              (prev) => ({
-                                ...prev,
-                                sections: prev.sections.map((s) =>
-                                  s.id === activeSection.id ? { ...s, customHeightMm: clamped } : s
-                                ),
-                              }),
-                              'Hauteur perso'
-                            );
+                            updateSectionFormat(activeSection.id, { customHeightMm: clamped }, 'Hauteur perso');
                           }}
                           className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                         />
@@ -2298,13 +2274,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <button
                       type="button"
                       onClick={() =>
-                        mutateDoc(
-                          (prev) => ({
-                            ...prev,
-                            sections: prev.sections.map((s) =>
-                              s.id === activeSection.id ? { ...s, orientation: 'portrait' } : s
-                            ),
-                          }),
+                        updateSectionFormat(
+                          activeSection.id,
+                          { orientation: 'portrait' },
                           'Orientation portrait'
                         )
                       }
@@ -2319,13 +2291,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <button
                       type="button"
                       onClick={() =>
-                        mutateDoc(
-                          (prev) => ({
-                            ...prev,
-                            sections: prev.sections.map((s) =>
-                              s.id === activeSection.id ? { ...s, orientation: 'landscape' } : s
-                            ),
-                          }),
+                        updateSectionFormat(
+                          activeSection.id,
+                          { orientation: 'landscape' },
                           'Orientation paysage'
                         )
                       }

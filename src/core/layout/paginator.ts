@@ -104,16 +104,70 @@ export function sliceRunsByCharRange(runs: TextRun[], start: number, end: number
   return out;
 }
 
+let cachedMeasureCtx: CanvasRenderingContext2D | null | undefined;
+
+function getMeasureCtx(): CanvasRenderingContext2D | null {
+  if (cachedMeasureCtx !== undefined) return cachedMeasureCtx;
+  if (
+    typeof document === 'undefined' ||
+    (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+  ) {
+    cachedMeasureCtx = null;
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    cachedMeasureCtx = canvas.getContext('2d');
+  } catch {
+    cachedMeasureCtx = null;
+  }
+  return cachedMeasureCtx;
+}
+
+function measureSliceWidthMm(
+  text: string,
+  fontSizePt: number,
+  isBold: boolean,
+  isItalic: boolean,
+  fontFamily?: string
+): number {
+  const ctx = getMeasureCtx();
+  if (ctx) {
+    const pxSize = (fontSizePt * 96) / 72;
+    const weight = isBold ? '700' : '400';
+    const style = isItalic ? 'italic' : 'normal';
+    const fam = fontFamily || 'Georgia, serif';
+    ctx.font = `${style} ${weight} ${pxSize}px ${fam}`;
+    const px = ctx.measureText(text).width;
+    if (Number.isFinite(px) && px >= 0) {
+      return (px * 25.4) / 96;
+    }
+  }
+  const fontMm = ptToMm(fontSizePt);
+  const avgCharMm = fontMm * (isBold ? 0.56 : 0.50);
+  return text.length * avgCharMm;
+}
+
+export interface WrapTextOptions {
+  fontFamily?: string;
+  firstLineIndentMm?: number;
+  isItalic?: boolean;
+}
+
 export function wrapTextToLines(
   text: string,
   widthMm: number,
   fontSizePt: number,
-  isBold = false
+  isBold = false,
+  options: WrapTextOptions = {}
 ): FlowLineSlice[] {
   const safeWidth = Math.max(15, widthMm);
+  const firstLineIndentMm = Math.max(0, Math.min(safeWidth * 0.45, options.firstLineIndentMm ?? 0));
+  const isItalic = Boolean(options.isItalic);
+  const fontFamily = options.fontFamily;
+  const useCanvas = getMeasureCtx() !== null;
   const fontMm = ptToMm(fontSizePt);
-  const avgCharMm = fontMm * (isBold ? 0.54 : 0.48);
-  const maxCharsPerLine = Math.max(6, Math.floor(safeWidth / Math.max(0.8, avgCharMm)));
+  const avgCharMm = fontMm * (isBold ? 0.56 : 0.50);
 
   if (!text) {
     return [{ text: '', charStart: 0, charEnd: 0 }];
@@ -130,20 +184,55 @@ export function wrapTextToLines(
     } else {
       let pos = 0;
       while (pos < seg.length) {
-        if (seg.length - pos <= maxCharsPerLine) {
-          const piece = seg.slice(pos);
-          lines.push({ text: piece, charStart: cursor + pos, charEnd: cursor + seg.length });
-          break;
-        }
-        let splitAt = seg.lastIndexOf(' ', pos + maxCharsPerLine);
-        if (splitAt <= pos) {
-          splitAt = pos + maxCharsPerLine;
-        }
-        const piece = seg.slice(pos, splitAt).trimEnd();
-        lines.push({ text: piece, charStart: cursor + pos, charEnd: cursor + splitAt });
-        pos = splitAt;
-        while (pos < seg.length && seg[pos] === ' ') {
-          pos++;
+        const isVeryFirstLine = p === 0 && pos === 0;
+        const lineAvailMm = (isVeryFirstLine ? Math.max(12, safeWidth - firstLineIndentMm) : safeWidth) * 0.975;
+
+        if (!useCanvas) {
+          const maxCharsPerLine = Math.max(6, Math.floor(lineAvailMm / Math.max(0.8, avgCharMm)));
+          if (seg.length - pos <= maxCharsPerLine) {
+            const piece = seg.slice(pos);
+            lines.push({ text: piece, charStart: cursor + pos, charEnd: cursor + seg.length });
+            break;
+          }
+          let splitAt = seg.lastIndexOf(' ', pos + maxCharsPerLine);
+          if (splitAt <= pos) {
+            splitAt = pos + maxCharsPerLine;
+          }
+          const piece = seg.slice(pos, splitAt).trimEnd();
+          lines.push({ text: piece, charStart: cursor + pos, charEnd: cursor + splitAt });
+          pos = splitAt;
+          while (pos < seg.length && seg[pos] === ' ') {
+            pos++;
+          }
+        } else {
+          const rest = seg.slice(pos);
+          if (measureSliceWidthMm(rest, fontSizePt, isBold, isItalic, fontFamily) <= lineAvailMm) {
+            lines.push({ text: rest, charStart: cursor + pos, charEnd: cursor + seg.length });
+            break;
+          }
+          // Recherche binaire de l'indice maximal tenant sur la ligne
+          let lo = 1;
+          let hi = rest.length;
+          let best = 1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const w = measureSliceWidthMm(rest.slice(0, mid), fontSizePt, isBold, isItalic, fontFamily);
+            if (w <= lineAvailMm) {
+              best = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          const spaceIdx = rest.lastIndexOf(' ', best);
+          const breakLen = spaceIdx > 0 ? spaceIdx : best;
+          const splitAt = pos + Math.max(1, breakLen);
+          const piece = seg.slice(pos, splitAt).trimEnd();
+          lines.push({ text: piece, charStart: cursor + pos, charEnd: cursor + splitAt });
+          pos = splitAt;
+          while (pos < seg.length && seg[pos] === ' ') {
+            pos++;
+          }
         }
       }
     }
@@ -171,7 +260,9 @@ function estimateBlockMetrics(
   spaceAfterMm: number;
   fixedHeightMm?: number;
 } {
-  const fontSizePt = block.runs[0]?.fontSizePt ?? style.fontSizePt ?? 11;
+  const maxRunFontPt = block.runs.reduce((mx, r) => Math.max(mx, r.fontSizePt ?? 0), 0);
+  const fontSizePt = maxRunFontPt > 0 ? maxRunFontPt : style.fontSizePt ?? 11;
+  const fontFamily = block.runs[0]?.fontFamily ?? style.fontFamily;
   const lineHeightFactor = block.lineHeight ?? style.lineHeight ?? 1.45;
   const lineHeightMm = Math.max(3.5, ptToMm(fontSizePt) * lineHeightFactor);
   const spaceBeforeMm = block.spaceBeforeMm ?? style.spaceBeforeMm ?? 0;
@@ -179,11 +270,14 @@ function estimateBlockMetrics(
   const indentLeft = (block.leftIndentMm ?? 0) + (block.type === 'list-item' ? 6 : 0);
   const indentRight = block.rightIndentMm ?? 0;
   const effectiveWidth = Math.max(20, widthMm - indentLeft - indentRight);
+  const firstLineIndentMm = block.firstLineIndentMm ?? style.firstLineIndentMm ?? 0;
 
   if (block.type === 'callout') {
     const titleLines = 1;
     const bodyText = getPlainTextFromRuns(block.runs);
-    const bodyLines = wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5));
+    const bodyLines = wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5), false, {
+      fontFamily: block.callout?.fontFamily ?? fontFamily,
+    });
     const fixedHeightMm = 11 + (titleLines + bodyLines.length) * (lineHeightMm * 0.95);
     return { lines: bodyLines, lineHeightMm, spaceBeforeMm: spaceBeforeMm + 2, spaceAfterMm: spaceAfterMm + 2, fixedHeightMm };
   }
@@ -276,8 +370,13 @@ function estimateBlockMetrics(
   }
 
   const text = getPlainTextFromRuns(block.runs);
-  const isBold = Boolean(style.bold || block.runs[0]?.bold || block.type === 'heading');
-  const lines = wrapTextToLines(text, effectiveWidth, fontSizePt, isBold);
+  const isBold = Boolean(style.bold || block.runs.some((r) => r.bold) || block.type === 'heading');
+  const isItalic = Boolean(style.italic || block.runs[0]?.italic);
+  const lines = wrapTextToLines(text, effectiveWidth, fontSizePt, isBold, {
+    fontFamily,
+    firstLineIndentMm,
+    isItalic,
+  });
   return { lines, lineHeightMm, spaceBeforeMm, spaceAfterMm };
 }
 
@@ -535,6 +634,18 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
     cursorY = colRect.bodyTopMm;
   };
 
+  const recordChapterPlacement = (blk: FlowBlock) => {
+    if (!blk.chapterId) return;
+    const chapTitle = chapterMap.get(blk.chapterId);
+    if (chapTitle) {
+      currentChapterTitle = chapTitle;
+      activePage.activeChapterTitle = chapTitle;
+    }
+    if (chapterPageMap[blk.chapterId] === undefined) {
+      chapterPageMap[blk.chapterId] = activePage.pageIndex;
+    }
+  };
+
   for (let i = 0; i < doc.flow.length; i++) {
     const block = doc.flow[i];
 
@@ -545,17 +656,6 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
         advanceColumnOrPage(true, blockSec);
       } else {
         currentSection = blockSec;
-      }
-    }
-
-    if (block.chapterId) {
-      const chapTitle = chapterMap.get(block.chapterId);
-      if (chapTitle) {
-        currentChapterTitle = chapTitle;
-        activePage.activeChapterTitle = chapTitle;
-      }
-      if (chapterPageMap[block.chapterId] === undefined) {
-        chapterPageMap[block.chapterId] = activePage.pageIndex;
       }
     }
 
@@ -609,6 +709,7 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
 
       cursorY += metrics.spaceBeforeMm;
       blockPageMap[block.id] = activePage.pageIndex;
+      recordChapterPlacement(block);
 
       if (block.type === 'heading') {
         tocEntries.push({
@@ -678,6 +779,7 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
       if (firstSlice) {
         cursorY += topGap;
         blockPageMap[block.id] = activePage.pageIndex;
+        recordChapterPlacement(block);
       }
 
       activePage.flowSlices.push({
@@ -711,6 +813,22 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
     sectionLocalPageNum += 1;
     pageIndex += 1;
     pages.push(createPage(currentSection, sectionLocalPageNum, false));
+  }
+
+  // Garantir la correspondance exacte des pages de chapitres avec leur bloc de départ réel ou le plan
+  for (const ch of doc.chapters) {
+    if (ch.startBlockId && blockPageMap[ch.startBlockId] !== undefined) {
+      chapterPageMap[ch.id] = blockPageMap[ch.startBlockId];
+    } else if (chapterPageMap[ch.id] === undefined) {
+      const chapHeadingEntry = tocEntries.find(
+        (e) =>
+          e.chapterId === ch.id ||
+          e.title.trim().toLowerCase() === ch.title.trim().toLowerCase()
+      );
+      if (chapHeadingEntry) {
+        chapterPageMap[ch.id] = chapHeadingEntry.pageIndex;
+      }
+    }
   }
 
   return {

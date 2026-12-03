@@ -12,6 +12,7 @@ import {
   TableCell,
   TableRow,
   TextRun as DocxTextRun,
+  UnderlineType,
   WidthType,
 } from 'docx';
 import type { BookDocument, TextAlign } from '../model/types';
@@ -234,6 +235,7 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
           text: idx === 0 && orderedPrefix ? `${orderedPrefix}${r.text}` : r.text,
           bold: r.bold ?? style.bold,
           italics: r.italic ?? style.italic,
+          underline: r.underline ? { type: UnderlineType.SINGLE } : undefined,
           strike: r.strike,
           superScript: r.sup,
           subScript: r.sub,

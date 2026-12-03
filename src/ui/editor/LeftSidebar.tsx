@@ -157,6 +157,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
     leftTab,
     setLeftTab,
     mutateDoc,
+    updateSectionFormat,
     libraryAssets,
     addCanvasElement,
     removeFromPersonalLibrary,
@@ -620,7 +621,11 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
               </form>
             )}
             {doc.chapters.map((ch, idx) => {
-              const pIdx = layout.chapterPageMap[ch.id] ?? 0;
+              const pIdx =
+                (ch.startBlockId ? layout.blockPageMap[ch.startBlockId] : undefined) ??
+                layout.chapterPageMap[ch.id] ??
+                0;
+              const pageLabel = layout.pages[pIdx]?.displayNumber || String(pIdx + 1);
               const isEditing = editingChapterId === ch.id;
               return (
                 <div
@@ -723,7 +728,9 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                           </span>
                         </span>
                         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[10px] font-semibold text-[var(--bs-muted)] mr-0.5">p. {pIdx + 1}</span>
+                          <span className="text-[10px] font-semibold text-[var(--bs-muted)] mr-0.5">
+                            p. {pageLabel}
+                          </span>
                           <button
                             type="button"
                             title="Modifier ce chapitre"
@@ -978,7 +985,12 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                       value={sec.format}
                       onChange={(e) => {
                         const nextFmt = e.target.value as PageFormatKey;
-                        updateSec(buildSectionFormatPatch(nextFmt, sec), `Format ${PAGE_FORMATS[nextFmt].shortLabel}`);
+                        updateSectionFormat(
+                          sec.id,
+                          buildSectionFormatPatch(nextFmt, sec),
+                          `Format ${PAGE_FORMATS[nextFmt].shortLabel}`,
+                          false
+                        );
                       }}
                       className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] truncate"
                     >
@@ -996,7 +1008,12 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                       aria-label={`Orientation ${sec.title}`}
                       value={sec.orientation}
                       onChange={(e) =>
-                        updateSec({ orientation: e.target.value as PageOrientation }, 'Orientation section')
+                        updateSectionFormat(
+                          sec.id,
+                          { orientation: e.target.value as PageOrientation },
+                          'Orientation section',
+                          false
+                        )
                       }
                       className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                     >
@@ -1016,7 +1033,12 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         onChange={(e) => {
                           const v = Number(e.target.value);
                           if (!Number.isFinite(v)) return;
-                          updateSec({ customWidthMm: Math.max(50, Math.min(800, v)) }, 'Largeur section');
+                          updateSectionFormat(
+                            sec.id,
+                            { customWidthMm: Math.max(50, Math.min(800, v)) },
+                            'Largeur section',
+                            false
+                          );
                         }}
                         className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                       />
@@ -1029,7 +1051,12 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         onChange={(e) => {
                           const v = Number(e.target.value);
                           if (!Number.isFinite(v)) return;
-                          updateSec({ customHeightMm: Math.max(50, Math.min(800, v)) }, 'Hauteur section');
+                          updateSectionFormat(
+                            sec.id,
+                            { customHeightMm: Math.max(50, Math.min(800, v)) },
+                            'Hauteur section',
+                            false
+                          );
                         }}
                         className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                       />

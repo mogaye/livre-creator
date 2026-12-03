@@ -212,6 +212,7 @@ export const SideToolPanel: React.FC = () => {
     preferences,
     updatePreferences,
     mutateDoc,
+    updateSectionFormat,
     updateBlock,
     insertBlockAfter,
     addCanvasElement,
@@ -1542,7 +1543,13 @@ export const SideToolPanel: React.FC = () => {
                   <SideBtn
                     key={fmtKey}
                     active={activeSection.format === fmtKey}
-                    onClick={() => updateSection(buildSectionFormatPatch(fmtKey, activeSection), `Format ${meta.shortLabel}`)}
+                    onClick={() =>
+                      updateSectionFormat(
+                        activeSection.id,
+                        buildSectionFormatPatch(fmtKey, activeSection),
+                        `Format ${meta.shortLabel}`
+                      )
+                    }
                     title={meta.label}
                     className="justify-center px-1.5 py-1 text-[11px]"
                   >
@@ -1556,7 +1563,11 @@ export const SideToolPanel: React.FC = () => {
               value={activeSection.format}
               onChange={(e) => {
                 const nextFmt = e.target.value as PageFormatKey;
-                updateSection(buildSectionFormatPatch(nextFmt, activeSection), `Format ${PAGE_FORMATS[nextFmt].shortLabel}`);
+                updateSectionFormat(
+                  activeSection.id,
+                  buildSectionFormatPatch(nextFmt, activeSection),
+                  `Format ${PAGE_FORMATS[nextFmt].shortLabel}`
+                );
               }}
               className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
             >
@@ -1583,7 +1594,11 @@ export const SideToolPanel: React.FC = () => {
                     onChange={(e) => {
                       const v = Number(e.target.value);
                       if (!Number.isFinite(v)) return;
-                      updateSection({ customWidthMm: Math.max(50, Math.min(800, v)) }, 'Largeur perso');
+                      updateSectionFormat(
+                        activeSection.id,
+                        { customWidthMm: Math.max(50, Math.min(800, v)) },
+                        'Largeur perso'
+                      );
                     }}
                     className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
                   />
@@ -1599,7 +1614,11 @@ export const SideToolPanel: React.FC = () => {
                     onChange={(e) => {
                       const v = Number(e.target.value);
                       if (!Number.isFinite(v)) return;
-                      updateSection({ customHeightMm: Math.max(50, Math.min(800, v)) }, 'Hauteur perso');
+                      updateSectionFormat(
+                        activeSection.id,
+                        { customHeightMm: Math.max(50, Math.min(800, v)) },
+                        'Hauteur perso'
+                      );
                     }}
                     className="w-full mt-0.5 px-2 py-1 border border-[var(--bs-border)] rounded-lg bg-[var(--bs-surface-alt)]"
                   />
@@ -1607,10 +1626,16 @@ export const SideToolPanel: React.FC = () => {
               </div>
             )}
             <div className="grid grid-cols-2 gap-1.5">
-              <SideBtn active={activeSection.orientation === 'portrait'} onClick={() => updateSection({ orientation: 'portrait' }, 'Portrait')}>
+              <SideBtn
+                active={activeSection.orientation === 'portrait'}
+                onClick={() => updateSectionFormat(activeSection.id, { orientation: 'portrait' }, 'Portrait')}
+              >
                 Portrait
               </SideBtn>
-              <SideBtn active={activeSection.orientation === 'landscape'} onClick={() => updateSection({ orientation: 'landscape' }, 'Paysage')}>
+              <SideBtn
+                active={activeSection.orientation === 'landscape'}
+                onClick={() => updateSectionFormat(activeSection.id, { orientation: 'landscape' }, 'Paysage')}
+              >
                 Paysage
               </SideBtn>
             </div>

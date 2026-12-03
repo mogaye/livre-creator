@@ -126,6 +126,7 @@ function escapeHtml(text: string): string {
 
 function inlineTextToHtml(text: string): string {
   let out = escapeHtml(text);
+  out = out.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/__([^_]+)__/g, '<u>$1</u>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
@@ -137,12 +138,17 @@ export function plainTextToCleanHtml(text: string): string {
   const normalized = text.replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   const parts: string[] = [];
+  let consecutiveBlanks = 0;
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) {
-      parts.push('<p><br></p>');
+      consecutiveBlanks += 1;
+      if (consecutiveBlanks >= 2 && parts.length > 0) {
+        parts.push('<p><br></p>');
+      }
       continue;
     }
+    consecutiveBlanks = 0;
     const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (hMatch) {
       const lvl = hMatch[1].length;
@@ -246,7 +252,7 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
 
 function isLikelyNovelChapterHeading(plain: string): boolean {
   const t = plain.trim();
-  if (!t || t.length > 96) return false;
+  if (!t || t.length > 96 || t.includes('\n')) return false;
   if (/^(chapitre|chapter|prologue|épilogue|epilogue|partie|acte|livre|tome)\b/i.test(t)) {
     return true;
   }
@@ -273,7 +279,7 @@ function stripTrailingBreaks(runs: TextRun[]): TextRun[] {
 
 export function parsePlainTextWithInlineFormatting(text: string): TextRun[] {
   const out: TextRun[] = [];
-  const tokenRe = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|~~[^~]+~~)/g;
+  const tokenRe = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|~~[^~]+~~)/g;
   let lastIdx = 0;
   let m: RegExpExecArray | null;
 
@@ -282,7 +288,9 @@ export function parsePlainTextWithInlineFormatting(text: string): TextRun[] {
       out.push({ text: text.slice(lastIdx, m.index) });
     }
     const tok = m[0];
-    if (tok.startsWith('**') && tok.endsWith('**')) {
+    if (tok.startsWith('***') && tok.endsWith('***')) {
+      out.push({ text: tok.slice(3, -3), bold: true, italic: true });
+    } else if (tok.startsWith('**') && tok.endsWith('**')) {
       out.push({ text: tok.slice(2, -2), bold: true });
     } else if (tok.startsWith('__') && tok.endsWith('__')) {
       out.push({ text: tok.slice(2, -2), underline: true });
@@ -378,10 +386,26 @@ export function parseRichContentToNovelBlocks(
     const dom = parser.parseFromString(htmlInput, 'text/html');
 
     let inlineAcc: TextRun[] = [];
+    let lastWasSpacer = false;
     const flushInlineAcc = () => {
       if (inlineAcc.length > 0) {
         pushParagraph(inlineAcc, 'body');
         inlineAcc = [];
+        lastWasSpacer = false;
+      }
+    };
+
+    const pushSpacerIfAppropriate = () => {
+      if (blocks.length > 0 && !lastWasSpacer) {
+        blocks.push({
+          id: createId('blk'),
+          sectionId,
+          chapterId: currentChapterId,
+          type: 'paragraph',
+          styleId: 'body',
+          runs: [{ text: '' }],
+        });
+        lastWasSpacer = true;
       }
     };
 
@@ -417,6 +441,7 @@ export function parseRichContentToNovelBlocks(
                 styleId: 'body',
                 runs: cleaned,
               });
+              lastWasSpacer = false;
             }
           }
           continue;
@@ -428,6 +453,7 @@ export function parseRichContentToNovelBlocks(
           const hRuns: TextRun[] = [];
           collectRunsFromNode(el, parentFmt, hRuns);
           pushHeading(stripTrailingBreaks(hRuns), level);
+          lastWasSpacer = false;
           continue;
         }
 
@@ -444,6 +470,9 @@ export function parseRichContentToNovelBlocks(
             const plain = pRuns.map((r) => r.text).join('');
             if (plain.trim()) {
               pushParagraph(pRuns, tag === 'blockquote' ? 'quote' : 'body');
+              lastWasSpacer = false;
+            } else if (plain.includes('\n') || el.querySelector('br')) {
+              pushSpacerIfAppropriate();
             }
           }
           continue;
@@ -460,11 +489,31 @@ export function parseRichContentToNovelBlocks(
 
     walkBlockNodes(dom.body, {});
     flushInlineAcc();
+    // Retirer d'éventuels espaces vides en fin de collage
+    while (blocks.length > 0 && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+      blocks.pop();
+    }
   } else {
     const lines = (plainFallback || htmlInput).replace(/\r\n?/g, '\n').split('\n');
+    let consecutiveBlanks = 0;
     for (const rawLine of lines) {
       const trimmed = rawLine.trim();
-      if (!trimmed) continue;
+      if (!trimmed) {
+        consecutiveBlanks += 1;
+        if (consecutiveBlanks >= 2 && blocks.length > 0) {
+          blocks.push({
+            id: createId('blk'),
+            sectionId,
+            chapterId: currentChapterId,
+            type: 'paragraph',
+            styleId: 'body',
+            runs: [{ text: '' }],
+          });
+          consecutiveBlanks = 0;
+        }
+        continue;
+      }
+      consecutiveBlanks = 0;
 
       const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
       if (hMatch) {
@@ -487,6 +536,9 @@ export function parseRichContentToNovelBlocks(
       }
 
       pushParagraph(parsePlainTextWithInlineFormatting(rawLine.trimEnd()), 'body');
+    }
+    while (blocks.length > 0 && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+      blocks.pop();
     }
   }
 

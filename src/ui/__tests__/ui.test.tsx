@@ -459,5 +459,370 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   });
+
+  it('opens PasteBookModal from compact TopBar button, preserves bold/italic/underline/line breaks and fills novel pages automatically', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    const pasteBtn = container.querySelector(
+      'button[aria-label="Coller un texte dans le livre"]'
+    ) as HTMLButtonElement | null;
+    expect(pasteBtn).not.toBeNull();
+
+    await act(async () => {
+      pasteBtn!.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toContain('Interface Roman uniquement');
+
+    const textbox = dialog!.querySelector('[role="textbox"]') as HTMLDivElement | null;
+    expect(textbox).not.toBeNull();
+
+    const longBody = Array.from(
+      { length: 45 },
+      (_, i) =>
+        `Paragraphe ${i + 1} du roman : il marchait dans la rue silencieuse sous la pluie d'automne.`
+    )
+      .map((p) => `<p>${p}</p>`)
+      .join('');
+
+    const htmlPayload =
+      '<p>Chapitre 1 : La Nuit</p>' +
+      '<p>Mot en <strong>gras</strong>, mot en <em>italique</em>, mot <u>souligné</u>.<br>Ligne suivante après retour à la ligne.</p>' +
+      longBody;
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/html' ? htmlPayload : ''),
+      };
+      textbox!.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    const applyBtn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Mettre dans le livre')
+    );
+    expect(applyBtn).toBeDefined();
+    expect(applyBtn!.disabled).toBe(false);
+
+    await act(async () => {
+      applyBtn!.click();
+    });
+    await flush();
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    const categorySelect = container.querySelector(
+      'select[aria-label="Type d\'ouvrage et interface"]'
+    ) as HTMLSelectElement | null;
+    expect(categorySelect?.value).toBe('litterature');
+
+    const sheets = container.querySelectorAll('.bs-page-sheet');
+    expect(sheets.length).toBeGreaterThanOrEqual(2);
+
+    const firstSheetHtml = sheets[0].innerHTML;
+    expect(firstSheetHtml).toContain('gras');
+    expect(firstSheetHtml).toContain('italique');
+    expect(firstSheetHtml).toContain('souligné');
+    expect(firstSheetHtml).toContain('font-weight: 700');
+    expect(firstSheetHtml).toContain('font-style: italic');
+    expect(firstSheetHtml).toContain('text-decoration: underline');
+    expect(sheets[0].textContent).toContain('Ligne suivante après retour à la ligne.');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('writes and pastes directly on the sheet without text boxes, and deletes words while preserving bold/italic/underline', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    // Créer un nouveau livre vierge (sans zone de texte pré-existante)
+    const blankBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Document vierge')
+    );
+    expect(blankBtn).toBeDefined();
+    await act(async () => {
+      blankBtn!.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector('.bs-page-sheet') as HTMLDivElement | null;
+    expect(sheet).not.toBeNull();
+
+    // Coller directement sur la feuille (sans passer par une zone de texte flottante)
+    const pastedHtml =
+      '<p>Le mot inutile et <strong>gras</strong>, <em>italique</em>, <u>souligné</u>.<br>Seconde ligne directe.</p>';
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/html' ? pastedHtml : ''),
+      };
+      sheet!.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    // Aucun <textarea> ni bouton "Déplacer librement" ni zone de texte flottante sur la feuille
+    expect(sheet!.querySelector('textarea')).toBeNull();
+    expect(sheet!.textContent).not.toContain('Déplacer librement');
+
+    const editableBlock = sheet!.querySelector('[data-flow-block-id][contenteditable="true"]') as HTMLDivElement | null;
+    expect(editableBlock).not.toBeNull();
+    expect(editableBlock!.textContent).toContain('Le mot inutile et gras');
+    expect(editableBlock!.innerHTML).toContain('font-weight: 700');
+    expect(editableBlock!.innerHTML).toContain('font-style: italic');
+    expect(editableBlock!.innerHTML).toContain('text-decoration: underline');
+
+    // Cliquer dessus ne doit pas afficher de <textarea> ni de boîte "Déplacer librement"
+    await act(async () => {
+      editableBlock!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(sheet!.querySelector('textarea')).toBeNull();
+    expect(sheet!.textContent).not.toContain('Déplacer librement');
+
+    // Supprimer un mot ("inutile ") directement dans le bloc sur la feuille
+    await act(async () => {
+      editableBlock!.innerHTML = editableBlock!.innerHTML.replace('inutile ', '');
+      editableBlock!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    const updatedBlock = sheet!.querySelector('[data-flow-block-id][contenteditable="true"]') as HTMLDivElement | null;
+    expect(updatedBlock).not.toBeNull();
+    expect(updatedBlock!.textContent).not.toContain('inutile');
+    expect(updatedBlock!.textContent).toContain('Le mot et gras, italique, souligné.');
+    expect(updatedBlock!.innerHTML).toContain('font-weight: 700');
+    expect(updatedBlock!.innerHTML).toContain('font-style: italic');
+    expect(updatedBlock!.innerHTML).toContain('text-decoration: underline');
+
+    // Double-cliquer sur la feuille ne doit pas créer de zone de texte flottante (<textarea> / Texte libre)
+    await act(async () => {
+      sheet!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+    expect(sheet!.querySelector('textarea')).toBeNull();
+    expect(container.textContent).not.toContain('Texte libre');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('automatically adapts template elements and reflows text pages when changing page format', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setSelectValue = (el: HTMLSelectElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    // 1) Livre modèle avec éléments positionnés (Modèle 1) : A4 -> POCHE
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    const sheetBefore = container.querySelector('.bs-page-sheet') as HTMLElement | null;
+    expect(sheetBefore).not.toBeNull();
+    await act(async () => {
+      sheetBefore!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+
+    const inspectorFormatSelect = container.querySelector(
+      'select[aria-label="Format de la page active"]'
+    ) as HTMLSelectElement | null;
+    expect(inspectorFormatSelect).not.toBeNull();
+
+    await act(async () => {
+      setSelectValue(inspectorFormatSelect!, 'POCHE');
+    });
+    await flush();
+
+    const sheetPoche = container.querySelector('.bs-page-sheet') as HTMLElement | null;
+    expect(sheetPoche).not.toBeNull();
+    const sheetW = Number.parseFloat(sheetPoche!.style.width || '0');
+    const sheetH = Number.parseFloat(sheetPoche!.style.height || '0');
+    expect(sheetW).toBeCloseTo((110 * 96) / 25.4, 1);
+    expect(sheetH).toBeCloseTo((178 * 96) / 25.4, 1);
+
+    // Tous les éléments du modèle doivent rester à l'intérieur de la feuille Poche (sans débordement)
+    const positionedNodes = Array.from(sheetPoche!.querySelectorAll<HTMLElement>('div.absolute')).filter(
+      (n) => n.style.left && n.style.top && n.style.width && n.style.height
+    );
+    expect(positionedNodes.length).toBeGreaterThan(5);
+    for (const node of positionedNodes) {
+      const left = Number.parseFloat(node.style.left);
+      const top = Number.parseFloat(node.style.top);
+      const width = Number.parseFloat(node.style.width);
+      const height = Number.parseFloat(node.style.height);
+      expect(left + width).toBeLessThanOrEqual(sheetW + 1.5);
+      expect(top + height).toBeLessThanOrEqual(sheetH + 1.5);
+    }
+
+    // 2) Livre en flux continu (roman collé) : A4 -> POCHE augmente le nombre de pages, A3 le réduit
+    const pasteBtn = container.querySelector(
+      'button[aria-label="Coller un texte dans le livre"]'
+    ) as HTMLButtonElement | null;
+    expect(pasteBtn).not.toBeNull();
+    await act(async () => {
+      pasteBtn!.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const textbox = dialog.querySelector('[role="textbox"]') as HTMLDivElement;
+    const longHtml = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `<p>Paragraphe ${i + 1} d'un chapitre romanesque long permettant de vérifier le réagencement automatique sur plusieurs formats de pages.</p>`
+    ).join('');
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/html' ? longHtml : ''),
+      };
+      textbox.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    const applyBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Mettre dans le livre')
+    )!;
+    await act(async () => {
+      applyBtn.click();
+    });
+    await flush();
+
+    const selectAfterPaste = container.querySelector(
+      'select[aria-label="Format de la page active"]'
+    ) as HTMLSelectElement | null;
+    // Ouvrir les propriétés page active si besoin
+    if (!selectAfterPaste) {
+      const s0 = container.querySelector('.bs-page-sheet') as HTMLElement | null;
+      await act(async () => {
+        s0?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      await flush();
+    }
+
+    const fmtSelect = container.querySelector(
+      'select[aria-label="Format de la page active"]'
+    ) as HTMLSelectElement | null;
+    expect(fmtSelect).not.toBeNull();
+
+    await act(async () => {
+      setSelectValue(fmtSelect!, 'A4');
+    });
+    await flush();
+    const a4Pages = container.querySelectorAll('.bs-page-sheet').length;
+
+    await act(async () => {
+      setSelectValue(fmtSelect!, 'POCHE');
+    });
+    await flush();
+    const pochePages = container.querySelectorAll('.bs-page-sheet').length;
+    expect(pochePages).toBeGreaterThan(a4Pages);
+
+    await act(async () => {
+      setSelectValue(fmtSelect!, 'A3');
+    });
+    await flush();
+    const a3Pages = container.querySelectorAll('.bs-page-sheet').length;
+    expect(a3Pages).toBeLessThan(pochePages);
+
+    // 3) Vérifier que l'onglet Chapitres affiche le vrai numéro de page après ajout d'un chapitre
+    const navModeBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Navigation'
+    );
+    await act(async () => {
+      navModeBtn?.click();
+    });
+    const chapTabBtn = container.querySelector('button[title="Chapitres"]') as HTMLButtonElement | null;
+    expect(chapTabBtn).not.toBeNull();
+    await act(async () => {
+      chapTabBtn!.click();
+    });
+    const addChapBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Ajouter')
+    );
+    expect(addChapBtn).toBeDefined();
+    await act(async () => {
+      addChapBtn!.click();
+    });
+    const chapInput = container.querySelector('aside form input[placeholder="Titre du chapitre…"]') as HTMLInputElement | null;
+    expect(chapInput).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(chapInput, 'AVANT QUE LE SILENCE');
+      chapInput!.dispatchEvent(new Event('input', { bubbles: true }));
+      chapInput!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const createChapBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside form button')).find(
+      (b) => b.textContent?.trim() === 'Créer'
+    );
+    await act(async () => {
+      createChapBtn!.click();
+    });
+    await flush();
+
+    const sidebarText = container.querySelector('aside')?.textContent ?? '';
+    expect(sidebarText).toContain('AVANT QUE LE SILENCE');
+    const totalRenderedPages = container.querySelectorAll('.bs-page-sheet').length;
+    expect(sidebarText).toContain(`p. ${totalRenderedPages}`);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+
+
 

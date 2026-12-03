@@ -1,10 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Move, Trash2 } from 'lucide-react';
 import type {
   CanvasElement,
+  Chapter,
   DrawingPoint,
   FlowBlock,
   StyleDefinition,
+  TextRun,
 } from '../../core/model/types';
 import {
   getPlainTextFromRuns,
@@ -23,6 +25,19 @@ import {
   buildInlineRunCss,
   replaceRunsPreservingFirstStyle,
 } from '../../core/editorial/formatting';
+import {
+  domToTextRuns,
+  getCaretCharOffset,
+  runsToEditableHtml,
+  setCaretCharOffset,
+  splitRunsAtOffset,
+} from '../../core/editorial/inlineRichText';
+import {
+  compactRuns,
+  parseRichContentToNovelBlocks,
+  plainTextToCleanHtml,
+  sanitizePastedHtml,
+} from '../../core/import/richTextParser';
 import { getThemeById } from '../../core/themes/themes';
 import {
   BarcodeSvgRenderer,
@@ -36,6 +51,24 @@ import {
   renderRunsInline,
 } from '../components/ElementRenderers';
 import { useBookStudio } from '../../state/useBookStudio';
+
+function focusFlowBlockElement(blockId: string, caretOffset?: number, preferLast = false) {
+  const tryFocus = () => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>(`[data-flow-block-id="${blockId}"]`));
+    const el = preferLast ? nodes[nodes.length - 1] : nodes[0];
+    if (!el) return false;
+    el.focus();
+    const len = (el.textContent ?? '').length;
+    const target = caretOffset !== undefined ? Math.min(len, Math.max(0, caretOffset)) : len;
+    setCaretCharOffset(el, target);
+    return true;
+  };
+  if (!tryFocus() && typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      tryFocus();
+    });
+  }
+}
 
 interface SnapGuide {
   axis: 'x' | 'y';
@@ -64,7 +97,6 @@ export const PageSurface: React.FC<{
     drawWidthPt,
     mutateDoc,
     updateBlock,
-    insertBlockAfter,
     deleteBlock,
     moveFlowBlock,
     detachFlowBlockToCanvas,
@@ -366,6 +398,7 @@ export const PageSurface: React.FC<{
       if (e.target === sheetRef.current) {
         setSelectedElementIds([]);
         setSelectedBlockId(null);
+        sheetRef.current?.focus({ preventScroll: true });
       }
       return;
     }
@@ -531,45 +564,118 @@ export const PageSurface: React.FC<{
 
   const bleedPx = preferences.showBleed ? mmToPx(page.bleedMm, zoom) : 0;
 
+  const createDirectParagraphOnSheet = (initialText = '') => {
+    const newId = createId('blk');
+    const newBlk: FlowBlock = {
+      id: newId,
+      sectionId: section.id,
+      type: 'paragraph',
+      styleId: 'body',
+      runs: [{ text: initialText }],
+    };
+    const pageBlockIds = page.flowSlices.map((s) => s.block.id);
+    const lastPageBlockId = pageBlockIds[pageBlockIds.length - 1];
+    mutateDoc((prev) => {
+      const insertIdx = lastPageBlockId
+        ? prev.flow.findIndex((b) => b.id === lastPageBlockId)
+        : prev.flow.length - 1;
+      const nextFlow = [...prev.flow];
+      nextFlow.splice(insertIdx >= 0 ? insertIdx + 1 : nextFlow.length, 0, newBlk);
+      return { ...prev, flow: nextFlow };
+    }, 'Saisie directe sur page');
+    setSelectedBlockId(newId);
+    setSelectedElementIds([]);
+    focusFlowBlockElement(newId, initialText.length);
+  };
+
   const handleSheetDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!interactive || isDrawingMode || e.target !== sheetRef.current || !sheetRef.current) return;
-    const rect = sheetRef.current.getBoundingClientRect();
-    const xMm = Math.max(8, Math.min(page.widthMm - 60, pxToMm(e.clientX - rect.left, zoom)));
-    const yMm = Math.max(8, Math.min(page.heightMm - 24, pxToMm(e.clientY - rect.top, zoom)));
-    const newId = createId('txt');
-    addCanvasElement(
-      {
-        id: newId,
-        pageIndex: page.pageIndex,
-        pageId: page.id,
-        type: 'text',
-        layerName: 'Texte libre',
-        xMm: Number(xMm.toFixed(1)),
-        yMm: Number(yMm.toFixed(1)),
-        widthMm: 100,
-        heightMm: 22,
-        rotationDeg: 0,
-        zIndex: doc.elements.length + 1,
-        opacity: 1,
-        locked: false,
-        visible: true,
-        wrapMode: 'in-front',
-        anchorType: 'page',
-        fillColor: 'transparent',
-        strokeColor: 'transparent',
-        strokeWidthPt: 0,
-        borderRadiusMm: 0,
-        textData: {
-          runs: [{ text: '' }],
-          align: 'left',
-          verticalAlign: 'top',
-          paddingMm: 1.5,
-          lineHeight: 1.4,
-        },
-      },
-      'Saisie directe sur page'
+    if (!interactive || isDrawingMode || activeTool === 'text' || e.target !== sheetRef.current) return;
+    const textSlices = page.flowSlices.filter(
+      (s) => s.block.type === 'paragraph' || s.block.type === 'heading' || s.block.type === 'list-item'
     );
-    setEditingElementId(newId);
+    if (textSlices.length > 0) {
+      const lastSlice = textSlices[textSlices.length - 1];
+      setSelectedBlockId(lastSlice.block.id);
+      setSelectedElementIds([]);
+      focusFlowBlockElement(lastSlice.block.id, undefined, true);
+      return;
+    }
+    createDirectParagraphOnSheet('');
+  };
+
+  const handleSheetPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!interactive || isDrawingMode) return;
+    const html = e.clipboardData?.getData('text/html') ?? '';
+    const plain = e.clipboardData?.getData('text/plain') ?? '';
+    if (!html.trim() && !plain.trim()) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : plainTextToCleanHtml(plain);
+    const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
+      sectionId: section.id,
+      detectChapters: true,
+      chapterColor: theme.palette.primary,
+    });
+    if (parsed.blocks.length === 0) return;
+
+    mutateDoc((prev) => {
+      const isEffectivelyEmpty =
+        prev.flow.length === 0 ||
+        (prev.flow.length === 1 &&
+          prev.flow[0].type === 'paragraph' &&
+          !getPlainTextFromRuns(prev.flow[0].runs).trim());
+
+      let nextFlow: FlowBlock[];
+      if (isEffectivelyEmpty) {
+        nextFlow = parsed.blocks;
+      } else {
+        const pageBlockIds = page.flowSlices.map((s) => s.block.id);
+        const lastPageBlockId = pageBlockIds[pageBlockIds.length - 1];
+        const insertIdx = lastPageBlockId
+          ? prev.flow.findIndex((b) => b.id === lastPageBlockId)
+          : prev.flow.length - 1;
+        nextFlow = [...prev.flow];
+        nextFlow.splice(insertIdx >= 0 ? insertIdx + 1 : nextFlow.length, 0, ...parsed.blocks);
+      }
+
+      const nextChapters =
+        parsed.chapters.length > 0
+          ? isEffectivelyEmpty
+            ? parsed.chapters
+            : [
+                ...prev.chapters,
+                ...parsed.chapters.map((ch, i) => ({
+                  ...ch,
+                  number: String(prev.chapters.length + i + 1),
+                })),
+              ]
+          : prev.chapters;
+
+      return {
+        ...prev,
+        flow: nextFlow,
+        chapters: nextChapters,
+      };
+    }, 'Collage direct sur la feuille');
+
+    const lastBlk = parsed.blocks[parsed.blocks.length - 1];
+    setSelectedBlockId(lastBlk.id);
+    setSelectedElementIds([]);
+    focusFlowBlockElement(lastBlk.id, undefined, true);
+    showToast(
+      `${parsed.blocks.length} paragraphe${parsed.blocks.length > 1 ? 's' : ''} collé${
+        parsed.blocks.length > 1 ? 's' : ''
+      } sur la feuille`
+    );
+  };
+
+  const handleSheetKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!interactive || isDrawingMode || e.target !== sheetRef.current) return;
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      createDirectParagraphOnSheet(e.key);
+    }
   };
 
   const finishElementEdit = () => {
@@ -595,15 +701,18 @@ export const PageSurface: React.FC<{
       {/* Feuille de page physique */}
       <div
         ref={sheetRef}
+        tabIndex={interactive ? -1 : undefined}
         onPointerDown={handleSheetPointerDown}
         onDoubleClick={handleSheetDoubleClick}
+        onPaste={handleSheetPaste}
+        onKeyDown={handleSheetKeyDown}
         style={{
           width: widthPx,
           height: heightPx,
           ...bgPatternCss,
           cursor: isDrawingMode ? 'crosshair' : activeTool === 'text' ? 'text' : 'default',
         }}
-        className={`bs-page-sheet relative overflow-hidden bs-page-shadow transition-shadow select-text ${
+        className={`bs-page-sheet relative overflow-hidden bs-page-shadow transition-shadow select-text outline-none ${
           isActivePage && interactive ? 'ring-1 ring-blue-500/45' : 'ring-1 ring-black/5 dark:ring-white/10'
         }`}
       >
@@ -658,13 +767,13 @@ export const PageSurface: React.FC<{
                 fontSize: `${headerSlot.fontSizePt * zoom}pt`,
                 color: headerSlot.color,
               }}
-              className={`absolute flex items-center justify-between pointer-events-none ${
+              className={`absolute flex items-center justify-between gap-2 pointer-events-none ${
                 headerSlot.showRule ? 'border-b border-slate-200 pb-1' : ''
               }`}
             >
-              <span>{resolveHeaderFooterText(headerSlot.leftText, hfVars)}</span>
-              <span>{resolveHeaderFooterText(headerSlot.centerText, hfVars)}</span>
-              <span>{resolveHeaderFooterText(headerSlot.rightText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(headerSlot.leftText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(headerSlot.centerText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(headerSlot.rightText, hfVars)}</span>
             </div>
           );
         })()}
@@ -682,13 +791,13 @@ export const PageSurface: React.FC<{
                 fontSize: `${footerSlot.fontSizePt * zoom}pt`,
                 color: footerSlot.color,
               }}
-              className={`absolute flex items-center justify-between pointer-events-none ${
+              className={`absolute flex items-center justify-between gap-2 pointer-events-none ${
                 footerSlot.showRule ? 'border-t border-slate-200 pt-1' : ''
               }`}
             >
-              <span>{resolveHeaderFooterText(footerSlot.leftText, hfVars)}</span>
-              <span>{resolveHeaderFooterText(footerSlot.centerText, hfVars)}</span>
-              <span>{resolveHeaderFooterText(footerSlot.rightText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(footerSlot.leftText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(footerSlot.centerText, hfVars)}</span>
+              <span className="truncate">{resolveHeaderFooterText(footerSlot.rightText, hfVars)}</span>
             </div>
           );
         })()}
@@ -726,12 +835,13 @@ export const PageSurface: React.FC<{
             Page blanche d’alignement recto/verso
           </div>
         ) : (
-          page.flowSlices.map((slice, sIdx) => (
+          page.flowSlices.map((slice) => (
             <FlowSliceNode
-              key={`${slice.block.id}_${sIdx}`}
+              key={`${slice.block.id}_c${slice.columnIndex}`}
               slice={slice}
               zoom={zoom}
               interactive={interactive}
+              isDrawingMode={isDrawingMode}
               isSelected={selectedBlockId === slice.block.id}
               styleDef={doc.styles[slice.block.styleId] ?? doc.styles.body}
               themePrimary={theme.palette.primary}
@@ -752,18 +862,196 @@ export const PageSurface: React.FC<{
                   'Saisie texte'
                 );
               }}
-              onInsertAfter={() => {
-                const newBlk: FlowBlock = {
-                  id: createId('blk'),
+              onChangeRuns={(nextRuns) => {
+                updateBlock(slice.block.id, { runs: nextRuns }, 'Saisie texte');
+              }}
+              onSplitAtCaret={(absOffset) => {
+                const { before, after } = splitRunsAtOffset(slice.block.runs, absOffset);
+                const newId = createId('blk');
+                const isList = slice.block.type === 'list-item';
+                const beforePlain = getPlainTextFromRuns(before);
+
+                if (isList && beforePlain.length === 0 && getPlainTextFromRuns(after).length === 0) {
+                  updateBlock(slice.block.id, { type: 'paragraph', styleId: 'body', runs: [{ text: '' }] }, 'Fin de liste');
+                  focusFlowBlockElement(slice.block.id, 0);
+                  return;
+                }
+
+                const nextBlock: FlowBlock = {
+                  id: newId,
                   sectionId: slice.block.sectionId,
                   chapterId: slice.block.chapterId,
-                  type: 'paragraph',
-                  styleId: 'body',
-                  runs: [{ text: '' }],
+                  type: isList ? 'list-item' : 'paragraph',
+                  listType: isList ? slice.block.listType : undefined,
+                  customBullet: isList ? slice.block.customBullet : undefined,
+                  styleId: slice.block.type === 'heading' ? 'body' : slice.block.styleId,
+                  align: slice.block.align,
+                  lineHeight: slice.block.lineHeight,
+                  runs: after,
                 };
-                insertBlockAfter(slice.block.id, newBlk, 'Nouveau paragraphe');
+                mutateDoc((prev) => {
+                  const idx = prev.flow.findIndex((b) => b.id === slice.block.id);
+                  if (idx === -1) return prev;
+                  const nextFlow = [...prev.flow];
+                  nextFlow[idx] = { ...nextFlow[idx], runs: before };
+                  nextFlow.splice(idx + 1, 0, nextBlock);
+                  return { ...prev, flow: nextFlow };
+                }, 'Nouveau paragraphe');
+                setSelectedBlockId(newId);
+                setSelectedElementIds([]);
+                focusFlowBlockElement(newId, 0);
               }}
-              onDeleteEmpty={() => deleteBlock(slice.block.id)}
+              onMergeWithPrevious={() => {
+                const flow = doc.flow;
+                const idx = flow.findIndex((b) => b.id === slice.block.id);
+                if (idx <= 0) {
+                  if (flow.length > 1 && getPlainTextFromRuns(slice.block.runs).length === 0) {
+                    const nextBlk = flow[1];
+                    deleteBlock(slice.block.id);
+                    if (nextBlk) focusFlowBlockElement(nextBlk.id, 0);
+                  }
+                  return;
+                }
+                const prevBlk = flow[idx - 1];
+                const isPrevText =
+                  prevBlk.type === 'paragraph' || prevBlk.type === 'heading' || prevBlk.type === 'list-item';
+                if (!isPrevText) {
+                  if (getPlainTextFromRuns(slice.block.runs).length === 0) {
+                    deleteBlock(slice.block.id);
+                  }
+                  return;
+                }
+                const prevLen = getPlainTextFromRuns(prevBlk.runs).length;
+                const mergedRuns = compactRuns([...prevBlk.runs, ...slice.block.runs]);
+                mutateDoc((prev) => {
+                  const currIdx = prev.flow.findIndex((b) => b.id === slice.block.id);
+                  if (currIdx <= 0) return prev;
+                  const nextFlow = [...prev.flow];
+                  nextFlow[currIdx - 1] = {
+                    ...nextFlow[currIdx - 1],
+                    runs: mergedRuns.length > 0 ? mergedRuns : [{ text: '' }],
+                  };
+                  nextFlow.splice(currIdx, 1);
+                  return { ...prev, flow: nextFlow };
+                }, 'Fusion paragraphe');
+                setSelectedBlockId(prevBlk.id);
+                setSelectedElementIds([]);
+                focusFlowBlockElement(prevBlk.id, prevLen, true);
+              }}
+              onBackspaceAcrossSliceStart={(charStart) => {
+                if (charStart <= 0) return;
+                const leftPart = sliceRunsByCharRange(slice.block.runs, 0, charStart - 1);
+                const rightPart = sliceRunsByCharRange(
+                  slice.block.runs,
+                  charStart,
+                  getPlainTextFromRuns(slice.block.runs).length
+                );
+                const merged = compactRuns([...leftPart, ...rightPart]);
+                updateBlock(
+                  slice.block.id,
+                  { runs: merged.length > 0 ? merged : [{ text: '' }] },
+                  'Suppression caractère'
+                );
+              }}
+              onMergeWithNext={() => {
+                const flow = doc.flow;
+                const idx = flow.findIndex((b) => b.id === slice.block.id);
+                if (idx === -1 || idx >= flow.length - 1) return;
+                const nextBlk = flow[idx + 1];
+                const isNextText =
+                  nextBlk.type === 'paragraph' || nextBlk.type === 'heading' || nextBlk.type === 'list-item';
+                if (!isNextText) return;
+                const currLen = getPlainTextFromRuns(slice.block.runs).length;
+                const mergedRuns = compactRuns([...slice.block.runs, ...nextBlk.runs]);
+                mutateDoc((prev) => {
+                  const currIdx = prev.flow.findIndex((b) => b.id === slice.block.id);
+                  if (currIdx === -1 || currIdx >= prev.flow.length - 1) return prev;
+                  const nextFlow = [...prev.flow];
+                  nextFlow[currIdx] = {
+                    ...nextFlow[currIdx],
+                    runs: mergedRuns.length > 0 ? mergedRuns : [{ text: '' }],
+                  };
+                  nextFlow.splice(currIdx + 1, 1);
+                  return { ...prev, flow: nextFlow };
+                }, 'Fusion paragraphe');
+                focusFlowBlockElement(slice.block.id, currLen, true);
+              }}
+              onPasteBlocksAtCaret={(absOffset, pastedBlocks, pastedChapters) => {
+                if (pastedBlocks.length === 0) return;
+                const { before, after } = splitRunsAtOffset(slice.block.runs, absOffset);
+                const beforeHasText = getPlainTextFromRuns(before).length > 0;
+                const afterHasText = getPlainTextFromRuns(after).length > 0;
+                let focusTargetId = pastedBlocks[pastedBlocks.length - 1].id;
+
+                mutateDoc((prev) => {
+                  const idx = prev.flow.findIndex((b) => b.id === slice.block.id);
+                  if (idx === -1) return prev;
+                  const nextFlow = [...prev.flow];
+                  const insertion: FlowBlock[] = pastedBlocks.map((b) => ({
+                    ...b,
+                    sectionId: slice.block.sectionId,
+                    chapterId: b.chapterId ?? slice.block.chapterId,
+                  }));
+
+                  if (beforeHasText) {
+                    if (insertion[0].type === 'paragraph') {
+                      nextFlow[idx] = {
+                        ...nextFlow[idx],
+                        runs: compactRuns([...before, ...insertion[0].runs]),
+                      };
+                      insertion.shift();
+                    } else {
+                      nextFlow[idx] = { ...nextFlow[idx], runs: before };
+                    }
+                  } else {
+                    nextFlow.splice(idx, 1);
+                  }
+
+                  if (afterHasText) {
+                    const lastIns = insertion[insertion.length - 1];
+                    if (lastIns && lastIns.type === 'paragraph') {
+                      lastIns.runs = compactRuns([...lastIns.runs, ...after]);
+                    } else if (!beforeHasText && insertion.length === 0) {
+                      nextFlow.splice(idx, 0, { ...slice.block, runs: after });
+                    } else {
+                      insertion.push({
+                        id: createId('blk'),
+                        sectionId: slice.block.sectionId,
+                        chapterId: slice.block.chapterId,
+                        type: 'paragraph',
+                        styleId: 'body',
+                        runs: after,
+                      });
+                    }
+                  }
+
+                  if (insertion.length > 0) {
+                    const insertPos = beforeHasText ? idx + 1 : idx;
+                    nextFlow.splice(insertPos, 0, ...insertion);
+                    focusTargetId = insertion[insertion.length - 1].id;
+                  } else {
+                    focusTargetId = slice.block.id;
+                  }
+
+                  const nextChapters: Chapter[] =
+                    pastedChapters.length > 0
+                      ? [
+                          ...prev.chapters,
+                          ...pastedChapters.map((ch, i) => ({
+                            ...ch,
+                            sectionId: slice.block.sectionId,
+                            number: String(prev.chapters.length + i + 1),
+                          })),
+                        ]
+                      : prev.chapters;
+
+                  return { ...prev, flow: nextFlow, chapters: nextChapters };
+                }, 'Collage de texte');
+
+                setSelectedBlockId(focusTargetId);
+                setSelectedElementIds([]);
+                focusFlowBlockElement(focusTargetId, undefined, true);
+              }}
               onDeleteBlock={() => deleteBlock(slice.block.id)}
               onMoveBlock={(dir) => moveFlowBlock(slice.block.id, dir)}
               onDetachBlock={() =>
@@ -925,6 +1213,7 @@ const FlowSliceNode: React.FC<{
   slice: PlacedBlockSlice;
   zoom: number;
   interactive: boolean;
+  isDrawingMode: boolean;
   isSelected: boolean;
   styleDef: StyleDefinition;
   themePrimary: string;
@@ -935,8 +1224,12 @@ const FlowSliceNode: React.FC<{
   alphaIndex: { term: string; pages: number[] }[];
   onSelect: () => void;
   onChangeText: (txt: string) => void;
-  onInsertAfter: () => void;
-  onDeleteEmpty: () => void;
+  onChangeRuns: (runs: TextRun[]) => void;
+  onSplitAtCaret: (absOffset: number) => void;
+  onMergeWithPrevious: () => void;
+  onBackspaceAcrossSliceStart: (charStart: number) => void;
+  onMergeWithNext: () => void;
+  onPasteBlocksAtCaret: (absOffset: number, blocks: FlowBlock[], chapters: Chapter[]) => void;
   onDeleteBlock: () => void;
   onMoveBlock: (dir: 'up' | 'down') => void;
   onDetachBlock: () => void;
@@ -949,6 +1242,7 @@ const FlowSliceNode: React.FC<{
   slice,
   zoom,
   interactive,
+  isDrawingMode,
   isSelected,
   styleDef,
   themePrimary,
@@ -959,8 +1253,12 @@ const FlowSliceNode: React.FC<{
   alphaIndex,
   onSelect,
   onChangeText,
-  onInsertAfter,
-  onDeleteEmpty,
+  onChangeRuns,
+  onSplitAtCaret,
+  onMergeWithPrevious,
+  onBackspaceAcrossSliceStart,
+  onMergeWithNext,
+  onPasteBlocksAtCaret,
   onDeleteBlock,
   onMoveBlock,
   onDetachBlock,
@@ -979,6 +1277,54 @@ const FlowSliceNode: React.FC<{
   const lineHeight = block.lineHeight ?? styleDef.lineHeight ?? 1.45;
   const indentLeftPx = mmToPx((block.leftIndentMm ?? 0) + (block.type === 'list-item' ? 6 : 0), zoom);
   const fullText = getPlainTextFromRuns(block.runs);
+
+  const editableRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextDomSyncRef = useRef(false);
+  const pendingCaretRef = useRef<number | null>(null);
+
+  const isTextProseBlock = block.type === 'paragraph' || block.type === 'heading' || block.type === 'list-item';
+  const isSplitSlice = !slice.isFirstSlice || !slice.isLastSlice;
+  const firstSliceLine = slice.lines?.[0];
+  const lastSliceLine = slice.lines?.[slice.lines.length - 1];
+  const sliceStart = slice.isFirstSlice ? 0 : (firstSliceLine?.charStart ?? 0);
+  const sliceEnd = slice.isLastSlice ? fullText.length : (lastSliceLine?.charEnd ?? fullText.length);
+  const renderedRuns = isTextProseBlock
+    ? slice.isFirstSlice && slice.isLastSlice
+      ? block.runs
+      : firstSliceLine && lastSliceLine
+      ? sliceRunsByCharRange(block.runs, firstSliceLine.charStart, lastSliceLine.charEnd)
+      : block.runs
+    : block.runs;
+  const expectedHtml = useMemo(
+    () => (isTextProseBlock ? runsToEditableHtml(renderedRuns, zoom) : ''),
+    [isTextProseBlock, renderedRuns, zoom]
+  );
+
+  useLayoutEffect(() => {
+    const el = editableRef.current;
+    if (!el || !interactive || !isTextProseBlock) return;
+    const isFocused = document.activeElement === el;
+
+    if (suppressNextDomSyncRef.current && isFocused && pendingCaretRef.current === null) {
+      suppressNextDomSyncRef.current = false;
+      if (getPlainTextFromRuns(domToTextRuns(el, zoom)) === getPlainTextFromRuns(renderedRuns)) {
+        return;
+      }
+    }
+    suppressNextDomSyncRef.current = false;
+
+    if (el.innerHTML !== expectedHtml) {
+      const savedCaret = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
+      el.innerHTML = expectedHtml;
+      if (isFocused && savedCaret !== null) {
+        setCaretCharOffset(el, savedCaret);
+      }
+      pendingCaretRef.current = null;
+    } else if (isFocused && pendingCaretRef.current !== null) {
+      setCaretCharOffset(el, pendingCaretRef.current);
+      pendingCaretRef.current = null;
+    }
+  }, [expectedHtml, interactive, isTextProseBlock, renderedRuns]);
 
   const flowToolbar = isSelected && interactive && (
     <div
@@ -1065,6 +1411,7 @@ const FlowSliceNode: React.FC<{
             fontFamily={block.callout.fontFamily}
             align={block.callout.align}
             lineHeight={block.callout.lineHeight}
+            zoom={zoom}
           />
         )}
       </div>
@@ -1091,6 +1438,7 @@ const FlowSliceNode: React.FC<{
         <TableRenderer
           table={block.table}
           editable={interactive && isSelected}
+          zoom={zoom}
           onCellChange={(r, c, val) => {
             const nextRows = block.table!.rows.map((row, rIdx) =>
               rIdx === r ? row.map((cell, cIdx) => (cIdx === c ? { ...cell, runs: [{ text: val, bold: cell.bold }] } : cell)) : row
@@ -1290,17 +1638,112 @@ const FlowSliceNode: React.FC<{
     );
   }
 
-  // Paragraphe / Titre / Liste (éditable même si le bloc est réparti sur plusieurs pages/colonnes)
-  const canEditInline = interactive && isSelected;
-  const isSplitSlice = !slice.isFirstSlice || !slice.isLastSlice;
-  const firstSliceLine = slice.lines?.[0];
-  const lastSliceLine = slice.lines?.[slice.lines.length - 1];
-  const renderedRuns =
-    slice.isFirstSlice && slice.isLastSlice
-      ? block.runs
-      : firstSliceLine && lastSliceLine
-      ? sliceRunsByCharRange(block.runs, firstSliceLine.charStart, lastSliceLine.charEnd)
-      : block.runs;
+  // Paragraphe / Titre / Liste : saisie directe sur la feuille (sans zone de texte ni encadré)
+  const slicePlainLen = getPlainTextFromRuns(renderedRuns).length;
+
+  const handleEditableInput = () => {
+    const el = editableRef.current;
+    if (!el || !interactive) return;
+    const editedRuns = domToTextRuns(el, zoom);
+    suppressNextDomSyncRef.current = true;
+    if (!isSplitSlice) {
+      onChangeRuns(editedRuns);
+      return;
+    }
+    const prefix = sliceStart > 0 ? sliceRunsByCharRange(block.runs, 0, sliceStart) : [];
+    const suffix = sliceEnd < fullText.length ? sliceRunsByCharRange(block.runs, sliceEnd, fullText.length) : [];
+    const merged = compactRuns([...prefix, ...editedRuns, ...suffix]);
+    onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
+  };
+
+  const handleEditableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!interactive) return;
+    const el = editableRef.current;
+    if (!el) return;
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
+      onSplitAtCaret(sliceStart + caretInSlice);
+      return;
+    }
+
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
+      const absOffset = sliceStart + caretInSlice;
+      const { before, after } = splitRunsAtOffset(block.runs, absOffset);
+      const nextRuns = compactRuns([...before, { text: '\n' }, ...after]);
+      pendingCaretRef.current = caretInSlice + 1;
+      onChangeRuns(nextRuns.length > 0 ? nextRuns : [{ text: '\n' }]);
+      return;
+    }
+
+    if (e.key === 'Backspace') {
+      const sel = window.getSelection();
+      const isCollapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      const rawCaret = getCaretCharOffset(el);
+      const effectiveCaret = rawCaret ?? (slicePlainLen === 0 ? 0 : null);
+      if (isCollapsed && effectiveCaret === 0) {
+        e.preventDefault();
+        if (slice.isFirstSlice) {
+          onMergeWithPrevious();
+        } else if (sliceStart > 0) {
+          onBackspaceAcrossSliceStart(sliceStart);
+        }
+        return;
+      }
+    }
+
+    if (e.key === 'Delete') {
+      const sel = window.getSelection();
+      const isCollapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      const rawCaret = getCaretCharOffset(el);
+      if (isCollapsed && rawCaret !== null && rawCaret >= slicePlainLen && slice.isLastSlice) {
+        e.preventDefault();
+        onMergeWithNext();
+      }
+    }
+  };
+
+  const handleEditablePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!interactive) return;
+    const el = editableRef.current;
+    if (!el) return;
+    const html = e.clipboardData?.getData('text/html') ?? '';
+    const plain = e.clipboardData?.getData('text/plain') ?? '';
+    if (!html.trim() && !plain.trim()) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : plainTextToCleanHtml(plain);
+    const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
+      sectionId: block.sectionId,
+      detectChapters: true,
+      chapterColor: themePrimary,
+    });
+    if (parsed.blocks.length === 0) return;
+
+    const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
+    const absOffset = sliceStart + caretInSlice;
+
+    if (parsed.blocks.length === 1 && parsed.blocks[0].type === 'paragraph') {
+      const pastedRuns = parsed.blocks[0].runs;
+      const insertedLen = getPlainTextFromRuns(pastedRuns).length;
+      if (fullText.length === 0) {
+        pendingCaretRef.current = insertedLen;
+        onChangeRuns(pastedRuns);
+      } else {
+        const { before, after } = splitRunsAtOffset(block.runs, absOffset);
+        const merged = compactRuns([...before, ...pastedRuns, ...after]);
+        pendingCaretRef.current = caretInSlice + insertedLen;
+        onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
+      }
+      return;
+    }
+
+    onPasteBlocksAtCaret(absOffset, parsed.blocks, parsed.chapters);
+  };
 
   return (
     <div
@@ -1310,43 +1753,34 @@ const FlowSliceNode: React.FC<{
         onSelect();
       }}
       style={boxStyle}
-      className={`absolute rounded-xs ${
-        isSelected && interactive ? 'ring-1 ring-blue-500/70 bg-blue-50/20 z-30' : 'hover:bg-blue-50/10'
-      } ${styleDef.borderLeftColor ? 'pl-2.5' : ''}`}
+      className={`absolute ${styleDef.borderLeftColor ? 'pl-2.5' : ''}`}
     >
-      {flowToolbar}
       {slice.isFirstSlice && block.type === 'list-item' && (
-        <span style={{ left: mmToPx(1.5, zoom) }} className="absolute font-bold">
+        <span style={{ left: mmToPx(1.5, zoom) }} className="absolute font-bold select-none pointer-events-none">
           {listMarker || (block.listType === 'decimal' ? '1.' : block.customBullet || '•')}
         </span>
       )}
 
-      {canEditInline ? (
-        <textarea
-          autoFocus={slice.isFirstSlice}
-          value={fullText}
-          rows={Math.max(
-            slice.lines?.length ?? 1,
-            isSplitSlice ? Math.min(8, Math.max(2, Math.ceil(fullText.length / 55))) : 1
-          )}
-          onChange={(e) => onChangeText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              onInsertAfter();
-            } else if (e.key === 'Backspace' && fullText.length === 0) {
-              e.preventDefault();
-              onDeleteEmpty();
-            }
+      {interactive ? (
+        <div
+          ref={editableRef}
+          data-flow-block-id={block.id}
+          contentEditable={!isDrawingMode}
+          suppressContentEditableWarning
+          onFocus={() => onSelect()}
+          onInput={handleEditableInput}
+          onKeyDown={handleEditableKeyDown}
+          onPaste={handleEditablePaste}
+          style={{
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'break-word',
+            textIndent:
+              slice.isFirstSlice ? `${mmToPx(block.firstLineIndentMm ?? styleDef.firstLineIndentMm ?? 0, zoom)}px` : undefined,
+            fontWeight: styleDef.bold ? 700 : undefined,
+            fontStyle: styleDef.italic ? 'italic' : undefined,
+            minHeight: mmToPx(slice.heightMm, zoom),
           }}
-          style={buildInlineRunCss({
-            run: firstRun,
-            styleDef,
-            zoom,
-            align,
-            lineHeight,
-          })}
-          className="w-full bg-transparent outline-none resize-none overflow-hidden p-0 m-0"
+          className="w-full outline-none cursor-text"
         />
       ) : (
         <div
@@ -1359,7 +1793,7 @@ const FlowSliceNode: React.FC<{
             fontStyle: styleDef.italic ? 'italic' : undefined,
           }}
         >
-          {renderedRuns.length > 0 ? renderRunsInline(renderedRuns) : slice.lines?.map((l) => l.text).join('\n') ?? fullText}
+          {renderedRuns.length > 0 ? renderRunsInline(renderedRuns, zoom) : slice.lines?.map((l) => l.text).join('\n') ?? fullText}
         </div>
       )}
     </div>
@@ -1512,9 +1946,9 @@ const CanvasElementNode: React.FC<{
                 className="w-full h-full bg-transparent outline-none resize-none"
               />
             ) : (
-              <div className="whitespace-pre-wrap">
+              <div className="whitespace-pre-wrap break-words w-full">
                 {getPlainTextFromRuns(el.textData.runs).length > 0 ? (
-                  renderRunsInline(el.textData.runs)
+                  renderRunsInline(el.textData.runs, zoom)
                 ) : interactive && selected ? (
                   <span className="no-print text-slate-400 italic opacity-75">Double-cliquez pour saisir…</span>
                 ) : null}
@@ -1583,7 +2017,7 @@ const CanvasElementNode: React.FC<{
                   })}
                   className="absolute inset-2 flex items-center justify-center text-center pointer-events-none"
                 >
-                  {renderRunsInline(el.shapeData.labelRuns)}
+                  {renderRunsInline(el.shapeData.labelRuns, zoom)}
                 </span>
               )
             )}
@@ -1694,6 +2128,7 @@ const CanvasElementNode: React.FC<{
               fontFamily={el.calloutData.fontFamily ?? el.calloutData.runs[0]?.fontFamily}
               align={el.calloutData.align}
               lineHeight={el.calloutData.lineHeight}
+              zoom={zoom}
             />
           )
         )}
@@ -1710,7 +2145,7 @@ const CanvasElementNode: React.FC<{
             }}
             className="w-full h-full overflow-hidden box-border"
           >
-            <TableRenderer table={el.tableData} />
+            <TableRenderer table={el.tableData} zoom={zoom} />
           </div>
         )}
 

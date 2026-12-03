@@ -137,7 +137,20 @@ describe('BookStudio Hybrid Paginator', () => {
     expect(layout.pages.length).toBeGreaterThanOrEqual(4);
     expect(layout.tocEntries.length).toBe(2);
     expect(layout.tocEntries[1].pageIndex).toBeGreaterThan(layout.tocEntries[0].pageIndex);
+    expect(layout.chapterPageMap[doc.chapters[0].id]).toBe(layout.tocEntries[0].pageIndex);
+    expect(layout.chapterPageMap[doc.chapters[1].id]).toBe(layout.tocEntries[1].pageIndex);
     expect(layout.wordCount).toBeGreaterThan(500);
+
+    // Vérifier aussi qu'un chapitre ajouté avec saut de page pointe sur sa vraie page (p. 2+) et non p. 1
+    const base = createBlankDocument('Roman multi-chapitres');
+    const added = addChapterToDocument(base, 'Deuxième chapitre');
+    const addedLayout = paginateDocument(added.doc);
+    expect(addedLayout.pages.length).toBeGreaterThanOrEqual(2);
+    expect(addedLayout.chapterPageMap[added.doc.chapters[0].id]).toBe(0);
+    expect(addedLayout.chapterPageMap[added.chapter.id]).toBe(1);
+    expect(addedLayout.chapterPageMap[added.chapter.id]).toBe(
+      addedLayout.blockPageMap[added.headingBlock.id]
+    );
   });
 
   it('handles 400+ block large books swiftly and preserves standalone graphic pages', () => {

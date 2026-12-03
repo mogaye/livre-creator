@@ -11,7 +11,7 @@ import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
 
-export function renderRunsInline(runs: TextRun[]): React.ReactNode {
+export function renderRunsInline(runs: TextRun[], zoom = 1): React.ReactNode {
   if (!runs || runs.length === 0) return null;
   return runs.map((run, idx) => {
     let text = run.text;
@@ -29,8 +29,8 @@ export function renderRunsInline(runs: TextRun[]): React.ReactNode {
       color: run.color,
       backgroundColor: run.bgColor,
       fontFamily: run.fontFamily,
-      fontSize: run.fontSizePt ? `${run.fontSizePt}pt` : undefined,
-      letterSpacing: run.letterSpacingPt ? `${run.letterSpacingPt}pt` : undefined,
+      fontSize: run.fontSizePt ? `${run.fontSizePt * zoom}pt` : undefined,
+      letterSpacing: run.letterSpacingPt ? `${run.letterSpacingPt * zoom}pt` : undefined,
       fontVariant: run.smallCaps ? 'small-caps' : undefined,
       WebkitTextStroke: run.textOutline ? `0.5px ${run.textOutline}` : undefined,
     };
@@ -305,6 +305,7 @@ export const CalloutCardRenderer: React.FC<{
   fontFamily?: string;
   align?: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
+  zoom?: number;
 }> = ({
   variant,
   title,
@@ -322,6 +323,7 @@ export const CalloutCardRenderer: React.FC<{
   fontFamily,
   align = 'left',
   lineHeight = 1.4,
+  zoom = 1,
 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
@@ -393,7 +395,7 @@ export const CalloutCardRenderer: React.FC<{
         style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
         className="whitespace-pre-wrap overflow-hidden flex-1"
       >
-        {runs.length > 0 ? renderRunsInline(runs) : 'Contenu de l’encadré pédagogique…'}
+        {runs.length > 0 ? renderRunsInline(runs, zoom) : 'Contenu de l’encadré pédagogique…'}
       </div>
     </div>
   );
@@ -445,8 +447,9 @@ export const EquationRenderer: React.FC<{
 export const TableRenderer: React.FC<{
   table: TableData;
   editable?: boolean;
+  zoom?: number;
   onCellChange?: (rowIdx: number, colIdx: number, value: string) => void;
-}> = ({ table, editable = false, onCellChange }) => {
+}> = ({ table, editable = false, zoom = 1, onCellChange }) => {
   const presetHeaderBg: Record<string, string> = {
     simple: '#F8FAFC',
     academic: '#1E3A5F',
@@ -464,8 +467,11 @@ export const TableRenderer: React.FC<{
 
   return (
     <table
-      className="w-full h-full border-collapse text-[9.5pt]"
-      style={{ borderColor: table.borderColor || '#CBD5E1' }}
+      className="w-full h-full border-collapse"
+      style={{
+        borderColor: table.borderColor || '#CBD5E1',
+        fontSize: `${9.5 * zoom}pt`,
+      }}
     >
       <tbody>
         {table.rows.map((row, rIdx) => {
@@ -496,7 +502,7 @@ export const TableRenderer: React.FC<{
                         table.preset === 'minimal'
                           ? `1.5px solid ${isHeader ? '#0F172A' : '#E2E8F0'}`
                           : undefined,
-                      padding: `${table.cellPaddingMm}mm`,
+                      padding: `${table.cellPaddingMm * zoom}mm`,
                       textAlign: cell.align ?? 'left',
                       fontWeight: isHeader || cell.bold ? 600 : 400,
                     }}
@@ -509,7 +515,7 @@ export const TableRenderer: React.FC<{
                         className="w-full bg-transparent outline-none focus:ring-1 focus:ring-blue-400 rounded px-0.5"
                       />
                     ) : (
-                      <div className="min-h-[1.2em]">{renderRunsInline(cell.runs)}</div>
+                      <div className="min-h-[1.2em]">{renderRunsInline(cell.runs, zoom)}</div>
                     )}
                   </td>
                 );
