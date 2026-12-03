@@ -80,6 +80,30 @@ export function getPlainTextFromRuns(runs: TextRun[]): string {
   return runs.map((r) => r.text).join('');
 }
 
+export function sliceRunsByCharRange(runs: TextRun[], start: number, end: number): TextRun[] {
+  if (end <= start) return [];
+  const out: TextRun[] = [];
+  let cursor = 0;
+
+  for (const run of runs) {
+    const len = run.text.length;
+    const runStart = cursor;
+    const runEnd = cursor + len;
+    cursor = runEnd;
+
+    if (runEnd <= start || runStart >= end) continue;
+
+    const sliceStart = Math.max(0, start - runStart);
+    const sliceEnd = Math.min(len, end - runStart);
+    const text = run.text.slice(sliceStart, sliceEnd);
+    if (text.length > 0) {
+      out.push({ ...run, text });
+    }
+  }
+
+  return out;
+}
+
 export function wrapTextToLines(
   text: string,
   widthMm: number,

@@ -9,6 +9,7 @@ import type {
 } from '../../core/model/types';
 import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
+import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
 
 export function renderRunsInline(runs: TextRun[]): React.ReactNode {
   if (!runs || runs.length === 0) return null;
@@ -809,3 +810,61 @@ export const BarcodeSvgRenderer: React.FC<{ isbn: string; price?: string; showTe
     </div>
   );
 };
+
+export const IconElementRenderer: React.FC<{
+  name: string;
+  color?: string;
+  strokeWidth?: number;
+  fillColor?: string;
+  fillOpacity?: number;
+  strokeColor?: string;
+  strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadiusPx?: number;
+  flipX?: boolean;
+  flipY?: boolean;
+}> = ({
+  name,
+  color = '#2E6F40',
+  strokeWidth = 2,
+  fillColor = 'transparent',
+  fillOpacity = 1,
+  strokeColor = 'transparent',
+  strokeWidthPt = 0,
+  strokeStyle = 'solid',
+  borderRadiusPx = 0,
+  flipX = false,
+  flipY = false,
+}) => {
+  const IconComp = getLucideIconComponent(name);
+  const hasFill = Boolean(fillColor && fillColor !== 'transparent' && fillOpacity > 0);
+  const hasBorder = Boolean(strokeColor && strokeColor !== 'transparent' && strokeWidthPt > 0);
+  const flipTransform =
+    flipX || flipY ? [flipX ? 'scaleX(-1)' : '', flipY ? 'scaleY(-1)' : ''].filter(Boolean).join(' ') : undefined;
+
+  return (
+    <div
+      style={{
+        backgroundColor: hasFill ? colorWithOpacity(fillColor, fillOpacity, 'transparent') : 'transparent',
+        border: hasBorder
+          ? `${strokeWidthPt * 1.33}px ${strokeStyle === 'dashed' ? 'dashed' : strokeStyle === 'dotted' ? 'dotted' : 'solid'} ${strokeColor}`
+          : 'none',
+        borderRadius: borderRadiusPx ? `${borderRadiusPx}px` : undefined,
+        padding: hasFill || hasBorder ? '16%' : '0',
+      }}
+      className="w-full h-full flex items-center justify-center box-border overflow-hidden"
+    >
+      <div
+        style={{ transform: flipTransform }}
+        className="w-full h-full flex items-center justify-center"
+      >
+        <IconComp
+          color={color}
+          strokeWidth={strokeWidth}
+          className="w-full h-full"
+        />
+      </div>
+    </div>
+  );
+};
+

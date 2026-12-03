@@ -30,6 +30,8 @@ import {
   PROJECT_TEMPLATES,
 } from '../templates/templates';
 import { BOOK_TYPE_PROFILES, getBookTypeProfile } from '../editorial/bookTypeProfiles';
+import { ICON_CATALOG_COUNT, filterIcons } from '../editorial/iconLibrary';
+import { exportDocumentToPptxBlob } from '../export/pptxExporter';
 import { exportDocumentToPdfBytes, toWinAnsiSafe } from '../export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../export/docxExporter';
 import { csvToBookDocument, markdownOrTextToBookDocument } from '../import/documentImporter';
@@ -455,5 +457,77 @@ describe('BookStudio Adaptive Book-Type Profiles', () => {
     expect(school.aiActions).toContain('create-exercise');
     expect(school.aiActions).toContain('create-revision-sheet');
   });
+
+  it('exposes more than 500 color-modifiable vector icons with French search and PDF/PPTX export', async () => {
+    expect(ICON_CATALOG_COUNT).toBeGreaterThan(500);
+    const pencilMatches = filterIcons('crayon', 'all');
+    expect(pencilMatches.some((i) => i.name === 'Pencil')).toBe(true);
+    const scienceMatches = filterIcons('chimie', 'sciences');
+    expect(scienceMatches.length).toBeGreaterThan(0);
+
+    const doc = createPureBlankDocument('Test Icônes');
+    doc.elements.push(
+      {
+        id: createId('ico'),
+        pageIndex: 0,
+        pageId: 'page-1',
+        type: 'icon',
+        layerName: 'Icône Pencil',
+        xMm: 20,
+        yMm: 25,
+        widthMm: 10,
+        heightMm: 10,
+        rotationDeg: 0,
+        zIndex: 1,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'in-front',
+        anchorType: 'page',
+        fillColor: 'transparent',
+        strokeColor: 'transparent',
+        strokeWidthPt: 0,
+        iconData: { name: 'Pencil', color: '#2E6F40', strokeWidth: 2 },
+      },
+      {
+        id: createId('ico'),
+        pageIndex: 0,
+        pageId: 'page-1',
+        type: 'icon',
+        layerName: 'Icône Sun',
+        xMm: 40,
+        yMm: 25,
+        widthMm: 14,
+        heightMm: 14,
+        rotationDeg: 0,
+        zIndex: 2,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        wrapMode: 'in-front',
+        anchorType: 'page',
+        fillColor: '#FEF3C7',
+        fillOpacity: 1,
+        strokeColor: '#D97706',
+        strokeWidthPt: 1,
+        borderRadiusMm: 99,
+        iconData: { name: 'Sun', color: '#D97706', strokeWidth: 2.25 },
+      }
+    );
+
+    const pdfBytes = await exportDocumentToPdfBytes(doc, {
+      preset: 'standard',
+      includeCover: false,
+      includeCropMarks: false,
+      includeBleed: false,
+      includeClickableToc: false,
+    });
+    expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe('%PDF-');
+    expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+
+    const pptxBlob = await exportDocumentToPptxBlob(doc);
+    expect(pptxBlob.size).toBeGreaterThan(1000);
+  });
 });
+
 

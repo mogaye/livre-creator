@@ -382,4 +382,82 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   });
+
+  it('provides >500 modifiable-color icons in Insertion, inserts an icon onto the page, and updates its color in RightInspector', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+
+    const leftPanel = container.querySelector('aside');
+    expect(leftPanel?.textContent).toContain('Icônes d’illustration');
+    const countMatch = leftPanel?.textContent?.match(/Icônes d’illustration\s*\((\d+)\)/);
+    expect(countMatch).not.toBeNull();
+    expect(Number(countMatch![1])).toBeGreaterThan(500);
+
+    const swatchRed = container.querySelector('button[aria-label="Couleur Rouge"]') as HTMLButtonElement | null;
+    expect(swatchRed).not.toBeNull();
+    await act(async () => {
+      swatchRed!.click();
+    });
+
+    const searchInput = container.querySelector('input[aria-label="Rechercher une icône"]') as HTMLInputElement | null;
+    expect(searchInput).not.toBeNull();
+    const setInputValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    await act(async () => {
+      setInputValue(searchInput!, 'crayon');
+    });
+
+    const pencilBtn = container.querySelector('button[aria-label="Insérer l\'icône Pencil"]') as HTMLButtonElement | null;
+    expect(pencilBtn).not.toBeNull();
+    expect(pencilBtn!.querySelector('svg')?.getAttribute('stroke')).toBe('#DC2626');
+
+    await act(async () => {
+      pencilBtn!.click();
+    });
+
+    const pageSheet = container.querySelector('.bs-page-sheet');
+    expect(pageSheet).not.toBeNull();
+    expect(pageSheet!.querySelector('svg.lucide-pencil')?.getAttribute('stroke')).toBe('#DC2626');
+
+    // Modifier la couleur depuis l'inspecteur droit
+    const applyCobalt = container.querySelector('button[aria-label="Appliquer couleur Bleu cobalt"]') as HTMLButtonElement | null;
+    expect(applyCobalt).not.toBeNull();
+    await act(async () => {
+      applyCobalt!.click();
+    });
+    expect(pageSheet!.querySelector('svg.lucide-pencil')?.getAttribute('stroke')).toBe('#2563EB');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+

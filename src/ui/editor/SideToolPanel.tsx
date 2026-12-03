@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignJustify,
@@ -11,6 +11,8 @@ import {
   BookMarked,
   BookmarkPlus,
   BookOpenCheck,
+  ChevronLeft,
+  ChevronRight,
   Columns,
   Copy,
   Eraser,
@@ -102,6 +104,16 @@ import { parseCsvRows } from '../../core/import/documentImporter';
 import { useBookStudio } from '../../state/useBookStudio';
 import { ShapeSvgRenderer } from '../components/ElementRenderers';
 import { FontSelect } from '../components/FontSelect';
+import {
+  filterIcons,
+  formatIconDisplayName,
+  getLucideIconComponent,
+  ICON_CATALOG_COUNT,
+  ICON_CATEGORIES,
+  ICON_COLOR_SWATCHES,
+  type IconCategoryId,
+  type IconName,
+} from '../../core/editorial/iconLibrary';
 
 const SHAPE_GALLERY: { kind: ShapeKind; label: string; group: string }[] = [
   { kind: 'rectangle', label: 'Rectangle', group: 'Simples' },
@@ -231,6 +243,20 @@ export const SideToolPanel: React.FC = () => {
   const [insertCalloutInline, setInsertCalloutInline] = useState(false);
   const [showNewChapterForm, setShowNewChapterForm] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('Nouveau Chapitre');
+  const [iconSearch, setIconSearch] = useState('');
+  const [iconCategory, setIconCategory] = useState<IconCategoryId>('all');
+  const [iconColor, setIconColor] = useState('#2E6F40');
+  const [iconSizeMm, setIconSizeMm] = useState(10);
+  const [iconPage, setIconPage] = useState(0);
+
+  const ICONS_PER_PAGE = 48;
+  const filteredIcons = useMemo(() => filterIcons(iconSearch, iconCategory), [iconSearch, iconCategory]);
+  const totalIconPages = Math.max(1, Math.ceil(filteredIcons.length / ICONS_PER_PAGE));
+  const safeIconPage = Math.min(iconPage, totalIconPages - 1);
+  const visibleIcons = useMemo(
+    () => filteredIcons.slice(safeIconPage * ICONS_PER_PAGE, (safeIconPage + 1) * ICONS_PER_PAGE),
+    [filteredIcons, safeIconPage]
+  );
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
@@ -302,6 +328,40 @@ export const SideToolPanel: React.FC = () => {
       shapeData: { shapeKind: kind, labelRuns: [] },
     };
     addCanvasElement(el, `Insertion forme ${label}`);
+  };
+
+  const insertIconElement = (name: IconName) => {
+    const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
+    const size = Math.max(4, Math.min(80, iconSizeMm));
+    const displayName = formatIconDisplayName(name);
+    const el: CanvasElement = {
+      id: createId('ico'),
+      pageIndex: activePageIndex,
+      pageId,
+      type: 'icon',
+      layerName: `Icône ${displayName}`,
+      xMm: 24 + (pageElemCount % 6) * 14,
+      yMm: 40 + Math.floor(pageElemCount / 6) * 14,
+      widthMm: size,
+      heightMm: size,
+      rotationDeg: 0,
+      zIndex: doc.elements.length + 1,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      wrapMode: 'in-front',
+      anchorType: 'page',
+      fillColor: 'transparent',
+      strokeColor: 'transparent',
+      strokeWidthPt: 0,
+      borderRadiusMm: 0,
+      iconData: {
+        name,
+        color: iconColor,
+        strokeWidth: 2,
+      },
+    };
+    addCanvasElement(el, `Insertion icône ${displayName}`);
   };
 
   const insertCalloutElement = (variant: CalloutVariant) => {
@@ -1201,6 +1261,141 @@ export const SideToolPanel: React.FC = () => {
               </div>
             </SideSection>
           )}
+
+          <SideSection title={`Icônes d’illustration (${ICON_CATALOG_COUNT})`}>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <label className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[var(--bs-muted)] shrink-0">Couleur</span>
+                  <input
+                    type="color"
+                    aria-label="Couleur de l'icône à insérer"
+                    value={iconColor}
+                    onChange={(e) => setIconColor(e.target.value)}
+                    className="w-6 h-5 border-0 bg-transparent cursor-pointer shrink-0"
+                  />
+                </label>
+                <div className="flex items-center gap-1 shrink-0" title="Taille d'insertion (mm)">
+                  {([6, 10, 16] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setIconSizeMm(sz)}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition ${
+                        iconSizeMm === sz
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[var(--bs-text)]'
+                      }`}
+                    >
+                      {sz}mm
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {ICON_COLOR_SWATCHES.map((sw) => (
+                  <button
+                    key={sw.color}
+                    type="button"
+                    title={sw.label}
+                    aria-label={`Couleur ${sw.label}`}
+                    onClick={() => setIconColor(sw.color)}
+                    style={{ backgroundColor: sw.color }}
+                    className={`w-4 h-4 rounded-full border transition ${
+                      iconColor.toLowerCase() === sw.color.toLowerCase()
+                        ? 'ring-2 ring-blue-500 ring-offset-1 border-white scale-110'
+                        : 'border-black/15 hover:scale-110'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <input
+                type="search"
+                aria-label="Rechercher une icône"
+                value={iconSearch}
+                onChange={(e) => {
+                  setIconSearch(e.target.value);
+                  setIconPage(0);
+                }}
+                placeholder="Rechercher (crayon, science, flèche…)"
+                className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none focus:border-blue-500"
+              />
+
+              <select
+                aria-label="Catégorie d'icônes"
+                value={iconCategory}
+                onChange={(e) => {
+                  setIconCategory(e.target.value as IconCategoryId);
+                  setIconPage(0);
+                }}
+                className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none"
+              >
+                {ICON_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.id === 'all' ? `${cat.label} (${ICON_CATALOG_COUNT})` : cat.label}
+                  </option>
+                ))}
+              </select>
+
+              {visibleIcons.length === 0 ? (
+                <div className="py-4 text-center text-[11px] text-[var(--bs-muted)] border border-dashed border-[var(--bs-border)] rounded-lg">
+                  Aucune icône trouvée pour « {iconSearch} ».
+                </div>
+              ) : (
+                <div
+                  role="grid"
+                  aria-label="Catalogue d'icônes d'illustration"
+                  className="grid grid-cols-6 gap-1 max-h-52 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
+                >
+                  {visibleIcons.map((entry) => {
+                    const IconComp = getLucideIconComponent(entry.name);
+                    const displayName = formatIconDisplayName(entry.name);
+                    return (
+                      <button
+                        key={entry.name}
+                        type="button"
+                        title={`Insérer : ${displayName}`}
+                        aria-label={`Insérer l'icône ${entry.name}`}
+                        onClick={() => insertIconElement(entry.name)}
+                        className="aspect-square rounded-md border border-transparent hover:border-blue-500 hover:bg-[var(--bs-surface)] flex items-center justify-center p-1.5 transition"
+                      >
+                        <IconComp className="w-4 h-4 shrink-0" color={iconColor} strokeWidth={2} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-1 text-[10.5px] text-[var(--bs-muted)]">
+                <span className="truncate">{filteredIcons.length} icônes</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Page d'icônes précédente"
+                    disabled={safeIconPage === 0}
+                    onClick={() => setIconPage((p) => Math.max(0, p - 1))}
+                    className="p-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] disabled:opacity-35"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="tabular-nums font-medium text-[var(--bs-text)]">
+                    {safeIconPage + 1}/{totalIconPages}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Page d'icônes suivante"
+                    disabled={safeIconPage >= totalIconPages - 1}
+                    onClick={() => setIconPage((p) => Math.min(totalIconPages - 1, p + 1))}
+                    className="p-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </SideSection>
 
           {(showAllTools || blkCfg.showLiteraryInserts) && (
             <SideSection title="Éléments littéraires">

@@ -4,6 +4,7 @@ import { getPlainTextFromRuns, paginateDocument } from '../layout/paginator';
 import { CALLOUT_PRESETS } from '../model/defaults';
 import { computeListMarkersMap } from '../editorial/editorialTools';
 import { getThemeById } from '../themes/themes';
+import { renderIconSvgMarkup } from '../editorial/iconSvgExtractor';
 
 export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob> {
   const pptx = new PptxGenJS();
@@ -213,6 +214,66 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
             color: '0F172A',
           }
         );
+      } else if (el.type === 'icon' && el.iconData) {
+        const iconColor = el.iconData.color || '#2E6F40';
+        const svgMarkup = renderIconSvgMarkup(
+          el.iconData.name,
+          iconColor,
+          el.iconData.strokeWidth ?? 2
+        );
+        let pngDataUrl: string | null = null;
+        if (
+          typeof document !== 'undefined' &&
+          typeof Image !== 'undefined' &&
+          !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+        ) {
+          try {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              canvas.width = 192;
+              canvas.height = 192;
+              const bytes = new TextEncoder().encode(svgMarkup);
+              let bin = '';
+              for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+              const svgUrl = `data:image/svg+xml;base64,${btoa(bin)}`;
+              pngDataUrl = await new Promise<string | null>((resolve) => {
+                const img = new Image();
+                const timer = setTimeout(() => resolve(null), 300);
+                img.onload = () => {
+                  clearTimeout(timer);
+                  ctx.drawImage(img, 0, 0, 192, 192);
+                  resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = () => {
+                  clearTimeout(timer);
+                  resolve(null);
+                };
+                img.src = svgUrl;
+              });
+            }
+          } catch {
+            pngDataUrl = null;
+          }
+        }
+        if (pngDataUrl) {
+          slide.addImage({
+            data: pngDataUrl,
+            x: toInX(el.xMm),
+            y: toInY(el.yMm),
+            w: toInW(el.widthMm),
+            h: toInH(el.heightMm),
+          });
+        } else {
+          slide.addShape(pptx.ShapeType.ellipse, {
+            x: toInX(el.xMm),
+            y: toInY(el.yMm),
+            w: toInW(el.widthMm),
+            h: toInH(el.heightMm),
+            fill: { color: (el.fillColor && el.fillColor !== 'transparent' ? el.fillColor : 'FFFFFF').replace('#', '') },
+            line: { color: iconColor.replace('#', ''), pt: el.iconData.strokeWidth ?? 2 },
+          });
+        }
       }
     }
   }

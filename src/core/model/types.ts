@@ -392,7 +392,8 @@ export type CanvasElementType =
   | 'chart'
   | 'drawing'
   | 'equation'
-  | 'barcode';
+  | 'barcode'
+  | 'icon';
 
 export interface ElementAnimation {
   effect: 'none' | 'fade' | 'slide-up' | 'slide-left' | 'zoom';
@@ -483,6 +484,11 @@ export interface CanvasElement {
     isbn: string;
     price?: string;
     showText: boolean;
+  };
+  iconData?: {
+    name: string;
+    color: string;
+    strokeWidth?: number;
   };
 }
 

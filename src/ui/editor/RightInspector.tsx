@@ -47,6 +47,21 @@ import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import { useBookStudio } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
+import {
+  filterIcons,
+  formatIconDisplayName,
+  getLucideIconComponent,
+  ICON_COLOR_SWATCHES,
+} from '../../core/editorial/iconLibrary';
+
+function tintHexWithWhite(hex: string, whiteRatio = 0.86): string {
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#EFF6FF';
+  const r = Math.round(Number.parseInt(clean.slice(0, 2), 16) * (1 - whiteRatio) + 255 * whiteRatio);
+  const g = Math.round(Number.parseInt(clean.slice(2, 4), 16) * (1 - whiteRatio) + 255 * whiteRatio);
+  const b = Math.round(Number.parseInt(clean.slice(4, 6), 16) * (1 - whiteRatio) + 255 * whiteRatio);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
 
 const RIGHT_TABS = [
   { id: 'properties', label: 'Propriétés', icon: Sliders },
@@ -139,6 +154,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
 
   const [editingStyleId, setEditingStyleId] = useState<string>('body');
   const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null);
+  const [iconSwapQuery, setIconSwapQuery] = useState('');
+  const swapCandidates = useMemo(() => filterIcons(iconSwapQuery, 'all').slice(0, 18), [iconSwapQuery]);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
@@ -264,8 +281,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           onChange={(e) => {
                             const val = Number(e.target.value);
                             if (!Number.isFinite(val)) return;
+                            const minW = selectedElement.type === 'icon' ? 3 : 8;
+                            const minH = selectedElement.type === 'icon' ? 3 : 6;
                             const clamped =
-                              key === 'widthMm' ? Math.max(8, val) : key === 'heightMm' ? Math.max(6, val) : val;
+                              key === 'widthMm' ? Math.max(minW, val) : key === 'heightMm' ? Math.max(minH, val) : val;
                             updateCanvasElement(selectedElement.id, { [key]: clamped }, `Modifier ${lbl}`);
                           }}
                           className="w-14 text-right bg-transparent outline-none font-semibold"
@@ -1470,6 +1489,210 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           className="w-10 text-right bg-transparent outline-none font-semibold"
                         />
                       </label>
+                    </div>
+                  </div>
+                )}
+
+                {selectedElement.type === 'icon' && selectedElement.iconData && (
+                  <div className="space-y-2.5 border-t border-[var(--bs-border)] pt-2">
+                    <div className="flex items-center justify-between">
+                      <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Icône vectorielle</div>
+                      <span className="text-[10px] font-mono text-[var(--bs-muted)]">
+                        {selectedElement.iconData.color.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <div className="p-2 rounded-lg border border-[var(--bs-border)] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Couleur de l’icône</span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="color"
+                            aria-label="Couleur de l'icône sélectionnée"
+                            value={selectedElement.iconData.color || '#2E6F40'}
+                            onChange={(e) =>
+                              updateCanvasElement(
+                                selectedElement.id,
+                                {
+                                  iconData: {
+                                    ...selectedElement.iconData!,
+                                    color: e.target.value,
+                                  },
+                                },
+                                'Couleur icône'
+                              )
+                            }
+                            className="w-7 h-6 border-0 bg-transparent cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ICON_COLOR_SWATCHES.map((sw) => (
+                          <button
+                            key={sw.color}
+                            type="button"
+                            title={sw.label}
+                            aria-label={`Appliquer couleur ${sw.label}`}
+                            onClick={() =>
+                              updateCanvasElement(
+                                selectedElement.id,
+                                {
+                                  iconData: {
+                                    ...selectedElement.iconData!,
+                                    color: sw.color,
+                                  },
+                                },
+                                `Couleur icône ${sw.label}`
+                              )
+                            }
+                            style={{ backgroundColor: sw.color }}
+                            className={`w-4 h-4 rounded-full border transition ${
+                              selectedElement.iconData!.color.toLowerCase() === sw.color.toLowerCase()
+                                ? 'ring-2 ring-blue-500 ring-offset-1 border-white scale-110'
+                                : 'border-black/15 hover:scale-110'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="block p-2 rounded-lg border border-[var(--bs-border)] space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span>Épaisseur du trait</span>
+                        <span className="font-semibold text-blue-600">
+                          {(selectedElement.iconData.strokeWidth ?? 2).toFixed(2).replace(/\.00$/, '')}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Épaisseur du trait de l'icône"
+                        min={1}
+                        max={3.5}
+                        step={0.25}
+                        value={selectedElement.iconData.strokeWidth ?? 2}
+                        onChange={(e) =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              iconData: {
+                                ...selectedElement.iconData!,
+                                strokeWidth: Number(e.target.value),
+                              },
+                            },
+                            'Épaisseur icône'
+                          )
+                        }
+                        className="w-full cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-3 gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              fillColor: 'transparent',
+                              strokeColor: 'transparent',
+                              strokeWidthPt: 0,
+                              borderRadiusMm: 0,
+                            },
+                            'Icône sans fond'
+                          )
+                        }
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      >
+                        Icône nue
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              fillColor: tintHexWithWhite(selectedElement.iconData!.color, 0.86),
+                              fillOpacity: 1,
+                              strokeColor: 'transparent',
+                              strokeWidthPt: 0,
+                              borderRadiusMm: 99,
+                            },
+                            'Pastille ronde'
+                          )
+                        }
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      >
+                        Pastille ronde
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              fillColor: tintHexWithWhite(selectedElement.iconData!.color, 0.88),
+                              fillOpacity: 1,
+                              strokeColor: selectedElement.iconData!.color,
+                              strokeWidthPt: 1,
+                              borderRadiusMm: 2.5,
+                            },
+                            'Badge encadré'
+                          )
+                        }
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      >
+                        Badge carré
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[10.5px] font-semibold text-[var(--bs-muted)]">Remplacer l’icône</div>
+                      <input
+                        type="search"
+                        aria-label="Rechercher une icône de remplacement"
+                        value={iconSwapQuery}
+                        onChange={(e) => setIconSwapQuery(e.target.value)}
+                        placeholder="Filtrer (livre, étoile, flèche…)"
+                        className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+                      />
+                      <div className="grid grid-cols-6 gap-1">
+                        {swapCandidates.map((entry) => {
+                          const IconComp = getLucideIconComponent(entry.name);
+                          const isCurrent = selectedElement.iconData!.name === entry.name;
+                          return (
+                            <button
+                              key={entry.name}
+                              type="button"
+                              title={formatIconDisplayName(entry.name)}
+                              aria-label={`Remplacer par ${entry.name}`}
+                              onClick={() =>
+                                updateCanvasElement(
+                                  selectedElement.id,
+                                  {
+                                    layerName: `Icône ${formatIconDisplayName(entry.name)}`,
+                                    iconData: {
+                                      ...selectedElement.iconData!,
+                                      name: entry.name,
+                                    },
+                                  },
+                                  `Changer icône ${entry.name}`
+                                )
+                              }
+                              className={`aspect-square rounded border flex items-center justify-center p-1 transition ${
+                                isCurrent
+                                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40'
+                                  : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500'
+                              }`}
+                            >
+                              <IconComp
+                                className="w-3.5 h-3.5"
+                                color={selectedElement.iconData!.color || '#2E6F40'}
+                                strokeWidth={selectedElement.iconData!.strokeWidth ?? 2}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}

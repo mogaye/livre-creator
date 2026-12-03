@@ -8,6 +8,7 @@ import type {
 } from '../../core/model/types';
 import {
   getPlainTextFromRuns,
+  sliceRunsByCharRange,
   type PlacedBlockSlice,
   type ProjectedPage,
 } from '../../core/layout/paginator';
@@ -28,6 +29,7 @@ import {
   CalloutCardRenderer,
   ChartSvgRenderer,
   EquationRenderer,
+  IconElementRenderer,
   ShapeSvgRenderer,
   TableRenderer,
   colorWithOpacity,
@@ -240,15 +242,17 @@ export const PageSurface: React.FC<{
       const dy = pxToMm(ev.clientY - startY, zoom);
       let { x, y, w, h } = orig;
 
-      if (handle.includes('e')) w = Math.max(8, orig.w + dx);
-      if (handle.includes('s')) h = Math.max(6, orig.h + dy);
+      const minW = el.type === 'icon' ? 3 : 8;
+      const minH = el.type === 'icon' ? 3 : 6;
+      if (handle.includes('e')) w = Math.max(minW, orig.w + dx);
+      if (handle.includes('s')) h = Math.max(minH, orig.h + dy);
       if (handle.includes('w')) {
-        const nw = Math.max(8, orig.w - dx);
+        const nw = Math.max(minW, orig.w - dx);
         x = orig.x + (orig.w - nw);
         w = nw;
       }
       if (handle.includes('n')) {
-        const nh = Math.max(6, orig.h - dy);
+        const nh = Math.max(minH, orig.h - dy);
         y = orig.y + (orig.h - nh);
         h = nh;
       }
@@ -1289,7 +1293,14 @@ const FlowSliceNode: React.FC<{
   // Paragraphe / Titre / Liste (éditable même si le bloc est réparti sur plusieurs pages/colonnes)
   const canEditInline = interactive && isSelected;
   const isSplitSlice = !slice.isFirstSlice || !slice.isLastSlice;
-  const lineText = slice.lines?.map((l) => l.text).join(' ') ?? fullText;
+  const firstSliceLine = slice.lines?.[0];
+  const lastSliceLine = slice.lines?.[slice.lines.length - 1];
+  const renderedRuns =
+    slice.isFirstSlice && slice.isLastSlice
+      ? block.runs
+      : firstSliceLine && lastSliceLine
+      ? sliceRunsByCharRange(block.runs, firstSliceLine.charStart, lastSliceLine.charEnd)
+      : block.runs;
 
   return (
     <div
@@ -1340,13 +1351,15 @@ const FlowSliceNode: React.FC<{
       ) : (
         <div
           style={{
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'break-word',
             textIndent:
               slice.isFirstSlice ? `${mmToPx(block.firstLineIndentMm ?? styleDef.firstLineIndentMm ?? 0, zoom)}px` : undefined,
             fontWeight: styleDef.bold ? 700 : undefined,
             fontStyle: styleDef.italic ? 'italic' : undefined,
           }}
         >
-          {slice.isFirstSlice && slice.isLastSlice ? renderRunsInline(block.runs) : lineText}
+          {renderedRuns.length > 0 ? renderRunsInline(renderedRuns) : slice.lines?.map((l) => l.text).join('\n') ?? fullText}
         </div>
       )}
     </div>
@@ -1432,11 +1445,11 @@ const CanvasElementNode: React.FC<{
         style={{
           opacity: el.opacity ?? 1,
           filter:
-            el.shadow && (el.type === 'shape' || el.type === 'drawing')
+            el.shadow && (el.type === 'shape' || el.type === 'drawing' || (el.type === 'icon' && (!el.fillColor || el.fillColor === 'transparent')))
               ? `drop-shadow(${el.shadow.offsetX}px ${el.shadow.offsetY}px ${Math.round(el.shadow.blur / 2)}px ${el.shadow.color})`
               : undefined,
           boxShadow:
-            el.shadow && el.type !== 'shape' && el.type !== 'drawing'
+            el.shadow && el.type !== 'shape' && el.type !== 'drawing' && !(el.type === 'icon' && (!el.fillColor || el.fillColor === 'transparent'))
               ? `${el.shadow.offsetX}px ${el.shadow.offsetY}px ${el.shadow.blur}px ${el.shadow.color}`
               : undefined,
           borderRadius:
@@ -1778,6 +1791,22 @@ const CanvasElementNode: React.FC<{
 
         {el.type === 'barcode' && el.barcodeData && (
           <BarcodeSvgRenderer isbn={el.barcodeData.isbn} price={el.barcodeData.price} showText={el.barcodeData.showText} />
+        )}
+
+        {el.type === 'icon' && el.iconData && (
+          <IconElementRenderer
+            name={el.iconData.name}
+            color={el.iconData.color}
+            strokeWidth={el.iconData.strokeWidth ?? 2}
+            fillColor={el.fillColor}
+            fillOpacity={el.fillOpacity ?? 1}
+            strokeColor={el.strokeColor}
+            strokeWidthPt={el.strokeWidthPt}
+            strokeStyle={el.strokeStyle}
+            borderRadiusPx={el.borderRadiusMm !== undefined ? mmToPx(el.borderRadiusMm, zoom) : 0}
+            flipX={el.flipX}
+            flipY={el.flipY}
+          />
         )}
       </div>
 

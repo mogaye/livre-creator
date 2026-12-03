@@ -1,4 +1,5 @@
 import {
+  LineCapStyle,
   PDFArray,
   PDFDocument,
   PDFName,
@@ -16,7 +17,7 @@ import type {
   CoverLayoutKind,
   FlowBlock,
 } from '../model/types';
-import { getPlainTextFromRuns, paginateDocument, wrapTextToLines } from '../layout/paginator';
+import { getPlainTextFromRuns, paginateDocument, sliceRunsByCharRange, wrapTextToLines } from '../layout/paginator';
 import { calculateSpineWidthMm, mmToPt, ptToMm } from '../layout/units';
 import { CALLOUT_PRESETS } from '../model/defaults';
 import {
@@ -31,6 +32,7 @@ import {
   resolveTocEntriesForDocument,
 } from '../editorial/coverPresets';
 import { base64ToBytes } from '../import/pdfBookAnalyzer';
+import { extractIconSvgPaths } from '../editorial/iconSvgExtractor';
 
 export type PdfExportPreset = 'standard' | 'print' | 'web' | 'compressed';
 
@@ -1504,46 +1506,85 @@ export async function exportDocumentToPdfBytes(
           continue;
         }
 
-        const bold = Boolean(style.bold || blk.runs[0]?.bold || blk.type === 'heading');
-        const italic = Boolean(style.italic || blk.runs[0]?.italic);
-        const font = pickFont(blk.runs[0]?.fontFamily || style.fontFamily, bold, italic, fonts);
-        const textColor = hexToRgb(blk.runs[0]?.color || style.color, '#1E293B');
         const align = blk.align ?? style.align ?? 'left';
         const lines = slice.lines ?? [{ text: getPlainTextFromRuns(blk.runs), charStart: 0, charEnd: 0 }];
         const indentLeft = (blk.leftIndentMm ?? 0) + (blk.type === 'list-item' ? 6 : 0);
 
         lines.forEach((ln, idx) => {
-          const lineText = toWinAnsiSafe(ln.text);
-          if (!lineText) return;
+          const linePlain = toWinAnsiSafe(ln.text);
+          if (!linePlain) return;
           const lineYMm = slice.yMm + ptToMm(fontSizePt) + idx * lineHeightMm;
+          const baseLineY = toPdfYTop(lineYMm);
           const firstIndent = idx === 0 && slice.isFirstSlice ? (blk.firstLineIndentMm ?? style.firstLineIndentMm ?? 0) : 0;
-          let xPt = toPdfX(slice.xMm + indentLeft + firstIndent);
-          const tw = font.widthOfTextAtSize(lineText, fontSizePt);
+
+          const lineRuns =
+            ln.charEnd > ln.charStart
+              ? sliceRunsByCharRange(blk.runs, ln.charStart, ln.charEnd)
+              : blk.runs;
+          const segments = (lineRuns.length > 0 ? lineRuns : [{ text: ln.text }]).map((seg) => {
+            const segBold = Boolean(style.bold || seg.bold || blk.type === 'heading');
+            const segItalic = Boolean(style.italic || seg.italic);
+            const segFont = pickFont(seg.fontFamily || style.fontFamily, segBold, segItalic, fonts);
+            const segSize = seg.fontSizePt ?? fontSizePt;
+            const segTxt = toWinAnsiSafe(seg.text.replace(/\n/g, ''));
+            const segWidth = segTxt ? segFont.widthOfTextAtSize(segTxt, segSize) : 0;
+            return {
+              seg,
+              segFont,
+              segSize,
+              segTxt,
+              segWidth,
+              segColor: hexToRgb(seg.color || style.color, '#1E293B'),
+            };
+          });
+
+          const totalTw = segments.reduce((acc, s) => acc + s.segWidth, 0);
+          let curX = toPdfX(slice.xMm + indentLeft + firstIndent);
           const maxW = mmToPt(slice.widthMm - indentLeft);
           if (align === 'center') {
-            xPt = toPdfX(slice.xMm + indentLeft) + Math.max(0, (maxW - tw) / 2);
+            curX = toPdfX(slice.xMm + indentLeft) + Math.max(0, (maxW - totalTw) / 2);
           } else if (align === 'right') {
-            xPt = toPdfX(slice.xMm + indentLeft) + Math.max(0, maxW - tw);
+            curX = toPdfX(slice.xMm + indentLeft) + Math.max(0, maxW - totalTw);
           }
 
           if (idx === 0 && slice.isFirstSlice && blk.type === 'list-item') {
             const marker = toWinAnsiSafe(listMarkers[blk.id] || '-');
             pdfPage.drawText(marker, {
               x: toPdfX(slice.xMm + 1),
-              y: toPdfYTop(lineYMm),
+              y: baseLineY,
               size: fontSizePt,
               font: fonts.sansBold,
-              color: textColor,
+              color: hexToRgb(blk.runs[0]?.color || style.color, '#1E293B'),
             });
           }
 
-          pdfPage.drawText(lineText, {
-            x: xPt,
-            y: toPdfYTop(lineYMm),
-            size: fontSizePt,
-            font,
-            color: textColor,
-          });
+          for (const item of segments) {
+            if (!item.segTxt) continue;
+            pdfPage.drawText(item.segTxt, {
+              x: curX,
+              y: baseLineY,
+              size: item.segSize,
+              font: item.segFont,
+              color: item.segColor,
+            });
+            if (item.seg.underline) {
+              pdfPage.drawLine({
+                start: { x: curX, y: baseLineY - 1.5 },
+                end: { x: curX + item.segWidth, y: baseLineY - 1.5 },
+                thickness: Math.max(0.6, item.segSize * 0.065),
+                color: item.segColor,
+              });
+            }
+            if (item.seg.strike) {
+              pdfPage.drawLine({
+                start: { x: curX, y: baseLineY + item.segSize * 0.3 },
+                end: { x: curX + item.segWidth, y: baseLineY + item.segSize * 0.3 },
+                thickness: Math.max(0.6, item.segSize * 0.065),
+                color: item.segColor,
+              });
+            }
+            curX += item.segWidth;
+          }
         });
       }
 
@@ -1935,6 +1976,69 @@ async function drawCanvasElementToPdf(
           opacity: stroke.opacity,
         });
       }
+    }
+    return;
+  }
+
+  if (el.type === 'icon' && el.iconData) {
+    const fillOpacity = el.fillOpacity ?? 1;
+    const hasFill = Boolean(el.fillColor && el.fillColor !== 'transparent' && fillOpacity > 0);
+    const bw = el.strokeWidthPt ?? 0;
+    const hasStroke = Boolean(el.strokeColor && el.strokeColor !== 'transparent' && bw > 0);
+    const dash = el.strokeStyle === 'dashed' ? [6, 4] : el.strokeStyle === 'dotted' ? [2, 3] : undefined;
+
+    if (hasFill || hasStroke) {
+      const isRound = (el.borderRadiusMm ?? 0) >= Math.min(el.widthMm, el.heightMm) * 0.45;
+      if (isRound) {
+        pdfPage.drawEllipse({
+          x: x + w / 2,
+          y: y + h / 2,
+          xScale: w / 2,
+          yScale: h / 2,
+          color: hasFill ? hexToRgb(el.fillColor) : undefined,
+          opacity: opacity * fillOpacity,
+          borderColor: hasStroke ? hexToRgb(el.strokeColor) : undefined,
+          borderWidth: hasStroke ? bw : 0,
+          borderOpacity: opacity,
+          borderDashArray: dash,
+        });
+      } else {
+        pdfPage.drawRectangle({
+          x,
+          y,
+          width: w,
+          height: h,
+          color: hasFill ? hexToRgb(el.fillColor) : undefined,
+          opacity: opacity * fillOpacity,
+          borderColor: hasStroke ? hexToRgb(el.strokeColor) : undefined,
+          borderWidth: hasStroke ? bw : 0,
+          borderOpacity: opacity,
+          borderDashArray: dash,
+        });
+      }
+    }
+
+    const padRatio = hasFill || hasStroke ? 0.16 : 0;
+    const innerW = Math.max(4, w * (1 - padRatio * 2));
+    const innerH = Math.max(4, h * (1 - padRatio * 2));
+    const boxSize = Math.min(innerW, innerH);
+    const scale = boxSize / 24;
+    const iconX = x + (w - boxSize) / 2;
+    const iconTopY = y + h - (h - boxSize) / 2;
+    const iconColor = hexToRgb(el.iconData.color, '#2E6F40');
+    const strokeWidth = el.iconData.strokeWidth ?? 2;
+    const svgPaths = extractIconSvgPaths(el.iconData.name);
+
+    for (const d of svgPaths) {
+      pdfPage.drawSvgPath(d, {
+        x: iconX,
+        y: iconTopY,
+        scale,
+        borderColor: iconColor,
+        borderWidth: strokeWidth,
+        borderOpacity: opacity,
+        borderLineCap: LineCapStyle.Round,
+      });
     }
   }
 }
