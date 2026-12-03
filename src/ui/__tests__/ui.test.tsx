@@ -822,6 +822,174 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   });
+
+  it('organizes didactic blocks by family and lets the user pick among 6 models per block without cluttering the sidebar', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setSelectVal = (el: HTMLSelectElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    const categorySelect = container.querySelector(
+      'select[aria-label="Type d\'ouvrage et interface"]'
+    ) as HTMLSelectElement | null;
+    expect(categorySelect).not.toBeNull();
+    await act(async () => {
+      setSelectVal(categorySelect!, 'manuels-pedagogiques');
+    });
+    await flush();
+
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const asideText = container.querySelector('aside')?.textContent ?? '';
+    expect(asideText).toContain('Blocs didactiques');
+    expect(asideText).toContain('Objectifs & Plan');
+    expect(asideText).toContain('Savoirs & Cours');
+    expect(asideText).toContain('Théorème / Propriété');
+    expect(asideText).toContain('QCM / Quiz rapide');
+
+    // Cliquer sur "Théorème / Propriété" pour ouvrir ses 6 modèles
+    const theoremBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Théorème / Propriété')
+    );
+    expect(theoremBtn).toBeDefined();
+    await act(async () => {
+      theoremBtn!.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
+    expect(dialog).not.toBeNull();
+    const insertModelButtons = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
+      b.textContent?.includes('Insérer ce modèle')
+    );
+    expect(insertModelButtons.length).toBe(6);
+
+    // Insérer le 2e modèle ("Bandeau théorème")
+    await act(async () => {
+      insertModelButtons[1].click();
+    });
+    await flush();
+
+    // La modale se ferme et le bloc apparaît sur la feuille
+    expect(
+      container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')
+    ).toBeNull();
+    expect(container.querySelector('.bs-page-sheet')?.textContent).toContain('Théorème fondamental');
+
+    // Vérifier que le bloc didactique sur la feuille s'édite directement sans formulaire (<input>, <textarea>, ni bouton Terminer)
+    const sheet = container.querySelector('.bs-page-sheet') as HTMLElement;
+    const calloutContentNode = Array.from(sheet.querySelectorAll<HTMLElement>('*')).find((el) =>
+      el.textContent?.includes('Théorème fondamental')
+    );
+    expect(calloutContentNode).toBeDefined();
+    await act(async () => {
+      calloutContentNode!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+
+    expect(sheet.querySelector('textarea')).toBeNull();
+    expect(sheet.querySelector('input')).toBeNull();
+    expect(sheet.textContent).not.toContain('Terminer');
+
+    const titleEditable = sheet.querySelector('[aria-label="Titre de l’encadré"][contenteditable="true"]') as HTMLElement | null;
+    const bodyEditable = sheet.querySelector('[aria-label="Contenu de l’encadré"][contenteditable="true"]') as HTMLElement | null;
+    expect(titleEditable).not.toBeNull();
+    expect(bodyEditable).not.toBeNull();
+
+    // Modifier directement le titre et le corps sans formulaire
+    await act(async () => {
+      titleEditable!.textContent = 'Mon titre libre';
+      titleEditable!.dispatchEvent(new Event('input', { bubbles: true }));
+      bodyEditable!.innerHTML = 'Texte <b>libre</b> direct sans formulaire.';
+      bodyEditable!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    expect(sheet.textContent).toContain('Mon titre libre');
+    expect(sheet.textContent).toContain('Texte libre direct sans formulaire.');
+
+    // Insérer une Zone de texte : aucun texte boilerplate "Double-cliquez pour modifier..." ni <textarea>
+    const freeTextBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Zone de texte')
+    );
+    expect(freeTextBtn).toBeDefined();
+    await act(async () => {
+      freeTextBtn!.click();
+    });
+    await flush();
+    expect(sheet.textContent).not.toContain('Double-cliquez pour modifier ce texte.');
+    expect(sheet.querySelector('textarea')).toBeNull();
+
+    // Tester aussi un bloc didactique ancré dans le flux : aucun <input> ni <textarea> lors du clic
+    const inlineCheckbox = Array.from(container.querySelectorAll<HTMLLabelElement>('aside label')).find((l) =>
+      l.textContent?.includes('Ancrer dans le flux texte')
+    )?.querySelector('input[type="checkbox"]') as HTMLInputElement | undefined;
+    expect(inlineCheckbox).toBeDefined();
+    await act(async () => {
+      inlineCheckbox!.click();
+    });
+    await flush();
+
+    const defBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Définition')
+    );
+    expect(defBtn).toBeDefined();
+    await act(async () => {
+      defBtn!.click();
+    });
+    await flush();
+    const gallery2 = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
+    const insertModel2 = Array.from(gallery2.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer ce modèle')
+    )!;
+    await act(async () => {
+      insertModel2.click();
+    });
+    await flush();
+
+    const updatedSheets = Array.from(container.querySelectorAll<HTMLElement>('.bs-page-sheet'));
+    const allSheetText = updatedSheets.map((s) => s.textContent ?? '').join(' ');
+    expect(allSheetText).toContain('Terme clé : énoncé précis');
+    for (const s of updatedSheets) {
+      expect(s.querySelector('textarea')).toBeNull();
+      expect(s.querySelector('input')).toBeNull();
+    }
+    const flowBodyEditable = updatedSheets
+      .flatMap((s) => Array.from(s.querySelectorAll<HTMLElement>('[aria-label="Contenu de l’encadré"][contenteditable="true"]')))
+      .find((el) => el.textContent?.includes('Terme clé'));
+    expect(flowBodyEditable).toBeDefined();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
 
 

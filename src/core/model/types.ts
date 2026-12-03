@@ -56,24 +56,55 @@ export type ImageFramePreset =
   | 'double'
   | 'shadow';
 
+export type CalloutStylePreset =
+  | 'classic'
+  | 'accent-left'
+  | 'filled'
+  | 'badge'
+  | 'header-bar'
+  | 'double-frame'
+  | 'bookmark-tab'
+  | 'dotted-sheet';
+
 export type CalloutVariant =
-  | 'retenir'
-  | 'definition'
-  | 'important'
-  | 'attention'
-  | 'astuce'
-  | 'exemple'
-  | 'remarque'
-  | 'methode'
-  | 'saviez-vous'
-  | 'resume'
-  | 'exercice'
-  | 'correction'
+  // Objectifs & Structuration
   | 'objectif'
   | 'competence'
+  | 'prerequis'
+  | 'plan-seance'
+  | 'prolongement'
+  // Savoirs & Cours
+  | 'definition'
+  | 'retenir'
   | 'regle'
+  | 'theoreme'
+  | 'formule'
+  | 'demonstration'
+  | 'vocabulaire'
+  // Méthodes & Pratique
+  | 'methode'
+  | 'exemple'
+  | 'experience'
+  | 'etude-de-cas'
+  | 'astuce'
+  | 'conseil-examen'
+  | 'checklist'
+  // Exercices & Évaluation
+  | 'exercice'
+  | 'activite'
+  | 'qcm'
+  | 'correction'
+  | 'auto-evaluation'
+  // Vigilance, Repères & Synthèse
+  | 'important'
+  | 'attention'
   | 'erreur'
+  | 'remarque'
+  | 'saviez-vous'
+  | 'chronologie'
+  | 'citation'
   | 'memo'
+  | 'resume'
   | 'synthese';
 
 export type ShapeKind =
@@ -244,7 +275,7 @@ export interface ThemeDefinition {
   palette: ThemePalette;
   headingFont: string;
   bodyFont: string;
-  calloutStylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+  calloutStylePreset: CalloutStylePreset;
   tablePreset: TablePreset;
   chapterBannerStyle: 'academic' | 'modern' | 'minimal' | 'editorial' | 'illustrated' | 'colorful';
   separatorStyle: 'line' | 'double' | 'ornament' | 'dots';
@@ -352,7 +383,7 @@ export interface FlowBlock {
   callout?: {
     variant: CalloutVariant;
     title: string;
-    stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+    stylePreset: CalloutStylePreset;
     color?: string;
     fontSizePt?: number;
     fontFamily?: string;
@@ -463,7 +494,7 @@ export interface CanvasElement {
     variant: CalloutVariant;
     title: string;
     runs: TextRun[];
-    stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+    stylePreset: CalloutStylePreset;
     color?: string;
     fontSizePt?: number;
     fontFamily?: string;

@@ -29,6 +29,7 @@ import {
   Indent,
   Italic,
   Layers,
+  LayoutGrid,
   List,
   ListOrdered,
   Maximize2,
@@ -38,6 +39,7 @@ import {
   Pencil,
   PieChart,
   Play,
+  Plus,
   Printer,
   RefreshCw,
   Ruler,
@@ -71,7 +73,12 @@ import type {
   TextRun,
   WrapMode,
 } from '../../core/model/types';
-import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { CALLOUT_PRESETS, createId, type DidacticCategoryId } from '../../core/model/defaults';
+import {
+  DIDACTIC_CATEGORIES,
+  getModelsForCalloutVariant,
+  getVariantCategory,
+} from '../../core/editorial/didacticCatalog';
 import {
   EDITORIAL_FONTS,
   filterEditorialFonts,
@@ -229,6 +236,7 @@ export const SideToolPanel: React.FC = () => {
     alignSelectedElements,
     reorderElementZ,
     setActiveModal,
+    openDidacticModal,
     createManualSnapshot,
     showToast,
   } = useBookStudio();
@@ -242,6 +250,8 @@ export const SideToolPanel: React.FC = () => {
   const [fontFilter, setFontFilter] = useState('');
   const [fontCategory, setFontCategory] = useState<FontCategory | 'all'>('all');
   const [insertCalloutInline, setInsertCalloutInline] = useState(false);
+  const [calloutCategory, setCalloutCategory] = useState<DidacticCategoryId | 'all'>('all');
+  const [calloutSearch, setCalloutSearch] = useState('');
   const [showNewChapterForm, setShowNewChapterForm] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('Nouveau Chapitre');
   const [iconSearch, setIconSearch] = useState('');
@@ -366,8 +376,14 @@ export const SideToolPanel: React.FC = () => {
   };
 
   const insertCalloutElement = (variant: CalloutVariant) => {
-    const preset = CALLOUT_PRESETS[variant];
+    const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
     const customLabel = (!showAllTools && bookProfile.calloutLabelOverrides[variant]) || preset.label;
+    const firstModel = getModelsForCalloutVariant(variant, customLabel)[0];
+    const starterTitle = firstModel?.defaultTitle || customLabel;
+    const starterText =
+      firstModel?.starterText || `Contenu du bloc « ${customLabel} ». Modifiez ce texte librement.`;
+    const starterStyle = firstModel?.stylePreset ?? 'accent-left';
+
     if (insertCalloutInline) {
       insertBlockAfter(
         selectedBlock?.id ?? null,
@@ -377,8 +393,8 @@ export const SideToolPanel: React.FC = () => {
           chapterId: selectedBlock?.chapterId,
           type: 'callout',
           styleId: 'callout',
-          runs: [{ text: `Contenu du bloc « ${customLabel} ». Modifiez ce texte librement.` }],
-          callout: { variant, title: customLabel, stylePreset: 'accent-left', fontSizePt: 10 },
+          runs: [{ text: starterText }],
+          callout: { variant, title: starterTitle, stylePreset: starterStyle, fontSizePt: 10 },
         },
         `Bloc ${customLabel}`
       );
@@ -390,11 +406,11 @@ export const SideToolPanel: React.FC = () => {
         pageIndex: activePageIndex,
         pageId: activePage?.id ?? 'page-1',
         type: 'callout',
-        layerName: customLabel,
+        layerName: starterTitle,
         xMm: 24 + (pageElemCount % 3) * 6,
         yMm: 45 + (pageElemCount % 5) * 18,
         widthMm: 155,
-        heightMm: 34,
+        heightMm: 36,
         rotationDeg: 0,
         zIndex: doc.elements.length + 1,
         opacity: 1,
@@ -404,9 +420,9 @@ export const SideToolPanel: React.FC = () => {
         anchorType: 'page',
         calloutData: {
           variant,
-          title: customLabel,
-          runs: [{ text: 'Double-cliquez pour modifier ce texte. Glissez les poignées pour redimensionner ou déplacer librement.' }],
-          stylePreset: 'accent-left',
+          title: starterTitle,
+          runs: [{ text: starterText }],
+          stylePreset: starterStyle,
           fontSizePt: 10,
         },
       },
@@ -438,7 +454,7 @@ export const SideToolPanel: React.FC = () => {
         strokeWidthPt: borderless ? 0 : 0.8,
         borderRadiusMm: borderless ? 0 : 2,
         textData: {
-          runs: [{ text: 'Double-cliquez pour modifier ce texte.' }],
+          runs: [{ text: '' }],
           align: 'left',
           verticalAlign: 'top',
           paddingMm: borderless ? 1.5 : 3,
@@ -1481,24 +1497,115 @@ export const SideToolPanel: React.FC = () => {
 
           {visibleCallouts.length > 0 && (
             <SideSection title={showAllTools ? 'Tous les encadrés' : bookProfile.calloutSectionTitle}>
-              <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] pb-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={insertCalloutInline}
-                  onChange={(e) => setInsertCalloutInline(e.target.checked)}
-                />
-                Ancrer dans le flux texte (sinon libre &amp; déplaçable)
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {visibleCallouts.map((v) => {
-                  const label = (!showAllTools && bookProfile.calloutLabelOverrides[v]) || CALLOUT_PRESETS[v].label;
-                  return (
-                    <SideBtn key={v} onClick={() => insertCalloutElement(v)}>
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }} />
-                      <span className="truncate">{label}</span>
-                    </SideBtn>
-                  );
-                })}
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={insertCalloutInline}
+                    onChange={(e) => setInsertCalloutInline(e.target.checked)}
+                  />
+                  Ancrer dans le flux texte (sinon libre &amp; déplaçable)
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => openDidacticModal(visibleCallouts[0], insertCalloutInline)}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>Galerie complète (6 modèles / bloc)</span>
+                </button>
+
+                <div className="space-y-1.5">
+                  <select
+                    aria-label="Catégorie de blocs didactiques"
+                    value={calloutCategory}
+                    onChange={(e) => setCalloutCategory(e.target.value as DidacticCategoryId | 'all')}
+                    className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none"
+                  >
+                    <option value="all">Toutes les familles ({visibleCallouts.length})</option>
+                    {DIDACTIC_CATEGORIES.map((cat) => {
+                      const count = visibleCallouts.filter((v) => getVariantCategory(v) === cat.id).length;
+                      if (count === 0) return null;
+                      return (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.label} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <input
+                    type="search"
+                    value={calloutSearch}
+                    onChange={(e) => setCalloutSearch(e.target.value)}
+                    placeholder="Filtrer un bloc (théorème, QCM…)"
+                    aria-label="Filtrer les blocs didactiques"
+                    className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="max-h-60 overflow-y-auto pr-1 space-y-2.5 rounded-lg border border-[var(--bs-border)]/70 bg-[var(--bs-surface-alt)]/30 p-1.5">
+                  {DIDACTIC_CATEGORIES.filter(
+                    (cat) => calloutCategory === 'all' || cat.id === calloutCategory
+                  ).map((cat) => {
+                    const q = calloutSearch.trim().toLowerCase();
+                    const catItems = visibleCallouts.filter((v) => {
+                      if (getVariantCategory(v) !== cat.id) return false;
+                      if (!q) return true;
+                      const lbl = (
+                        (!showAllTools && bookProfile.calloutLabelOverrides[v]) ||
+                        CALLOUT_PRESETS[v].label
+                      ).toLowerCase();
+                      return lbl.includes(q) || v.includes(q);
+                    });
+                    if (catItems.length === 0) return null;
+
+                    return (
+                      <div key={cat.id} className="space-y-1">
+                        <div className="px-1 text-[9.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center justify-between border-b border-[var(--bs-border)]/60 pb-0.5">
+                          <span className="truncate">{cat.shortLabel}</span>
+                          <span className="tabular-nums">{catItems.length}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {catItems.map((v) => {
+                            const label =
+                              (!showAllTools && bookProfile.calloutLabelOverrides[v]) ||
+                              CALLOUT_PRESETS[v].label;
+                            return (
+                              <div
+                                key={v}
+                                className="min-w-0 flex items-stretch rounded-lg border border-[var(--bs-border)]/75 bg-[var(--bs-surface)] hover:border-blue-500 overflow-hidden transition"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => openDidacticModal(v, insertCalloutInline)}
+                                  title={`${label} — Voir les 6 modèles`}
+                                  className="flex-1 min-w-0 px-2 py-1.5 text-[11px] font-medium text-[var(--bs-text)] flex items-center gap-1.5 text-left hover:bg-[var(--bs-surface-alt)]/70 transition"
+                                >
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }}
+                                  />
+                                  <span className="truncate">{label}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertCalloutElement(v)}
+                                  title={`Insertion rapide : ${label}`}
+                                  aria-label={`Insertion rapide ${label}`}
+                                  className="px-1.5 border-l border-[var(--bs-border)]/60 text-[var(--bs-muted)] hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center shrink-0 transition"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </SideSection>
           )}

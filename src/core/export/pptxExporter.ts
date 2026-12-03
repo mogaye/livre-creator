@@ -58,7 +58,7 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
 
     for (const slice of page.flowSlices) {
       if (slice.block.type === 'callout' && slice.block.callout) {
-        const preset = CALLOUT_PRESETS[slice.block.callout.variant];
+        const preset = CALLOUT_PRESETS[slice.block.callout.variant] ?? CALLOUT_PRESETS.retenir;
         const bodyTxt = slice.lines?.map((l) => l.text).join('\n') || getPlainTextFromRuns(slice.block.runs);
         slide.addText(`${slice.block.callout.title || preset.label}\n${bodyTxt}`, {
           x: toInX(slice.xMm),
@@ -158,7 +158,7 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
           h: toInH(el.heightMm),
         });
       } else if (el.type === 'callout' && el.calloutData) {
-        const preset = CALLOUT_PRESETS[el.calloutData.variant];
+        const preset = CALLOUT_PRESETS[el.calloutData.variant] ?? CALLOUT_PRESETS.retenir;
         const bodyTxt = getPlainTextFromRuns(el.calloutData.runs);
         slide.addText(`${el.calloutData.title || preset.label}\n${bodyTxt}`, {
           x: toInX(el.xMm),

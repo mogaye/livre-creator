@@ -43,6 +43,7 @@ import {
   BarcodeSvgRenderer,
   CalloutCardRenderer,
   ChartSvgRenderer,
+  EditableRichRuns,
   EquationRenderer,
   IconElementRenderer,
   ShapeSvgRenderer,
@@ -177,6 +178,10 @@ export const PageSurface: React.FC<{
     if (!interactive || isDrawingMode || el.locked) return;
     e.stopPropagation();
     setActivePageIndex(page.pageIndex);
+    const wasSingleSelected = selectedElementIds.includes(el.id) && selectedElementIds.length === 1;
+    if (editingElementId && editingElementId !== el.id) {
+      setEditingElementId(null);
+    }
     toggleElementSelection(el.id, e.shiftKey || e.ctrlKey);
 
     const startX = e.clientX;
@@ -256,6 +261,12 @@ export const PageSurface: React.FC<{
       window.removeEventListener('pointerup', onUp);
       if (moved) {
         updateCanvasElement(el.id, {}, 'Déplacement objet');
+      } else if (
+        wasSingleSelected &&
+        !(e.shiftKey || e.ctrlKey) &&
+        (el.type === 'text' || el.type === 'callout' || el.type === 'shape')
+      ) {
+        setEditingElementId(el.id);
       }
     };
     window.addEventListener('pointermove', onMove);
@@ -398,6 +409,7 @@ export const PageSurface: React.FC<{
       if (e.target === sheetRef.current) {
         setSelectedElementIds([]);
         setSelectedBlockId(null);
+        setEditingElementId(null);
         sheetRef.current?.focus({ preventScroll: true });
       }
       return;
@@ -854,13 +866,7 @@ export const PageSurface: React.FC<{
                 setActivePageIndex(page.pageIndex);
                 setSelectedBlockId(slice.block.id);
                 setSelectedElementIds([]);
-              }}
-              onChangeText={(txt) => {
-                updateBlock(
-                  slice.block.id,
-                  { runs: replaceRunsPreservingFirstStyle(slice.block.runs, txt) },
-                  'Saisie texte'
-                );
+                setEditingElementId(null);
               }}
               onChangeRuns={(nextRuns) => {
                 updateBlock(slice.block.id, { runs: nextRuns }, 'Saisie texte');
@@ -1223,7 +1229,6 @@ const FlowSliceNode: React.FC<{
   glossary: ReturnType<typeof useBookStudio>['doc']['glossary'];
   alphaIndex: { term: string; pages: number[] }[];
   onSelect: () => void;
-  onChangeText: (txt: string) => void;
   onChangeRuns: (runs: TextRun[]) => void;
   onSplitAtCaret: (absOffset: number) => void;
   onMergeWithPrevious: () => void;
@@ -1252,7 +1257,6 @@ const FlowSliceNode: React.FC<{
   glossary,
   alphaIndex,
   onSelect,
-  onChangeText,
   onChangeRuns,
   onSplitAtCaret,
   onMergeWithPrevious,
@@ -1384,36 +1388,22 @@ const FlowSliceNode: React.FC<{
         className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md z-30' : ''}`}
       >
         {flowToolbar}
-        {isSelected && interactive ? (
-          <div className="p-2 bg-blue-50/95 border border-blue-400 rounded-md space-y-1.5">
-            <input
-              value={block.callout.title}
-              onChange={(e) => onUpdateCallout({ title: e.target.value })}
-              placeholder="Titre de l’encadré…"
-              className="w-full text-xs font-bold bg-white px-2 py-1 rounded border border-blue-200 outline-none text-blue-800"
-            />
-            <textarea
-              autoFocus
-              rows={3}
-              value={fullText}
-              onChange={(e) => onChangeText(e.target.value)}
-              className="w-full text-xs bg-white p-1.5 rounded border border-blue-200 outline-none text-slate-800"
-            />
-          </div>
-        ) : (
-          <CalloutCardRenderer
-            variant={block.callout.variant}
-            title={block.callout.title}
-            runs={block.runs}
-            stylePreset={block.callout.stylePreset}
-            color={block.callout.color}
-            fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
-            fontFamily={block.callout.fontFamily}
-            align={block.callout.align}
-            lineHeight={block.callout.lineHeight}
-            zoom={zoom}
-          />
-        )}
+        <CalloutCardRenderer
+          variant={block.callout.variant}
+          title={block.callout.title}
+          runs={block.runs}
+          stylePreset={block.callout.stylePreset}
+          color={block.callout.color}
+          fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
+          fontFamily={block.callout.fontFamily}
+          align={block.callout.align}
+          lineHeight={block.callout.lineHeight}
+          zoom={zoom}
+          editable={interactive && !isDrawingMode}
+          onFocusEdit={onSelect}
+          onTitleChange={(title) => onUpdateCallout({ title })}
+          onRunsChange={(nextRuns) => onChangeRuns(nextRuns)}
+        />
       </div>
     );
   }
@@ -1857,6 +1847,11 @@ const CanvasElementNode: React.FC<{
   return (
     <div
       onPointerDown={onStartDrag}
+      onBlur={(e) => {
+        if (editing && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          onFinishEdit();
+        }
+      }}
       onDoubleClick={(e) => {
         if (!interactive) return;
         e.stopPropagation();
@@ -1870,7 +1865,7 @@ const CanvasElementNode: React.FC<{
         zIndex: el.zIndex + 10,
         transform: el.rotationDeg ? `rotate(${el.rotationDeg}deg)` : undefined,
       }}
-      className={`absolute ${animCls} ${interactive ? 'cursor-move' : ''} ${
+      className={`absolute ${animCls} ${interactive ? (editing ? 'cursor-text' : 'cursor-move') : ''} ${
         selected && interactive ? 'ring-2 ring-blue-600' : ''
       }`}
     >
@@ -1919,22 +1914,12 @@ const CanvasElementNode: React.FC<{
             }`}
           >
             {editing ? (
-              <textarea
+              <EditableRichRuns
+                runs={el.textData.runs}
+                zoom={zoom}
                 autoFocus
-                onPointerDown={(e) => e.stopPropagation()}
-                value={getPlainTextFromRuns(el.textData.runs)}
-                onBlur={onFinishEdit}
-                onChange={(e) =>
-                  onUpdateElement(
-                    {
-                      textData: {
-                        ...el.textData!,
-                        runs: replaceRunsPreservingFirstStyle(el.textData!.runs, e.target.value),
-                      },
-                    },
-                    'Texte libre'
-                  )
-                }
+                ariaLabel="Contenu texte libre"
+                placeholder="Écrire librement…"
                 style={buildInlineRunCss({
                   run: el.textData.runs[0],
                   zoom,
@@ -1943,14 +1928,26 @@ const CanvasElementNode: React.FC<{
                   align: el.textData.align,
                   lineHeight: el.textData.lineHeight,
                 })}
-                className="w-full h-full bg-transparent outline-none resize-none"
+                className="w-full h-full overflow-y-auto"
+                onChangeRuns={(nextRuns) =>
+                  onUpdateElement(
+                    {
+                      textData: {
+                        ...el.textData!,
+                        runs: nextRuns,
+                      },
+                    },
+                    'Texte libre'
+                  )
+                }
+                onEscape={onFinishEdit}
               />
             ) : (
               <div className="whitespace-pre-wrap break-words w-full">
                 {getPlainTextFromRuns(el.textData.runs).length > 0 ? (
                   renderRunsInline(el.textData.runs, zoom)
                 ) : interactive && selected ? (
-                  <span className="no-print text-slate-400 italic opacity-75">Double-cliquez pour saisir…</span>
+                  <span className="no-print text-slate-400 italic opacity-75">Écrire librement…</span>
                 ) : null}
               </div>
             )}
@@ -2062,75 +2059,45 @@ const CanvasElementNode: React.FC<{
         )}
 
         {el.type === 'callout' && el.calloutData && (
-          editing ? (
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              className="w-full h-full p-2 bg-white border-2 border-blue-500 rounded-md flex flex-col gap-1 box-border"
-            >
-              <input
-                value={el.calloutData.title}
-                onChange={(e) =>
-                  onUpdateElement(
-                    { calloutData: { ...el.calloutData!, title: e.target.value } },
-                    'Titre encadré'
-                  )
-                }
-                placeholder="Titre…"
-                className="w-full text-xs font-bold px-1.5 py-0.5 border border-slate-200 rounded outline-none text-slate-900"
-              />
-              <textarea
-                autoFocus
-                value={getPlainTextFromRuns(el.calloutData.runs)}
-                onChange={(e) =>
-                  onUpdateElement(
-                    {
-                      calloutData: {
-                        ...el.calloutData!,
-                        runs: replaceRunsPreservingFirstStyle(el.calloutData!.runs, e.target.value),
-                      },
-                    },
-                    'Édition encadré'
-                  )
-                }
-                style={buildInlineRunCss({
-                  run: el.calloutData.runs[0],
-                  zoom,
-                  fallbackColor: '#1E293B',
-                  defaultFontSizePt: el.calloutData.fontSizePt ?? 10,
-                  align: el.calloutData.align ?? 'left',
-                  lineHeight: el.calloutData.lineHeight ?? 1.4,
-                })}
-                className="w-full flex-1 px-1.5 py-1 border border-slate-200 rounded outline-none resize-none"
-              />
-              <button
-                type="button"
-                onClick={onFinishEdit}
-                className="self-end px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold"
-              >
-                Terminer
-              </button>
-            </div>
-          ) : (
-            <CalloutCardRenderer
-              variant={el.calloutData.variant}
-              title={el.calloutData.title}
-              runs={el.calloutData.runs}
-              stylePreset={el.calloutData.stylePreset}
-              color={el.calloutData.color}
-              bgColorOverride={el.fillColor}
-              fillOpacity={el.fillOpacity ?? 1}
-              borderless={el.strokeColor === 'transparent' || el.strokeWidthPt === 0}
-              strokeColor={el.strokeColor}
-              strokeWidthPt={el.strokeWidthPt}
-              strokeStyle={el.strokeStyle}
-              borderRadiusPx={el.borderRadiusMm !== undefined ? mmToPx(el.borderRadiusMm, zoom) : undefined}
-              fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
-              fontFamily={el.calloutData.fontFamily ?? el.calloutData.runs[0]?.fontFamily}
-              align={el.calloutData.align}
-              lineHeight={el.calloutData.lineHeight}
-              zoom={zoom}
-            />
-          )
+          <CalloutCardRenderer
+            variant={el.calloutData.variant}
+            title={el.calloutData.title}
+            runs={el.calloutData.runs}
+            stylePreset={el.calloutData.stylePreset}
+            color={el.calloutData.color}
+            bgColorOverride={el.fillColor}
+            fillOpacity={el.fillOpacity ?? 1}
+            borderless={el.strokeColor === 'transparent' || el.strokeWidthPt === 0}
+            strokeColor={el.strokeColor}
+            strokeWidthPt={el.strokeWidthPt}
+            strokeStyle={el.strokeStyle}
+            borderRadiusPx={el.borderRadiusMm !== undefined ? mmToPx(el.borderRadiusMm, zoom) : undefined}
+            fontSizePt={(el.calloutData.fontSizePt ?? 10) * zoom}
+            fontFamily={el.calloutData.fontFamily ?? el.calloutData.runs[0]?.fontFamily}
+            align={el.calloutData.align}
+            lineHeight={el.calloutData.lineHeight}
+            zoom={zoom}
+            editable={interactive && editing}
+            autoFocusBody={editing}
+            onTitleChange={(title) =>
+              onUpdateElement(
+                { calloutData: { ...el.calloutData!, title } },
+                'Titre encadré'
+              )
+            }
+            onRunsChange={(nextRuns) =>
+              onUpdateElement(
+                {
+                  calloutData: {
+                    ...el.calloutData!,
+                    runs: nextRuns,
+                  },
+                },
+                'Édition encadré'
+              )
+            }
+            onEscapeEdit={onFinishEdit}
+          />
         )}
 
         {el.type === 'table' && el.tableData && (

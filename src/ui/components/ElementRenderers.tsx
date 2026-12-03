@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import katex from 'katex';
 import type {
+  CalloutStylePreset,
   CalloutVariant,
   ChartData,
   ShapeKind,
@@ -10,6 +11,19 @@ import type {
 import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
+import {
+  domToTextRuns,
+  getCaretCharOffset,
+  runsToEditableHtml,
+  setCaretCharOffset,
+  splitRunsAtOffset,
+} from '../../core/editorial/inlineRichText';
+import {
+  compactRuns,
+  parseRichContentToNovelBlocks,
+  plainTextToCleanHtml,
+  sanitizePastedHtml,
+} from '../../core/import/richTextParser';
 
 export function renderRunsInline(runs: TextRun[], zoom = 1): React.ReactNode {
   if (!runs || runs.length === 0) return null;
@@ -288,11 +302,217 @@ export const ShapeSvgRenderer: React.FC<{
   );
 };
 
+export const EditableRichRuns: React.FC<{
+  runs: TextRun[];
+  zoom?: number;
+  placeholder?: string;
+  style?: React.CSSProperties;
+  className?: string;
+  autoFocus?: boolean;
+  ariaLabel?: string;
+  onChangeRuns: (runs: TextRun[]) => void;
+  onFocus?: () => void;
+  onEscape?: () => void;
+}> = ({
+  runs,
+  zoom = 1,
+  placeholder = 'Écrire librement…',
+  style,
+  className = '',
+  autoFocus = false,
+  ariaLabel,
+  onChangeRuns,
+  onFocus,
+  onEscape,
+}) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const suppressNextSyncRef = useRef(false);
+  const pendingCaretRef = useRef<number | null>(null);
+
+  const expectedHtml = useMemo(() => runsToEditableHtml(runs, zoom), [runs, zoom]);
+  const fullPlainText = useMemo(() => getPlainTextFromRuns(runs), [runs]);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const isFocused = document.activeElement === el;
+
+    if (suppressNextSyncRef.current && isFocused && pendingCaretRef.current === null) {
+      suppressNextSyncRef.current = false;
+      if (getPlainTextFromRuns(domToTextRuns(el, zoom)) === fullPlainText) {
+        return;
+      }
+    }
+    suppressNextSyncRef.current = false;
+
+    if (el.innerHTML !== expectedHtml) {
+      const savedCaret = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
+      el.innerHTML = expectedHtml;
+      if (isFocused && savedCaret !== null) {
+        setCaretCharOffset(el, savedCaret);
+      }
+      pendingCaretRef.current = null;
+    } else if (isFocused && pendingCaretRef.current !== null) {
+      setCaretCharOffset(el, pendingCaretRef.current);
+      pendingCaretRef.current = null;
+    }
+  }, [expectedHtml, fullPlainText, zoom]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = ref.current;
+    if (!el) return;
+    if (document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+      setCaretCharOffset(el, fullPlainText.length);
+    }
+  }, [autoFocus]);
+
+  const handleInput = () => {
+    const el = ref.current;
+    if (!el) return;
+    const nextRuns = domToTextRuns(el, zoom);
+    suppressNextSyncRef.current = true;
+    onChangeRuns(nextRuns);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onEscape?.();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const caret = getCaretCharOffset(el) ?? fullPlainText.length;
+      const { before, after } = splitRunsAtOffset(runs, caret);
+      const nextRuns = compactRuns([...before, { text: '\n' }, ...after]);
+      pendingCaretRef.current = caret + 1;
+      onChangeRuns(nextRuns.length > 0 ? nextRuns : [{ text: '\n' }]);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const html = e.clipboardData?.getData('text/html') ?? '';
+    const plain = e.clipboardData?.getData('text/plain') ?? '';
+    if (!html.trim() && !plain.trim()) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : plainTextToCleanHtml(plain);
+    const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
+      sectionId: 'sec-inline',
+      detectChapters: false,
+    });
+    const pastedRuns: TextRun[] = [];
+    parsed.blocks.forEach((blk, idx) => {
+      if (idx > 0) pastedRuns.push({ text: '\n' });
+      pastedRuns.push(...blk.runs);
+    });
+    const compactedPaste = compactRuns(pastedRuns);
+    const finalPaste = compactedPaste.length > 0 ? compactedPaste : [{ text: plain }];
+    const insertedLen = getPlainTextFromRuns(finalPaste).length;
+    const caret = getCaretCharOffset(el) ?? fullPlainText.length;
+    const { before, after } = splitRunsAtOffset(runs, caret);
+    const merged = compactRuns([...before, ...finalPaste, ...after]);
+    pendingCaretRef.current = caret + insertedLen;
+    onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
+  };
+
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      aria-label={ariaLabel}
+      data-bs-placeholder={placeholder}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={onFocus}
+      onInput={handleInput}
+      onKeyDown={handleKeyDown}
+      onPaste={handlePaste}
+      style={{
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'break-word',
+        ...style,
+      }}
+      className={`outline-none cursor-text min-h-[1.2em] ${className}`}
+    />
+  );
+};
+
+const EditableInlineTitle: React.FC<{
+  value: string;
+  placeholder: string;
+  style?: React.CSSProperties;
+  className?: string;
+  ariaLabel?: string;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onEscape?: () => void;
+}> = ({ value, placeholder, style, className = '', ariaLabel, onChange, onFocus, onEscape }) => {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const suppressSyncRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const isFocused = document.activeElement === el;
+    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+      suppressSyncRef.current = false;
+      return;
+    }
+    suppressSyncRef.current = false;
+    if ((el.textContent ?? '') !== value) {
+      const saved = isFocused ? getCaretCharOffset(el) : null;
+      el.textContent = value;
+      if (isFocused && saved !== null) {
+        setCaretCharOffset(el, saved);
+      }
+    }
+  }, [value]);
+
+  return (
+    <span
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      aria-label={ariaLabel}
+      data-bs-placeholder={placeholder}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={onFocus}
+      onInput={(e) => {
+        suppressSyncRef.current = true;
+        onChange((e.currentTarget.textContent ?? '').replace(/\r?\n/g, ' '));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onEscape?.();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      style={style}
+      className={`inline-block min-w-[2em] outline-none bg-transparent cursor-text ${className}`}
+    />
+  );
+};
+
 export const CalloutCardRenderer: React.FC<{
   variant: CalloutVariant;
   title: string;
   runs: TextRun[];
-  stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
+  stylePreset: CalloutStylePreset;
   color?: string;
   bgColorOverride?: string;
   fillOpacity?: number;
@@ -306,6 +526,13 @@ export const CalloutCardRenderer: React.FC<{
   align?: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
   zoom?: number;
+  editable?: boolean;
+  autoFocusBody?: boolean;
+  onTitleChange?: (title: string) => void;
+  onRunsChange?: (runs: TextRun[]) => void;
+  onFocusEdit?: () => void;
+  onBlurEdit?: (e: React.FocusEvent<HTMLDivElement>) => void;
+  onEscapeEdit?: () => void;
 }> = ({
   variant,
   title,
@@ -324,10 +551,22 @@ export const CalloutCardRenderer: React.FC<{
   align = 'left',
   lineHeight = 1.4,
   zoom = 1,
+  editable = false,
+  autoFocusBody = false,
+  onTitleChange,
+  onRunsChange,
+  onFocusEdit,
+  onBlurEdit,
+  onEscapeEdit,
 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const accent = color || preset.defaultColor;
-  const bgRaw = bgColorOverride || (stylePreset === 'badge' ? '#FFFFFF' : preset.bgTint);
+  const whiteSurfaceDefault =
+    stylePreset === 'badge' ||
+    stylePreset === 'double-frame' ||
+    stylePreset === 'header-bar' ||
+    stylePreset === 'bookmark-tab';
+  const bgRaw = bgColorOverride || (whiteSurfaceDefault ? '#FFFFFF' : preset.bgTint);
   const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
 
   const hasCustomStroke =
@@ -340,7 +579,21 @@ export const CalloutCardRenderer: React.FC<{
   const resolvedStrokePx = Math.max(0.5, (strokeWidthPt ?? 1.5) * 1.33);
   const resolvedBorderStyle = strokeStyle || 'solid';
   const defaultRadius =
-    stylePreset === 'filled' ? '8px' : stylePreset === 'badge' ? '10px' : stylePreset === 'accent-left' ? '4px' : '6px';
+    stylePreset === 'filled'
+      ? '8px'
+      : stylePreset === 'badge'
+      ? '10px'
+      : stylePreset === 'header-bar'
+      ? '7px'
+      : stylePreset === 'double-frame'
+      ? '3px'
+      : stylePreset === 'dotted-sheet'
+      ? '6px'
+      : stylePreset === 'bookmark-tab'
+      ? '6px'
+      : stylePreset === 'accent-left'
+      ? '4px'
+      : '6px';
   const resolvedRadius = borderRadiusPx !== undefined ? `${borderRadiusPx}px` : defaultRadius;
 
   const containerStyle: React.CSSProperties = borderless
@@ -364,6 +617,31 @@ export const CalloutCardRenderer: React.FC<{
         borderRadius: resolvedRadius,
         boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
       }
+    : stylePreset === 'header-bar'
+    ? {
+        backgroundColor: bg,
+        border: `1.5px solid ${accent}`,
+        borderRadius: resolvedRadius,
+      }
+    : stylePreset === 'double-frame'
+    ? {
+        backgroundColor: bg,
+        border: `3.5px double ${accent}`,
+        borderRadius: resolvedRadius,
+      }
+    : stylePreset === 'bookmark-tab'
+    ? {
+        backgroundColor: bg,
+        border: `1px solid ${accent}66`,
+        borderTop: `2px solid ${accent}`,
+        borderRadius: resolvedRadius,
+      }
+    : stylePreset === 'dotted-sheet'
+    ? {
+        backgroundColor: bg,
+        border: `1.5px dashed ${accent}`,
+        borderRadius: resolvedRadius,
+      }
     : stylePreset === 'accent-left'
     ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: resolvedRadius }
     : {
@@ -373,30 +651,141 @@ export const CalloutCardRenderer: React.FC<{
         borderRadius: resolvedRadius,
       };
 
-  return (
-    <div style={containerStyle} className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col">
-      <div className="flex items-center gap-2 mb-1 shrink-0">
-        {stylePreset === 'badge' && (
+  const titleText = title || preset.label;
+  const hasBodyText = getPlainTextFromRuns(runs).length > 0;
+  const canEditInline = Boolean(editable && onRunsChange);
+
+  const renderTitleNode = (className: string, inlineStyle: React.CSSProperties) =>
+    canEditInline && onTitleChange ? (
+      <EditableInlineTitle
+        value={title}
+        placeholder={preset.label}
+        ariaLabel="Titre de l’encadré"
+        style={inlineStyle}
+        className={className}
+        onChange={onTitleChange}
+        onFocus={onFocusEdit}
+        onEscape={onEscapeEdit}
+      />
+    ) : (
+      <span style={inlineStyle} className={`${className} truncate`}>
+        {titleText}
+      </span>
+    );
+
+  const renderBodyNode = (className: string) =>
+    canEditInline && onRunsChange ? (
+      <EditableRichRuns
+        runs={runs}
+        zoom={zoom}
+        autoFocus={autoFocusBody}
+        ariaLabel="Contenu de l’encadré"
+        placeholder="Écrire librement…"
+        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
+        className={`${className} overflow-y-auto flex-1`}
+        onChangeRuns={onRunsChange}
+        onFocus={onFocusEdit}
+        onEscape={onEscapeEdit}
+      />
+    ) : (
+      <div
+        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
+        className={`${className} whitespace-pre-wrap overflow-hidden flex-1`}
+      >
+        {hasBodyText ? renderRunsInline(runs, zoom) : null}
+      </div>
+    );
+
+  if (stylePreset === 'header-bar') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+      >
+        <div
+          style={{ backgroundColor: accent }}
+          className="px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+        >
+          {renderTitleNode('font-bold leading-tight text-white flex-1 min-w-0', {
+            fontSize: `${Math.max(8.5, fontSizePt * 1.05)}pt`,
+            fontFamily,
+          })}
+          <span className="text-[7pt] font-bold uppercase tracking-wider text-white/85 shrink-0 select-none">
+            {preset.badge}
+          </span>
+        </div>
+        {renderBodyNode('px-2.5 py-2')}
+      </div>
+    );
+  }
+
+  if (stylePreset === 'bookmark-tab') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+      >
+        <div
+          style={{ borderBottom: `1px solid ${accent}2E` }}
+          className="flex items-center gap-2 pr-2.5 pb-1 mb-1 shrink-0"
+        >
           <span
             style={{ backgroundColor: accent }}
-            className="text-white text-[8pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+            className="text-white text-[7.5pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-br-lg shrink-0 select-none"
           >
             {preset.badge}
           </span>
-        )}
-        <span
-          style={{ color: accent, fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`, fontFamily }}
-          className="font-bold leading-tight"
-        >
-          {title || preset.label}
-        </span>
+          {renderTitleNode('font-bold leading-tight pt-0.5 flex-1 min-w-0', {
+            color: accent,
+            fontSize: `${Math.max(8.5, fontSizePt * 1.05)}pt`,
+            fontFamily,
+          })}
+        </div>
+        {renderBodyNode('px-2.5 pb-2')}
       </div>
+    );
+  }
+
+  return (
+    <div
+      onBlur={editable ? onBlurEdit : undefined}
+      style={containerStyle}
+      className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+    >
       <div
-        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
-        className="whitespace-pre-wrap overflow-hidden flex-1"
+        style={
+          stylePreset === 'double-frame'
+            ? { borderBottom: `1px solid ${accent}44`, paddingBottom: '4px', marginBottom: '5px' }
+            : stylePreset === 'dotted-sheet'
+            ? { borderBottom: `1px dashed ${accent}55`, paddingBottom: '4px', marginBottom: '5px' }
+            : undefined
+        }
+        className="flex items-center justify-between gap-2 mb-1 shrink-0"
       >
-        {runs.length > 0 ? renderRunsInline(runs, zoom) : 'Contenu de l’encadré pédagogique…'}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          {stylePreset === 'badge' && (
+            <span
+              style={{ backgroundColor: accent }}
+              className="text-white text-[8pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 select-none"
+            >
+              {preset.badge}
+            </span>
+          )}
+          {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
+            color: accent,
+            fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
+            fontFamily,
+          })}
+        </div>
+        {stylePreset === 'dotted-sheet' && (
+          <span style={{ color: accent }} className="text-[7pt] font-bold uppercase tracking-wider opacity-80 shrink-0 select-none">
+            {preset.badge}
+          </span>
+        )}
       </div>
+      {renderBodyNode('')}
     </div>
   );
 };

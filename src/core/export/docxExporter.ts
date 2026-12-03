@@ -90,7 +90,7 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
     }
 
     if (blk.type === 'callout' && blk.callout) {
-      const preset = CALLOUT_PRESETS[blk.callout.variant];
+      const preset = CALLOUT_PRESETS[blk.callout.variant] ?? CALLOUT_PRESETS.retenir;
       children.push(
         new Paragraph({
           spacing: { before: 160, after: 160 },

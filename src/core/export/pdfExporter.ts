@@ -1302,29 +1302,61 @@ export async function exportDocumentToPdfBytes(
         const lineHeightMm = Math.max(3.5, ptToMm(fontSizePt) * (blk.lineHeight ?? style.lineHeight ?? 1.45));
 
         if (blk.type === 'callout' && blk.callout) {
-          const preset = CALLOUT_PRESETS[blk.callout.variant];
+          const preset = CALLOUT_PRESETS[blk.callout.variant] ?? CALLOUT_PRESETS.retenir;
+          const sp = blk.callout.stylePreset;
           const accentHex = blk.callout.color || preset.defaultColor;
           const boxX = toPdfX(slice.xMm);
           const boxW = mmToPt(slice.widthMm);
           const boxH = mmToPt(slice.heightMm);
           const boxBottom = toPdfYTop(slice.yMm + slice.heightMm);
+          const isWhiteBg =
+            sp === 'badge' || sp === 'double-frame' || sp === 'header-bar' || sp === 'bookmark-tab';
 
           pdfPage.drawRectangle({
             x: boxX,
             y: boxBottom,
             width: boxW,
             height: boxH,
-            color: hexToRgb(preset.bgTint, '#EFF6FF'),
+            color: isWhiteBg ? rgb(1, 1, 1) : hexToRgb(preset.bgTint, '#EFF6FF'),
             borderColor: hexToRgb(accentHex),
-            borderWidth: 1,
+            borderWidth: sp === 'filled' || sp === 'badge' || sp === 'header-bar' ? 1.4 : 0.9,
           });
-          pdfPage.drawRectangle({ x: boxX, y: boxBottom, width: 4, height: boxH, color: hexToRgb(accentHex) });
+          if (sp === 'header-bar') {
+            const barH = Math.min(boxH, 18);
+            pdfPage.drawRectangle({
+              x: boxX,
+              y: boxBottom + boxH - barH,
+              width: boxW,
+              height: barH,
+              color: hexToRgb(accentHex),
+            });
+          } else if (sp === 'classic' || sp === 'bookmark-tab') {
+            pdfPage.drawRectangle({
+              x: boxX,
+              y: boxBottom + boxH - 3,
+              width: boxW,
+              height: 3,
+              color: hexToRgb(accentHex),
+            });
+          } else if (sp === 'double-frame' && boxW > 8 && boxH > 8) {
+            pdfPage.drawRectangle({
+              x: boxX + 2.5,
+              y: boxBottom + 2.5,
+              width: boxW - 5,
+              height: boxH - 5,
+              borderColor: hexToRgb(accentHex),
+              borderWidth: 0.7,
+            });
+          } else if (sp === 'accent-left') {
+            pdfPage.drawRectangle({ x: boxX, y: boxBottom, width: 4, height: boxH, color: hexToRgb(accentHex) });
+          }
+
           pdfPage.drawText(toWinAnsiSafe(blk.callout.title || preset.label), {
             x: boxX + 10,
-            y: toPdfYTop(slice.yMm + 5.5),
+            y: toPdfYTop(slice.yMm + 5.2),
             size: 10.5,
             font: fonts.sansBold,
-            color: hexToRgb(accentHex),
+            color: sp === 'header-bar' ? rgb(1, 1, 1) : hexToRgb(accentHex),
           });
           const bodyLines = slice.lines ?? [];
           bodyLines.forEach((ln, idx) => {
@@ -1817,14 +1849,21 @@ async function drawCanvasElementToPdf(
   }
 
   if (el.type === 'callout' && el.calloutData) {
-    const preset = CALLOUT_PRESETS[el.calloutData.variant];
+    const preset = CALLOUT_PRESETS[el.calloutData.variant] ?? CALLOUT_PRESETS.retenir;
+    const sp = el.calloutData.stylePreset;
     const accent = hexToRgb(el.calloutData.color || preset.defaultColor);
     const bodySize = el.calloutData.fontSizePt ?? 10;
     const fillOpacity = el.fillOpacity ?? 1;
+    const isWhiteBg =
+      sp === 'badge' || sp === 'double-frame' || sp === 'header-bar' || sp === 'bookmark-tab';
     const bgColor =
       el.fillColor === 'transparent'
         ? undefined
-        : hexToRgb(el.fillColor || preset.bgTint);
+        : el.fillColor
+        ? hexToRgb(el.fillColor)
+        : isWhiteBg
+        ? rgb(1, 1, 1)
+        : hexToRgb(preset.bgTint);
     pdfPage.drawRectangle({
       x,
       y,
@@ -1833,15 +1872,40 @@ async function drawCanvasElementToPdf(
       color: bgColor,
       opacity: opacity * fillOpacity,
       borderColor: accent,
-      borderWidth: 1,
+      borderWidth: sp === 'filled' || sp === 'badge' || sp === 'header-bar' ? 1.4 : 1,
       borderOpacity: opacity,
     });
+    if (sp === 'header-bar') {
+      const barH = Math.min(h, 18);
+      pdfPage.drawRectangle({
+        x,
+        y: y + h - barH,
+        width: w,
+        height: barH,
+        color: accent,
+        opacity,
+      });
+    } else if (sp === 'classic' || sp === 'bookmark-tab') {
+      pdfPage.drawRectangle({ x, y: y + h - 3, width: w, height: 3, color: accent, opacity });
+    } else if (sp === 'double-frame' && w > 8 && h > 8) {
+      pdfPage.drawRectangle({
+        x: x + 2.5,
+        y: y + 2.5,
+        width: w - 5,
+        height: h - 5,
+        borderColor: accent,
+        borderWidth: 0.7,
+        borderOpacity: opacity,
+      });
+    } else if (sp === 'accent-left') {
+      pdfPage.drawRectangle({ x, y, width: 4, height: h, color: accent, opacity });
+    }
     pdfPage.drawText(toWinAnsiSafe(el.calloutData.title || preset.label), {
       x: x + 8,
-      y: toPdfYTop(el.yMm + 5.5),
+      y: toPdfYTop(el.yMm + 5.2),
       size: Math.max(9.5, bodySize * 1.05),
       font: fonts.sansBold,
-      color: accent,
+      color: sp === 'header-bar' ? rgb(1, 1, 1) : accent,
     });
     const lines = wrapTextToLines(getPlainTextFromRuns(el.calloutData.runs), Math.max(15, el.widthMm - 8), bodySize);
     lines.forEach((ln, idx) => {

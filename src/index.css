@@ -547,6 +547,13 @@ body,
 }
 
 
+[data-bs-placeholder]:empty::before {
+  content: attr(data-bs-placeholder);
+  opacity: 0.48;
+  pointer-events: none;
+  font-style: italic;
+}
+
 /* Impression native professionnelle */
 @media print {
   body,

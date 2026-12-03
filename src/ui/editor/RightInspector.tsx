@@ -25,6 +25,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import type {
+  CalloutStylePreset,
   CalloutVariant,
   ImageFramePreset,
   PageFormatKey,
@@ -33,6 +34,11 @@ import type {
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import {
+  CALLOUT_STYLE_PRESETS,
+  DIDACTIC_CATEGORIES,
+  getVariantCategory,
+} from '../../core/editorial/didacticCatalog';
 import {
   buildSectionFormatPatch,
   computeFitZoom,
@@ -151,6 +157,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     applyStyleToBlock,
     saveToPersonalLibrary,
     setActiveModal,
+    openDidacticModal,
   } = useBookStudio();
 
   const [editingStyleId, setEditingStyleId] = useState<string>('body');
@@ -725,21 +732,32 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }}
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                     >
-                      {(showAllTools
-                        ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
-                        : Array.from(
-                            new Set<CalloutVariant>([
-                              ...bookProfile.calloutVariants,
-                              selectedElement.calloutData.variant,
-                            ])
-                          )
-                      ).map((k) => (
-                        <option key={k} value={k}>
-                          {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
-                        </option>
-                      ))}
+                      {(() => {
+                        const allowed = showAllTools
+                          ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
+                          : Array.from(
+                              new Set<CalloutVariant>([
+                                ...bookProfile.calloutVariants,
+                                selectedElement.calloutData.variant,
+                              ])
+                            );
+                        return DIDACTIC_CATEGORIES.map((cat) => {
+                          const catVariants = allowed.filter((k) => getVariantCategory(k) === cat.id);
+                          if (catVariants.length === 0) return null;
+                          return (
+                            <optgroup key={cat.id} label={cat.label}>
+                              {catVariants.map((k) => (
+                                <option key={k} value={k}>
+                                  {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          );
+                        });
+                      })()}
                     </select>
                     <select
+                      aria-label="Modèle graphique de l’encadré"
                       value={selectedElement.calloutData.stylePreset}
                       onChange={(e) =>
                         updateCanvasElement(
@@ -747,7 +765,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           {
                             calloutData: {
                               ...selectedElement.calloutData!,
-                              stylePreset: e.target.value as 'classic' | 'accent-left' | 'filled' | 'badge',
+                              stylePreset: e.target.value as CalloutStylePreset,
                             },
                           },
                           'Variante graphique'
@@ -755,11 +773,19 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
                     >
-                      <option value="classic">Classique filet haut</option>
-                      <option value="accent-left">Bordure gauche épaisse</option>
-                      <option value="filled">Fond teinté encadré</option>
-                      <option value="badge">Carte avec badge</option>
+                      {CALLOUT_STYLE_PRESETS.map((sp) => (
+                        <option key={sp.id} value={sp.id}>
+                          {sp.label}
+                        </option>
+                      ))}
                     </select>
+                    <button
+                      type="button"
+                      onClick={() => openDidacticModal(selectedElement.calloutData!.variant, false)}
+                      className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-medium text-blue-600 bg-[var(--bs-surface)] transition"
+                    >
+                      Ouvrir la galerie des 6 modèles…
+                    </button>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
                         <span>Taille (pt)</span>
@@ -1916,22 +1942,33 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       }}
                       className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                     >
-                      {(showAllTools
-                        ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
-                        : Array.from(
-                            new Set<CalloutVariant>([
-                              ...bookProfile.calloutVariants,
-                              selectedBlock.callout.variant,
-                            ])
-                          )
-                      ).map((k) => (
-                        <option key={k} value={k}>
-                          {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
-                        </option>
-                      ))}
+                      {(() => {
+                        const allowed = showAllTools
+                          ? (Object.keys(CALLOUT_PRESETS) as CalloutVariant[])
+                          : Array.from(
+                              new Set<CalloutVariant>([
+                                ...bookProfile.calloutVariants,
+                                selectedBlock.callout.variant,
+                              ])
+                            );
+                        return DIDACTIC_CATEGORIES.map((cat) => {
+                          const catVariants = allowed.filter((k) => getVariantCategory(k) === cat.id);
+                          if (catVariants.length === 0) return null;
+                          return (
+                            <optgroup key={cat.id} label={cat.label}>
+                              {catVariants.map((k) => (
+                                <option key={k} value={k}>
+                                  {(!showAllTools && bookProfile.calloutLabelOverrides[k]) || CALLOUT_PRESETS[k].label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          );
+                        });
+                      })()}
                     </select>
                     <div className="grid grid-cols-3 gap-1.5">
                       <select
+                        aria-label="Modèle graphique du bloc"
                         value={selectedBlock.callout.stylePreset}
                         onChange={(e) =>
                           updateBlock(
@@ -1939,7 +1976,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                             {
                               callout: {
                                 ...selectedBlock.callout!,
-                                stylePreset: e.target.value as 'classic' | 'accent-left' | 'filled' | 'badge',
+                                stylePreset: e.target.value as CalloutStylePreset,
                               },
                             },
                             'Style encadré'
@@ -1947,10 +1984,11 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         }
                         className="px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10.5px]"
                       >
-                        <option value="classic">Classique</option>
-                        <option value="accent-left">Bordure G</option>
-                        <option value="filled">Teinté</option>
-                        <option value="badge">Badge</option>
+                        {CALLOUT_STYLE_PRESETS.map((sp) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.shortLabel}
+                          </option>
+                        ))}
                       </select>
                       <label className="flex items-center justify-between px-1.5 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
                         <span className="text-[10px]">pt</span>

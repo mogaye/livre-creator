@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BookDocument,
+  CalloutVariant,
   CanvasElement,
   FlowBlock,
   LibraryAsset,
@@ -97,7 +98,8 @@ export type ModalKind =
   | 'table-edit'
   | 'chart-edit'
   | 'notes-biblio'
-  | 'paste-book';
+  | 'paste-book'
+  | 'didactic-blocks';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';
@@ -152,6 +154,10 @@ interface BookStudioContextValue {
   setDrawWidthPt: (w: number) => void;
   activeModal: ModalKind;
   setActiveModal: (m: ModalKind) => void;
+  didacticModalVariant: CalloutVariant | null;
+  didacticModalInline: boolean;
+  setDidacticModalInline: (v: boolean) => void;
+  openDidacticModal: (variant?: CalloutVariant, inline?: boolean) => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
 
@@ -249,7 +255,15 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [drawColor, setDrawColor] = useState('#1E3A5F');
   const [drawWidthPt, setDrawWidthPt] = useState(2.2);
   const [activeModal, setActiveModal] = useState<ModalKind>('none');
+  const [didacticModalVariant, setDidacticModalVariant] = useState<CalloutVariant | null>(null);
+  const [didacticModalInline, setDidacticModalInline] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const openDidacticModal = useCallback((variant?: CalloutVariant, inline?: boolean) => {
+    setDidacticModalVariant(variant ?? null);
+    if (typeof inline === 'boolean') setDidacticModalInline(inline);
+    setActiveModal('didactic-blocks');
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -1526,6 +1540,10 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setDrawWidthPt,
         activeModal,
         setActiveModal,
+        didacticModalVariant,
+        didacticModalInline,
+        setDidacticModalInline,
+        openDidacticModal,
         toastMessage,
         showToast,
         mutateDoc,

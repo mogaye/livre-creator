@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { createBlankDocument, createDefaultPreferences, createId, createPureBlankDocument } from '../model/defaults';
+import { CALLOUT_PRESETS, createBlankDocument, createDefaultPreferences, createId, createPureBlankDocument } from '../model/defaults';
+import type { CalloutVariant } from '../model/types';
+import {
+  CALLOUT_STYLE_PRESETS,
+  DIDACTIC_CATEGORIES,
+  getModelsForCalloutVariant,
+  getVariantCategory,
+} from '../editorial/didacticCatalog';
 import { createDefaultBookStructure } from '../editorial/coverPresets';
 import { bytesToBase64 } from '../import/pdfBookAnalyzer';
 import {
@@ -541,6 +548,27 @@ describe('BookStudio Adaptive Book-Type Profiles', () => {
     const pptxBlob = await exportDocumentToPptxBlob(doc);
     expect(pptxBlob.size).toBeGreaterThan(1000);
   });
+
+  it('provides 30+ organized didactic variants and at least 6 distinct models for every variant', () => {
+    const variants = Object.keys(CALLOUT_PRESETS) as CalloutVariant[];
+    expect(variants.length).toBeGreaterThanOrEqual(30);
+    expect(DIDACTIC_CATEGORIES.length).toBe(5);
+    expect(CALLOUT_STYLE_PRESETS.length).toBeGreaterThanOrEqual(6);
+
+    const categoryIds = new Set(DIDACTIC_CATEGORIES.map((c) => c.id));
+    for (const v of variants) {
+      expect(categoryIds.has(getVariantCategory(v))).toBe(true);
+      const models = getModelsForCalloutVariant(v);
+      expect(models.length).toBeGreaterThanOrEqual(6);
+      const styleSet = new Set(models.map((m) => m.stylePreset));
+      expect(styleSet.size).toBeGreaterThanOrEqual(6);
+      for (const m of models) {
+        expect(m.defaultTitle.trim().length).toBeGreaterThan(0);
+        expect(m.starterText.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
 });
+
 
 
