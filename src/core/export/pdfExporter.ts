@@ -1625,7 +1625,7 @@ async function drawTableToPdf(
         y: cy,
         width: cw,
         height: ch,
-        color: isHeader ? rgb(0.92, 0.94, 0.98) : cell.bgColor ? hexToRgb(cell.bgColor) : rgb(1, 1, 1),
+        color: cell.bgColor ? hexToRgb(cell.bgColor) : isHeader ? rgb(0.92, 0.94, 0.98) : rgb(1, 1, 1),
         borderColor: hexToRgb(table.borderColor, '#CBD5E1'),
         borderWidth: 0.6,
       });
@@ -1742,6 +1742,7 @@ async function drawCanvasElementToPdf(
     const hasFill = Boolean(el.fillColor && el.fillColor !== 'transparent' && fillOpacity > 0);
     const bw = el.strokeWidthPt ?? 0;
     const hasStroke = Boolean(el.strokeColor && el.strokeColor !== 'transparent' && bw > 0);
+    const dash = el.strokeStyle === 'dashed' ? [6, 4] : el.strokeStyle === 'dotted' ? [2, 3] : undefined;
     if (hasFill || hasStroke) {
       pdfPage.drawRectangle({
         x,
@@ -1753,13 +1754,16 @@ async function drawCanvasElementToPdf(
         borderColor: hasStroke ? hexToRgb(el.strokeColor) : undefined,
         borderWidth: hasStroke ? bw : 0,
         borderOpacity: opacity,
+        borderDashArray: dash,
       });
     }
     const text = getPlainTextFromRuns(el.textData.runs);
+    if (!text) return;
     const fontSizePt = el.textData.runs[0]?.fontSizePt ?? 11;
     const lines = wrapTextToLines(text, Math.max(15, el.widthMm - el.textData.paddingMm * 2), fontSizePt);
     const lineH = ptToMm(fontSizePt) * (el.textData.lineHeight || 1.4);
     lines.forEach((ln, idx) => {
+      if (!ln.text) return;
       pdfPage.drawText(toWinAnsiSafe(ln.text), {
         x: x + mmToPt(el.textData!.paddingMm),
         y: toPdfYTop(el.yMm + el.textData!.paddingMm + ptToMm(fontSizePt) + idx * lineH),

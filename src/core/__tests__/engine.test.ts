@@ -270,23 +270,49 @@ describe('History, Editorial Tools & Preflight', () => {
 });
 
 describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
-  it('provides 10 full-page school textbook models named Modèle 1..10 without pre-written courses', () => {
+  it('provides 10 full-page school textbook models named Modèle 1..10 without images or pre-written text', () => {
     const schoolTemplates = PROJECT_TEMPLATES.filter((t) => t.category === 'livres-scolaires');
     expect(schoolTemplates).toHaveLength(10);
+    const expectedPageCounts = [2, 1, 2, 1, 2, 2, 2, 2, 2, 2];
+
     schoolTemplates.forEach((tpl, idx) => {
       expect(tpl.name).toBe(`Modèle ${idx + 1}`);
       const doc = tpl.build();
       const layout = paginateDocument(doc);
-      expect(layout.pages).toHaveLength(1);
-      expect(doc.elements.length).toBeGreaterThanOrEqual(7);
-      const maxBottomMm = Math.max(...doc.elements.map((el) => el.yMm + el.heightMm));
-      expect(maxBottomMm).toBeGreaterThanOrEqual(280);
-      expect(maxBottomMm).toBeLessThanOrEqual(297);
+      expect(layout.pages).toHaveLength(expectedPageCounts[idx]);
+      expect(layout.wordCount).toBe(0);
+      expect(layout.characterCount).toBe(0);
+      expect(doc.elements.length).toBeGreaterThanOrEqual(10);
+
+      for (const el of doc.elements) {
+        expect(el.type).not.toBe('image');
+        expect(el.type).not.toBe('callout');
+        if (el.type === 'text' && el.textData) {
+          expect(el.textData.runs.map((r) => r.text).join('')).toBe('');
+        }
+        if (el.type === 'shape' && el.shapeData?.labelRuns) {
+          expect(el.shapeData.labelRuns.map((r) => r.text).join('')).toBe('');
+        }
+        if (el.type === 'table' && el.tableData) {
+          for (const row of el.tableData.rows) {
+            for (const cell of row) {
+              expect(cell.runs.map((r) => r.text).join('')).toBe('');
+            }
+          }
+        }
+      }
+
+      for (let p = 0; p < expectedPageCounts[idx]; p++) {
+        const pageEls = doc.elements.filter((el) => el.pageIndex === p);
+        const maxBottomMm = Math.max(...pageEls.map((el) => el.yMm + el.heightMm));
+        expect(maxBottomMm).toBeGreaterThanOrEqual(274);
+        expect(maxBottomMm).toBeLessThanOrEqual(297);
+      }
     });
   });
 
   it('exports a complete PDF with cover, center header, custom cover font, vector text, tables, charts, crop marks and clickable TOC', async () => {
-    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'textbook-model-3')!.build();
+    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'textbook-model-9')!.build();
     doc.sections[0].header.centerText = 'Centre En-tête';
     doc.cover.fontFamily = 'EB Garamond';
     expect(toWinAnsiSafe('A → B ≤ C')).toBe('A -> B <= C');

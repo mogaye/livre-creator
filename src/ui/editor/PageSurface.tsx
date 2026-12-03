@@ -516,7 +516,11 @@ export const PageSurface: React.FC<{
       };
     }
     if (pat === 'parchment') {
-      return { backgroundColor: page.meta?.customBackground || '#FDF8EE' };
+      const customParchment =
+        section.backgroundColor && section.backgroundColor.toUpperCase() !== '#FFFFFF'
+          ? section.backgroundColor
+          : '#FDF8EE';
+      return { backgroundColor: page.meta?.customBackground || customParchment };
     }
     return { backgroundColor: baseColor };
   }, [page.meta?.customBackground, section.backgroundColor, section.backgroundPattern, zoom]);

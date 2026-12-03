@@ -463,7 +463,7 @@ export const TableRenderer: React.FC<{
 
   return (
     <table
-      className="w-full border-collapse text-[9.5pt]"
+      className="w-full h-full border-collapse text-[9.5pt]"
       style={{ borderColor: table.borderColor || '#CBD5E1' }}
     >
       <tbody>
@@ -472,11 +472,13 @@ export const TableRenderer: React.FC<{
           return (
             <tr key={rIdx}>
               {row.map((cell, cIdx) => {
-                const bg = isHeader
-                  ? headerBg
-                  : rIdx % 2 === 1 && table.preset !== 'minimal'
-                  ? '#F8FAFC'
-                  : cell.bgColor || '#FFFFFF';
+                const bg =
+                  cell.bgColor ??
+                  (isHeader
+                    ? headerBg
+                    : rIdx % 2 === 1 && table.preset !== 'minimal'
+                    ? '#F8FAFC'
+                    : '#FFFFFF');
                 return (
                   <td
                     key={cell.id}
@@ -506,7 +508,7 @@ export const TableRenderer: React.FC<{
                         className="w-full bg-transparent outline-none focus:ring-1 focus:ring-blue-400 rounded px-0.5"
                       />
                     ) : (
-                      renderRunsInline(cell.runs)
+                      <div className="min-h-[1.2em]">{renderRunsInline(cell.runs)}</div>
                     )}
                   </td>
                 );

@@ -40,7 +40,7 @@ import {
   getUnfinishedProjects,
   selectResumeCandidate,
 } from '../../core/storage/draftRecovery';
-import { PROJECT_CATEGORIES, PROJECT_TEMPLATES } from '../../core/templates/templates';
+import { PROJECT_CATEGORIES, PROJECT_TEMPLATES, TEXTBOOK_MODEL_SPECS } from '../../core/templates/templates';
 import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
@@ -516,27 +516,104 @@ export const Dashboard: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
-            {PROJECT_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => void handleQuickTemplate(tpl.id)}
-                className="group text-left rounded-2xl bs-home-card bs-home-card-hover p-4 flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
-                    {tpl.badge}
+            {PROJECT_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => {
+              const spec = TEXTBOOK_MODEL_SPECS.find((m) => m.id === tpl.id);
+              const pal = spec?.palette ?? {
+                accent: '#96B58F',
+                soft: '#E9F0E3',
+                highlight: '#D8E5CF',
+                border: '#A7C19F',
+              };
+              const isSpread = spec?.pageCount === 2;
+              const pageBg = spec?.pageBgColor ?? '#FFFFFF';
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => void handleQuickTemplate(tpl.id)}
+                  className="group text-left rounded-2xl bs-home-card bs-home-card-hover p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-2">
+                    {/* Aperçu structurel miniature sans texte ni image */}
+                    <div className="h-20 rounded-xl bs-home-inset p-2 flex items-center justify-center gap-1 overflow-hidden">
+                      <div
+                        style={{ backgroundColor: pageBg, borderColor: pal.border }}
+                        className={`${isSpread ? 'w-11' : 'w-12'} h-16 rounded border p-1 flex flex-col gap-1 shrink-0`}
+                      >
+                        <div style={{ backgroundColor: pal.accent }} className="h-1.5 w-3/4 rounded-full" />
+                        {spec?.number === 4 ? (
+                          <div className="grid grid-cols-2 gap-0.5 flex-1">
+                            <div style={{ backgroundColor: pal.soft }} className="rounded-sm" />
+                            <div style={{ borderColor: pal.border }} className="rounded-sm border" />
+                          </div>
+                        ) : spec?.number === 5 || spec?.number === 8 ? (
+                          <div className="flex flex-col gap-0.5 flex-1 justify-end">
+                            <div style={{ backgroundColor: pal.soft }} className="h-1.5 rounded-sm" />
+                            <div style={{ backgroundColor: pal.soft }} className="h-1.5 rounded-sm" />
+                            <div style={{ backgroundColor: pal.soft }} className="h-1.5 rounded-sm" />
+                          </div>
+                        ) : spec?.number === 2 ? (
+                          <>
+                            <div style={{ backgroundColor: pal.soft, borderColor: pal.border }} className="h-2.5 rounded-sm border" />
+                            <div style={{ backgroundColor: pal.highlight }} className="h-2 rounded-sm" />
+                            <div style={{ backgroundColor: pal.accent }} className="h-1.5 w-full rounded-sm mt-auto" />
+                          </>
+                        ) : (
+                          <div className="grid grid-cols-3 gap-0.5 flex-1">
+                            <div style={{ backgroundColor: pal.soft }} className="rounded-sm col-span-1" />
+                            <div style={{ backgroundColor: pal.highlight }} className="rounded-sm col-span-2 opacity-60" />
+                          </div>
+                        )}
+                      </div>
+
+                      {isSpread && (
+                        <div
+                          style={{ backgroundColor: pageBg, borderColor: pal.border }}
+                          className="w-11 h-16 rounded border p-1 flex flex-col gap-1 shrink-0"
+                        >
+                          <div style={{ backgroundColor: pal.accent }} className="h-1.5 w-2/3 rounded-full" />
+                          {spec?.number === 7 ? (
+                            <div className="grid grid-cols-3 gap-0.5 py-0.5">
+                              <div style={{ backgroundColor: pal.soft, borderColor: pal.border }} className="w-2 h-2 rounded-full border mx-auto" />
+                              <div style={{ backgroundColor: pal.soft, borderColor: pal.border }} className="w-2 h-2 rounded-full border mx-auto" />
+                              <div style={{ backgroundColor: pal.soft, borderColor: pal.border }} className="w-2 h-2 rounded-full border mx-auto" />
+                            </div>
+                          ) : spec?.number === 9 || spec?.number === 10 ? (
+                            <div style={{ borderColor: pal.border }} className="flex-1 rounded-sm border grid grid-cols-3 grid-rows-3 gap-px p-px">
+                              {Array.from({ length: 9 }).map((_, idx) => (
+                                <div key={idx} style={{ backgroundColor: idx < 3 ? pal.accent : pal.soft }} />
+                              ))}
+                            </div>
+                          ) : (
+                            <div
+                              style={{ borderColor: pal.border }}
+                              className="flex-1 rounded-sm border border-dashed"
+                            />
+                          )}
+                          <div style={{ backgroundColor: pal.highlight }} className="h-2 rounded-sm" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+                        {tpl.badge}
+                      </span>
+                      <span className="text-[10px] font-editorial-mono text-[var(--bs-muted)]">
+                        {isSpread ? '2 p.' : '1 p.'}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      {tpl.name}
+                    </h3>
+                    <p className="text-xs text-[var(--bs-muted)] line-clamp-2 leading-relaxed">{tpl.description}</p>
                   </div>
-                  <h3 className="text-sm font-bold leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                    {tpl.name}
-                  </h3>
-                  <p className="text-xs text-[var(--bs-muted)] line-clamp-3 leading-relaxed">{tpl.description}</p>
-                </div>
-                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/50 text-xs font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1">
-                  Utiliser <ArrowRight className="w-3.5 h-3.5" />
-                </div>
-              </button>
-            ))}
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/50 text-xs font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1">
+                    Utiliser <ArrowRight className="w-3.5 h-3.5" />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
 

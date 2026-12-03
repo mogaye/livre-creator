@@ -1,16 +1,15 @@
 import type {
   BookDocument,
-  CalloutVariant,
   CanvasElement,
   Chapter,
   FlowBlock,
   PageFormatKey,
   PageOrientation,
   ProjectCategory,
+  ShapeKind,
   TableCell,
   TablePreset,
   TextAlign,
-  TextRun,
 } from '../model/types';
 import { buildSectionFormatPatch } from '../layout/units';
 import { createBlankDocument, createId, createPureBlankDocument } from '../model/defaults';
@@ -118,10 +117,10 @@ export interface PageTemplatePreset {
 }
 
 // ---------------------------------------------------------------------------
-// Constructeurs d'éléments pour les 10 modèles pleine page (A4 : 210 × 297 mm)
+// Constructeurs d'éléments vierges (0 image, 0 texte pré-écrit — A4 : 210 × 297 mm)
 // ---------------------------------------------------------------------------
 
-function makeTextEl(opts: {
+function blankTextBox(opts: {
   pageIndex: number;
   pageId: string;
   layerName: string;
@@ -129,16 +128,22 @@ function makeTextEl(opts: {
   yMm: number;
   widthMm: number;
   heightMm: number;
-  runs: TextRun[];
+  fontFamily: string;
+  fontSizePt?: number;
+  bold?: boolean;
+  textColor?: string;
   fillColor?: string;
+  fillOpacity?: number;
   strokeColor?: string;
   strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
   borderRadiusMm?: number;
   align?: TextAlign;
   verticalAlign?: 'top' | 'middle' | 'bottom';
   paddingMm?: number;
   lineHeight?: number;
   zIndex?: number;
+  wrapMode?: 'behind' | 'in-front';
 }): CanvasElement {
   return {
     id: createId('el'),
@@ -155,14 +160,24 @@ function makeTextEl(opts: {
     opacity: 1,
     locked: false,
     visible: true,
-    wrapMode: 'in-front',
+    wrapMode: opts.wrapMode ?? 'in-front',
     anchorType: 'page',
-    fillColor: opts.fillColor ?? '#FFFFFF',
+    fillColor: opts.fillColor ?? 'transparent',
+    fillOpacity: opts.fillOpacity,
     strokeColor: opts.strokeColor ?? 'transparent',
     strokeWidthPt: opts.strokeWidthPt ?? 0,
+    strokeStyle: opts.strokeStyle,
     borderRadiusMm: opts.borderRadiusMm ?? 2,
     textData: {
-      runs: opts.runs,
+      runs: [
+        {
+          text: '',
+          fontFamily: opts.fontFamily,
+          fontSizePt: opts.fontSizePt ?? 10.5,
+          bold: opts.bold,
+          color: opts.textColor ?? '#1E293B',
+        },
+      ],
       align: opts.align ?? 'left',
       verticalAlign: opts.verticalAlign ?? 'top',
       paddingMm: opts.paddingMm ?? 2.5,
@@ -171,7 +186,7 @@ function makeTextEl(opts: {
   };
 }
 
-function makeShapeEl(opts: {
+function geoShape(opts: {
   pageIndex: number;
   pageId: string;
   layerName: string;
@@ -179,13 +194,15 @@ function makeShapeEl(opts: {
   yMm: number;
   widthMm: number;
   heightMm: number;
+  shapeKind?: ShapeKind;
   fillColor: string;
+  fillOpacity?: number;
   strokeColor?: string;
   strokeWidthPt?: number;
+  strokeStyle?: 'solid' | 'dashed' | 'dotted';
   borderRadiusMm?: number;
   wrapMode?: 'behind' | 'in-front';
   zIndex?: number;
-  labelRuns?: TextRun[];
 }): CanvasElement {
   return {
     id: createId('el'),
@@ -205,17 +222,18 @@ function makeShapeEl(opts: {
     wrapMode: opts.wrapMode ?? 'in-front',
     anchorType: 'page',
     fillColor: opts.fillColor,
+    fillOpacity: opts.fillOpacity,
     strokeColor: opts.strokeColor ?? 'transparent',
     strokeWidthPt: opts.strokeWidthPt ?? 0,
+    strokeStyle: opts.strokeStyle,
     borderRadiusMm: opts.borderRadiusMm ?? 0,
     shapeData: {
-      shapeKind: (opts.borderRadiusMm ?? 0) > 0 ? 'rounded-rect' : 'rectangle',
-      labelRuns: opts.labelRuns,
+      shapeKind: opts.shapeKind ?? ((opts.borderRadiusMm ?? 0) > 0 ? 'rounded-rect' : 'rectangle'),
     },
   };
 }
 
-function makeCalloutEl(opts: {
+function blankTable(opts: {
   pageIndex: number;
   pageId: string;
   layerName: string;
@@ -223,112 +241,27 @@ function makeCalloutEl(opts: {
   yMm: number;
   widthMm: number;
   heightMm: number;
-  variant: CalloutVariant;
-  title: string;
-  text: string;
-  stylePreset: 'classic' | 'accent-left' | 'filled' | 'badge';
-  color: string;
-  fillColor: string;
-  fontFamily?: string;
-  fontSizePt?: number;
+  cols: number;
+  rowCount: number;
+  headerBgColor: string;
+  altRowBgColor: string;
+  borderColor: string;
+  preset?: TablePreset;
   zIndex?: number;
 }): CanvasElement {
-  return {
-    id: createId('el'),
-    pageIndex: opts.pageIndex,
-    pageId: opts.pageId,
-    type: 'callout',
-    layerName: opts.layerName,
-    xMm: opts.xMm,
-    yMm: opts.yMm,
-    widthMm: opts.widthMm,
-    heightMm: opts.heightMm,
-    rotationDeg: 0,
-    zIndex: opts.zIndex ?? 3,
-    opacity: 1,
-    locked: false,
-    visible: true,
-    wrapMode: 'in-front',
-    anchorType: 'page',
-    fillColor: opts.fillColor,
-    borderRadiusMm: 2,
-    calloutData: {
-      variant: opts.variant,
-      title: opts.title,
-      runs: [{ text: opts.text, fontFamily: opts.fontFamily, fontSizePt: opts.fontSizePt ?? 9.5 }],
-      stylePreset: opts.stylePreset,
-      color: opts.color,
-      fontSizePt: opts.fontSizePt ?? 9.5,
-      fontFamily: opts.fontFamily,
-      align: 'left',
-      lineHeight: 1.4,
-    },
-  };
-}
-
-function makeImageEl(opts: {
-  pageIndex: number;
-  pageId: string;
-  layerName: string;
-  xMm: number;
-  yMm: number;
-  widthMm: number;
-  heightMm: number;
-  alt: string;
-  caption?: string;
-}): CanvasElement {
-  return {
-    id: createId('el'),
-    pageIndex: opts.pageIndex,
-    pageId: opts.pageId,
-    type: 'image',
-    layerName: opts.layerName,
-    xMm: opts.xMm,
-    yMm: opts.yMm,
-    widthMm: opts.widthMm,
-    heightMm: opts.heightMm,
-    rotationDeg: 0,
-    zIndex: 2,
-    opacity: 1,
-    locked: false,
-    visible: true,
-    wrapMode: 'in-front',
-    anchorType: 'page',
-    fillColor: '#F1F5F9',
-    strokeColor: '#94A3B8',
-    strokeWidthPt: 1,
-    borderRadiusMm: 2,
-    imageData: {
-      src: '',
-      alt: opts.alt,
-      caption: opts.caption,
-      frame: 'rounded',
-      filters: { brightness: 100, contrast: 100, saturate: 100 },
-    },
-  };
-}
-
-function makeTableEl(opts: {
-  pageIndex: number;
-  pageId: string;
-  layerName: string;
-  xMm: number;
-  yMm: number;
-  widthMm: number;
-  heightMm: number;
-  preset: TablePreset;
-  borderColor: string;
-  headers: string[];
-  rowCount: number;
-}): CanvasElement {
-  const mkCell = (text: string, bold = false): TableCell => ({
-    id: createId('c'),
-    runs: [{ text }],
-    bold,
-  });
-  const rows: TableCell[][] = [opts.headers.map((h) => mkCell(h, true))];
+  const rows: TableCell[][] = [];
   for (let r = 0; r < opts.rowCount; r++) {
-    rows.push(opts.headers.map((_, cIdx) => mkCell(`[Ligne ${r + 1} · Col. ${cIdx + 1}]`)));
+    const isHeader = r === 0;
+    const rowCells: TableCell[] = [];
+    for (let c = 0; c < opts.cols; c++) {
+      rowCells.push({
+        id: createId('c'),
+        runs: [{ text: '' }],
+        bold: isHeader,
+        bgColor: isHeader ? opts.headerBgColor : r % 2 === 1 ? '#FFFFFF' : opts.altRowBgColor,
+      });
+    }
+    rows.push(rowCells);
   }
   return {
     id: createId('el'),
@@ -341,7 +274,7 @@ function makeTableEl(opts: {
     widthMm: opts.widthMm,
     heightMm: opts.heightMm,
     rotationDeg: 0,
-    zIndex: 2,
+    zIndex: opts.zIndex ?? 3,
     opacity: 1,
     locked: false,
     visible: true,
@@ -350,1629 +283,1344 @@ function makeTableEl(opts: {
     fillColor: '#FFFFFF',
     strokeColor: opts.borderColor,
     strokeWidthPt: 0.75,
-    borderRadiusMm: 1.5,
+    borderRadiusMm: 2,
     tableData: {
       rows,
-      preset: opts.preset,
+      preset: opts.preset ?? 'pedagogical',
       headerRows: 1,
       repeatHeader: false,
       keepTogether: true,
       borderColor: opts.borderColor,
-      cellPaddingMm: 1.8,
+      cellPaddingMm: 1.6,
     },
   };
 }
 
-function makeFooterBar(pageIndex: number, pageId: string, bodyFont: string, accent: string, xMm = 14, widthMm = 182): CanvasElement {
-  return makeTextEl({
-    pageIndex,
-    pageId,
-    layerName: 'Pied de page',
-    xMm,
-    yMm: 278,
-    widthMm,
-    heightMm: 8,
-    fillColor: 'transparent',
-    strokeColor: accent,
-    strokeWidthPt: 0,
-    paddingMm: 1,
-    align: 'right',
-    verticalAlign: 'middle',
-    runs: [
-      {
-        text: '[Titre du manuel]   ·   Page 1',
-        fontFamily: bodyFont,
-        fontSizePt: 8.5,
-        color: '#64748B',
-      },
-    ],
-  });
-}
-
-interface TextbookModelSpec {
+export interface TextbookModelSpec {
   number: number;
   id: string;
   name: string;
   themeId: string;
+  pageCount: 1 | 2;
+  pageBgColor?: string;
+  palette: {
+    accent: string;
+    soft: string;
+    highlight: string;
+    border: string;
+  };
   description: string;
 }
 
-const TEXTBOOK_MODEL_SPECS: TextbookModelSpec[] = [
+export const TEXTBOOK_MODEL_SPECS: TextbookModelSpec[] = [
   {
     number: 1,
     id: 'textbook-model-1',
     name: 'Modèle 1',
-    themeId: 'pedagogique',
-    description: 'Ouverture de chapitre pleine page : bandeau supérieur, objectifs, cours, colonne repères et synthèse.',
+    themeId: 'naturel',
+    pageCount: 2,
+    palette: { accent: '#96B58F', soft: '#E9F0E3', highlight: '#D8E5CF', border: '#A7C19F' },
+    description: 'Double page sauge : colonne repères à gauche, grand cadre schéma pointillé et synthèse.',
   },
   {
     number: 2,
     id: 'textbook-model-2',
     name: 'Modèle 2',
-    themeId: 'universitaire',
-    description: 'Mise en page structurée à deux colonnes équilibrées avec méthode, illustration et application.',
+    themeId: 'pedagogique',
+    pageCount: 1,
+    palette: { accent: '#145EA8', soft: '#FCEEEE', highlight: '#FEF3C7', border: '#B91C1C' },
+    description: 'Fiche méthode & exercices gradués : cadre rouge, bandeau bleu, encadré astuce et 3 paliers.',
   },
   {
     number: 3,
     id: 'textbook-model-3',
     name: 'Modèle 3',
     themeId: 'scientifique',
-    description: 'Dossier documentaire pleine page : deux documents visuels, tableau d’analyse et bilan.',
+    pageCount: 2,
+    palette: { accent: '#1FA8CC', soft: '#CBEBF4', highlight: '#E67E22', border: '#1FA8CC' },
+    description: 'Double page cyan & orange : deux cadres visuels, grand cadre schéma et encadré mémo.',
   },
   {
     number: 4,
     id: 'textbook-model-4',
     name: 'Modèle 4',
-    themeId: 'creatif',
-    description: 'Fiche d’exercices progressifs sur trois niveaux avec encadré astuce et grille d’auto-évaluation.',
+    themeId: 'academique',
+    pageCount: 1,
+    pageBgColor: '#F7F0E2',
+    palette: { accent: '#7A5C43', soft: '#EFE5D4', highlight: '#E8D8BE', border: '#A58B6F' },
+    description: 'Page parchemin structurée : bandeau brun, colonne texte + grand cadre et 3 blocs superposés.',
   },
   {
     number: 5,
     id: 'textbook-model-5',
     name: 'Modèle 5',
-    themeId: 'moderne',
-    description: 'Colonne latérale colorée à gauche (objectifs, lexique, repères) et grande zone de cours à droite.',
+    themeId: 'naturel',
+    pageCount: 2,
+    palette: { accent: '#6FA05B', soft: '#CEDFC4', highlight: '#DDE8D6', border: '#8EB880' },
+    description: 'Double page verte en bandeaux empilés : 3 barres horizontales à gauche et schéma à droite.',
   },
   {
     number: 6,
     id: 'textbook-model-6',
     name: 'Modèle 6',
     themeId: 'naturel',
-    description: 'Activité pratique en 4 étapes numérotées, tableau d’observations, croquis et conclusion.',
+    pageCount: 2,
+    palette: { accent: '#8EB082', soft: '#E8EFE4', highlight: '#D5E3CC', border: '#A7C19F' },
+    description: 'Double page éditoriale sauge : colonne latérale à 3 cartes et page droite ouverte.',
   },
   {
     number: 7,
     id: 'textbook-model-7',
     name: 'Modèle 7',
-    themeId: 'academique',
-    description: 'Fiche méthode guidée : étapes séquentielles, exemple commenté, erreur à éviter et entraînement.',
+    themeId: 'naturel',
+    pageCount: 2,
+    palette: { accent: '#A4BF94', soft: '#E6EFE0', highlight: '#D5E3CC', border: '#4E6B48' },
+    description: 'Double page à grille circulaire (3 + 2 cercles), blocs compacts et 3 mini-cadres alignés.',
   },
   {
     number: 8,
     id: 'textbook-model-8',
     name: 'Modèle 8',
-    themeId: 'editorial',
-    description: 'Composition en trois colonnes avec grand visuel d’accroche, idées clés et encadré final.',
+    themeId: 'naturel',
+    pageCount: 2,
+    palette: { accent: '#97B489', soft: '#CFE0C5', highlight: '#D5E3CC', border: '#88AF76' },
+    description: 'Double page comparative : 3 bandeaux empilés à gauche et 3 colonnes parallèles à droite.',
   },
   {
     number: 9,
     id: 'textbook-model-9',
     name: 'Modèle 9',
-    themeId: 'geometrique',
-    description: 'Fiche de révision modulaire en cartes structurées, tableau récapitulatif et check-list.',
+    themeId: 'naturel',
+    pageCount: 2,
+    palette: { accent: '#96B58F', soft: '#E9F0E3', highlight: '#D5E3CC', border: '#96B58F' },
+    description: 'Double page avec grand tableau vierge (4 colonnes × 7 lignes), synthèse et exercices.',
   },
   {
     number: 10,
     id: 'textbook-model-10',
     name: 'Modèle 10',
-    themeId: 'enfantin',
-    description: 'Page d’évaluation complète prête à imprimer avec cartouche élève et trois parties guidées.',
+    themeId: 'corporate',
+    pageCount: 2,
+    palette: { accent: '#1E3A5F', soft: '#E2ECF7', highlight: '#D97706', border: '#1E3A5F' },
+    description: 'Double page modulaire marine & ambre : grille 2×2, tableau 3×5 et triptyque comparatif.',
   },
 ];
 
 export function buildTextbookPageElements(
   modelNumber: number,
-  pageIndex: number,
-  pageId: string,
+  startPageIndex: number,
+  firstPageId: string,
   overrideThemeId?: string
 ): CanvasElement[] {
   const spec = TEXTBOOK_MODEL_SPECS.find((m) => m.number === modelNumber) ?? TEXTBOOK_MODEL_SPECS[0];
   const theme = getThemeById(overrideThemeId || spec.themeId);
-  const p = theme.palette;
   const hf = theme.headingFont;
   const bf = theme.bodyFont;
 
+  const p0 = startPageIndex;
+  const id0 = firstPageId;
+  const p1 = startPageIndex + 1;
+  const id1 = `page-${startPageIndex + 2}`;
+
   switch (modelNumber) {
-    case 1:
+    // -----------------------------------------------------------------------
+    // Modèle 1 (image_6d402275.png) — Double page sauge : colonne latérale + schéma
+    // -----------------------------------------------------------------------
+    case 1: {
+      const dark = '#1F3A26';
+      const pill = '#96B58F';
+      const card = '#DDE8D6';
+      const panel = '#EDF2E9';
+      const sageBar = '#D8E5CF';
       return [
-        makeShapeEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bandeau chapitre',
-          xMm: 0,
-          yMm: 0,
-          widthMm: 210,
-          heightMm: 46,
-          fillColor: p.primary,
-          wrapMode: 'behind',
-          zIndex: 1,
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Badge chapitre',
-          xMm: 14,
-          yMm: 9,
-          widthMm: 44,
-          heightMm: 8,
-          fillColor: p.accent,
-          borderRadiusMm: 4,
-          align: 'center',
-          verticalAlign: 'middle',
-          paddingMm: 1,
-          runs: [{ text: 'CHAPITRE [N°]', bold: true, fontFamily: hf, fontSizePt: 8.5, color: '#FFFFFF' }],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 18,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 22, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Titre du chapitre',
-          xMm: 14,
-          yMm: 19,
-          widthMm: 182,
-          heightMm: 13,
-          fillColor: 'transparent',
-          paddingMm: 0.5,
-          runs: [{ text: '[Titre principal du chapitre]', bold: true, fontFamily: hf, fontSizePt: 20, color: '#FFFFFF' }],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 49, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: pill,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Sous-titre chapitre',
-          xMm: 14,
-          yMm: 33,
-          widthMm: 182,
-          heightMm: 9,
-          fillColor: 'transparent',
-          paddingMm: 0.5,
-          runs: [{ text: '[Sous-titre ou problématique générale du chapitre]', italic: true, fontFamily: bf, fontSizePt: 10.5, color: '#E2E8F0' }],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre objectifs',
+          xMm: 25, yMm: 48.5, widthMm: 169, heightMm: 7.5,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 11, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Objectifs',
-          xMm: 14,
-          yMm: 52,
-          widthMm: 182,
-          heightMm: 24,
-          variant: 'objectif',
-          title: 'Objectifs d’apprentissage',
-          text: '• [Compétence ou objectif 1]\n• [Compétence ou objectif 2]',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 18, yMm: 58, widthMm: 176, heightMm: 35,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bloc cours 1',
-          xMm: 14,
-          yMm: 81,
-          widthMm: 118,
-          heightMm: 66,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 3,
-          runs: [
-            { text: '1. [Titre de la première partie]\n', bold: true, fontFamily: hf, fontSizePt: 13, color: p.primary },
-            { text: '[Paragraphe d’introduction et explication structurée de la première notion. Double-cliquez ici pour rédiger votre contenu.]', fontFamily: bf, fontSizePt: 10, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Séparateur horizontal',
+          xMm: 16, yMm: 98, widthMm: 178, heightMm: 0.6, fillColor: '#DFE6DA',
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bloc cours 2',
-          xMm: 14,
-          yMm: 152,
-          widthMm: 118,
-          heightMm: 68,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 3,
-          runs: [
-            { text: '2. [Titre de la deuxième partie]\n', bold: true, fontFamily: hf, fontSizePt: 13, color: p.primary },
-            { text: '[Développement de la seconde partie, explications détaillées et points de méthode.]', fontFamily: bf, fontSizePt: 10, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Fond colonne gauche',
+          xMm: 14, yMm: 106, widthMm: 54, heightMm: 175, borderRadiusMm: 4,
+          fillColor: panel, strokeColor: '#D6E2CF', strokeWidthPt: 0.6, wrapMode: 'behind', zIndex: 1,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Espace illustration',
-          xMm: 138,
-          yMm: 81,
-          widthMm: 58,
-          heightMm: 60,
-          alt: '[Espace illustration / Schéma]',
-          caption: 'Figure 1 — [Légende]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'En-tête colonne gauche',
+          xMm: 18, yMm: 110, widthMm: 46, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10.5, bold: true, textColor: dark, paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Définitions clés',
-          xMm: 138,
-          yMm: 146,
-          widthMm: 58,
-          heightMm: 36,
-          variant: 'definition',
-          title: 'Vocabulaire clé',
-          text: '[Terme 1] : [Définition]\n[Terme 2] : [Définition]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 1',
+          xMm: 18, yMm: 123, widthMm: 46, heightMm: 45, borderRadiusMm: 3,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Attention',
-          xMm: 138,
-          yMm: 187,
-          widthMm: 58,
-          heightMm: 33,
-          variant: 'attention',
-          title: 'Point d’attention',
-          text: '[Remarque importante ou vigilance]',
-          stylePreset: 'classic',
-          color: p.accent,
-          fillColor: '#FFFBEB',
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 2',
+          xMm: 18, yMm: 172, widthMm: 46, heightMm: 46, borderRadiusMm: 3,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'À retenir',
-          xMm: 14,
-          yMm: 226,
-          widthMm: 182,
-          heightMm: 47,
-          variant: 'retenir',
-          title: 'À retenir — Synthèse du chapitre',
-          text: '[Formulez ici les points essentiels que l’élève doit mémoriser à l’issue de cette page.]',
-          stylePreset: 'filled',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 3',
+          xMm: 18, yMm: 222, widthMm: 46, heightMm: 53, borderRadiusMm: 3,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre colonne droite',
+          xMm: 74, yMm: 106, widthMm: 122, heightMm: 11,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone de cours principale',
+          xMm: 74, yMm: 119, widthMm: 122, heightMm: 162,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
 
-    case 2:
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Icône en-tête p.2',
+          xMm: 16, yMm: 13, widthMm: 8, heightMm: 10, borderRadiusMm: 1.5,
+          fillColor: card, strokeColor: '#5A7D56', strokeWidthPt: 0.75,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre section p.2',
+          xMm: 27, yMm: 13, widthMm: 167, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 13, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Sous-titre schéma p.2',
+          xMm: 27, yMm: 24, widthMm: 167, heightMm: 8,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Cadre schéma',
+          xMm: 16, yMm: 36, widthMm: 178, heightMm: 112, borderRadiusMm: 3,
+          fillColor: '#F9FBF8', strokeColor: '#A7C19F', strokeWidthPt: 1, strokeStyle: 'dashed',
+          fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 4,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau synthèse',
+          xMm: 16, yMm: 154, widthMm: 178, heightMm: 24, borderRadiusMm: 3,
+          fillColor: sageBar, fontFamily: bf, fontSizePt: 10.5, bold: true, textColor: dark,
+          verticalAlign: 'middle', paddingMm: 3.5,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Puce exercices',
+          xMm: 16, yMm: 185, widthMm: 6.5, heightMm: 6.5, borderRadiusMm: 1, fillColor: card,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre exercices',
+          xMm: 25, yMm: 184, widthMm: 169, heightMm: 8.5,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone exercices',
+          xMm: 16, yMm: 194, widthMm: 178, heightMm: 58,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré bas droite',
+          xMm: 106, yMm: 256, widthMm: 88, heightMm: 28, borderRadiusMm: 2.5,
+          fillColor: sageBar, strokeColor: pill, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 3,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Pastille encadré bas droite',
+          xMm: 185, yMm: 259, widthMm: 6, heightMm: 6, shapeKind: 'circle', fillColor: '#C2D6B6', zIndex: 4,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 2 (image_3f91db18.png) — 1 page : bleu cobalt / rouge / jaune
+    // -----------------------------------------------------------------------
+    case 2: {
+      const blue = '#145EA8';
+      const red = '#B91C1C';
+      const deepRed = '#991B1B';
       return [
-        makeShapeEl({
-          pageIndex,
-          pageId,
-          layerName: 'Barre accent',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 5,
-          heightMm: 22,
-          fillColor: p.primary,
-          borderRadiusMm: 1.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau supérieur centré',
+          xMm: 40, yMm: 10, widthMm: 130, heightMm: 9, borderRadiusMm: 4.5,
+          fillColor: blue, fontFamily: hf, fontSizePt: 9.5, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'En-tête séance',
-          xMm: 22,
-          yMm: 12,
-          widthMm: 174,
-          heightMm: 22,
-          fillColor: p.mutedSurface,
-          borderRadiusMm: 2,
-          paddingMm: 2.5,
-          runs: [
-            { text: '[CHAPITRE / SÉQUENCE]\n', bold: true, fontFamily: hf, fontSizePt: 8.5, color: p.accent },
-            { text: '[Titre de la leçon]', bold: true, fontFamily: hf, fontSizePt: 17, color: p.primary },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Repère haut droite',
+          xMm: 174, yMm: 19, widthMm: 22, heightMm: 6,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 8.5, textColor: '#64748B', align: 'right', paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Introduction',
-          xMm: 14,
-          yMm: 39,
-          widthMm: 182,
-          heightMm: 22,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Mise en situation : ', bold: true, fontFamily: bf, fontSizePt: 10, color: p.primary },
-            { text: '[Texte d’accroche introductif présentant le sujet de la page sur toute la largeur.]', fontFamily: bf, fontSizePt: 10, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Surtitre rouge',
+          xMm: 16, yMm: 25, widthMm: 178, heightMm: 9,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 13, bold: true, textColor: red, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne gauche — Cours',
-          xMm: 14,
-          yMm: 66,
-          widthMm: 88,
-          heightMm: 68,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'A. [Première notion]\n', bold: true, fontFamily: hf, fontSizePt: 12, color: p.primary },
-            { text: '[Zone de cours colonne gauche. Rédigez vos explications, arguments et paragraphes structurés.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre bleu',
+          xMm: 16, yMm: 35, widthMm: 178, heightMm: 15,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: blue, paddingMm: 0.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne gauche — Définition',
-          xMm: 14,
-          yMm: 139,
-          widthMm: 88,
-          heightMm: 44,
-          variant: 'definition',
-          title: 'Définition',
-          text: '[Énoncé clair de la définition principale à connaître.]',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Ligne rouge',
+          xMm: 16, yMm: 52, widthMm: 178, heightMm: 0.8, fillColor: red,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne gauche — Exemple',
-          xMm: 14,
-          yMm: 188,
-          widthMm: 88,
-          heightMm: 44,
-          variant: 'exemple',
-          title: 'Exemple d’application',
-          text: '[Illustration concrète ou cas pratique commenté.]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#F0F9FF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Cadre définition rouge',
+          xMm: 16, yMm: 57, widthMm: 178, heightMm: 34, borderRadiusMm: 1.5,
+          fillColor: '#FCEEEE', strokeColor: red, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 3,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne droite — Méthode',
-          xMm: 108,
-          yMm: 66,
-          widthMm: 88,
-          heightMm: 48,
-          variant: 'methode',
-          title: 'Méthode',
-          text: '1. [Première étape]\n2. [Deuxième étape]\n3. [Troisième étape]',
-          stylePreset: 'badge',
-          color: p.primary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre méthode',
+          xMm: 16, yMm: 95, widthMm: 178, heightMm: 9,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: blue, paddingMm: 0.5,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne droite — Document',
-          xMm: 108,
-          yMm: 119,
-          widthMm: 88,
-          heightMm: 58,
-          alt: '[Espace schéma / image]',
-          caption: 'Document 1 — [Légende]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau bleu encadré',
+          xMm: 16, yMm: 105, widthMm: 178, heightMm: 11, borderRadiusMm: 1,
+          fillColor: '#DCE7F5', strokeColor: blue, strokeWidthPt: 0.75,
+          fontFamily: hf, fontSizePt: 12, bold: true, textColor: blue, verticalAlign: 'middle', paddingMm: 2.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne droite — Cours',
-          xMm: 108,
-          yMm: 182,
-          widthMm: 88,
-          heightMm: 50,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'B. [Deuxième notion]\n', bold: true, fontFamily: hf, fontSizePt: 12, color: p.primary },
-            { text: '[Zone de cours colonne droite pour compléter la leçon.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone étapes résolues',
+          xMm: 16, yMm: 119, widthMm: 178, heightMm: 43,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Application directe',
-          xMm: 14,
-          yMm: 237,
-          widthMm: 182,
-          heightMm: 36,
-          variant: 'exercice',
-          title: 'Vérifier ses acquis',
-          text: '[Question rapide ou exercice d’application immédiate sur la page.]',
-          stylePreset: 'filled',
-          color: p.accent,
-          fillColor: '#FFFBEB',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Encadré astuce jaune',
+          xMm: 16, yMm: 165, widthMm: 178, heightMm: 16, borderRadiusMm: 1,
+          fillColor: '#FEF3C7', strokeColor: '#B49A5A', strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 9.5, textColor: '#1E293B', verticalAlign: 'middle', paddingMm: 3,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre exercices gradués',
+          xMm: 16, yMm: 185, widthMm: 178, heightMm: 12,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12.5, bold: true, textColor: red, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille niveau 1',
+          xMm: 24, yMm: 199, widthMm: 34, heightMm: 7, borderRadiusMm: 3.5,
+          fillColor: blue, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone niveau 1',
+          xMm: 24, yMm: 208, widthMm: 170, heightMm: 15,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille niveau 2',
+          xMm: 24, yMm: 225, widthMm: 38, heightMm: 7, borderRadiusMm: 3.5,
+          fillColor: red, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone niveau 2',
+          xMm: 24, yMm: 234, widthMm: 170, heightMm: 15,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille niveau 3',
+          xMm: 24, yMm: 251, widthMm: 42, heightMm: 7, borderRadiusMm: 3.5,
+          fillColor: deepRed, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone niveau 3',
+          xMm: 24, yMm: 260, widthMm: 170, heightMm: 20,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau bas plein',
+          xMm: 0, yMm: 284, widthMm: 210, heightMm: 13, borderRadiusMm: 0,
+          fillColor: blue, fontFamily: bf, fontSizePt: 8.5, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 2,
+        }),
       ];
+    }
 
-    case 3:
+    // -----------------------------------------------------------------------
+    // Modèle 3 (image_d665c923.png) — Double page cyan & orange
+    // -----------------------------------------------------------------------
+    case 3: {
+      const cyan = '#1FA8CC';
+      const orange = '#E67E22';
+      const softCyan = '#CBEBF4';
+      const peach = '#FCDFB8';
+      const ink = '#0F4C5C';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bandeau dossier',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 20,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'DOSSIER DOCUMENTAIRE  ·  ', bold: true, fontFamily: hf, fontSizePt: 9, color: '#38BDF8' },
-            { text: '[Titre de l’étude de documents]', bold: true, fontFamily: hf, fontSizePt: 14, color: '#FFFFFF' },
-          ],
+        // Page 1
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Coin cyan haut gauche',
+          xMm: 0, yMm: 0, widthMm: 22, heightMm: 24, borderRadiusMm: 5, fillColor: softCyan, wrapMode: 'behind', zIndex: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Problématique',
-          xMm: 14,
-          yMm: 36,
-          widthMm: 182,
-          heightMm: 20,
-          fillColor: p.mutedSurface,
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Problématique : ', bold: true, fontFamily: hf, fontSizePt: 10, color: p.primary },
-            { text: '[Question directrice et consignes d’observation des documents ci-dessous.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Coin cyan haut droite',
+          xMm: 186, yMm: 0, widthMm: 24, heightMm: 22, borderRadiusMm: 5, fillColor: cyan, wrapMode: 'behind', zIndex: 1,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Document 1 — Visuel',
-          xMm: 14,
-          yMm: 61,
-          widthMm: 88,
-          heightMm: 48,
-          alt: '[Document 1 — Image / Graphique]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand bandeau cyan',
+          xMm: 16, yMm: 11, widthMm: 178, heightMm: 40, borderRadiusMm: 6,
+          fillColor: cyan, fontFamily: hf, fontSizePt: 17, bold: true, textColor: '#0A2540',
+          verticalAlign: 'middle', paddingMm: 5, zIndex: 2,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Document 1 — Questions',
-          xMm: 14,
-          yMm: 111,
-          widthMm: 88,
-          heightMm: 23,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2,
-          runs: [
-            { text: 'Doc. 1 — [Titre du document]\n', bold: true, fontFamily: hf, fontSizePt: 9.5, color: p.secondary },
-            { text: '[Source / Question d’analyse associée]', fontFamily: bf, fontSizePt: 8.5, color: p.mutedText },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille orange haute',
+          xMm: 22, yMm: 14, widthMm: 54, heightMm: 7.5, borderRadiusMm: 3.75,
+          fillColor: orange, fontFamily: hf, fontSizePt: 8.5, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1, zIndex: 3,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Document 2 — Visuel',
-          xMm: 108,
-          yMm: 61,
-          widthMm: 88,
-          heightMm: 48,
-          alt: '[Document 2 — Image / Carte]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille orange basse',
+          xMm: 20, yMm: 48, widthMm: 108, heightMm: 8, borderRadiusMm: 4,
+          fillColor: orange, fontFamily: hf, fontSizePt: 8.5, bold: true, textColor: '#FFFFFF',
+          verticalAlign: 'middle', paddingMm: 2.5, zIndex: 3,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Document 2 — Questions',
-          xMm: 108,
-          yMm: 111,
-          widthMm: 88,
-          heightMm: 23,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2,
-          runs: [
-            { text: 'Doc. 2 — [Titre du document]\n', bold: true, fontFamily: hf, fontSizePt: 9.5, color: p.secondary },
-            { text: '[Source / Question d’analyse associée]', fontFamily: bf, fontSizePt: 8.5, color: p.mutedText },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Rond icône cyan',
+          xMm: 16, yMm: 63, widthMm: 10, heightMm: 10, shapeKind: 'circle', fillColor: cyan,
         }),
-        makeTableEl({
-          pageIndex,
-          pageId,
-          layerName: 'Tableau comparatif',
-          xMm: 14,
-          yMm: 139,
-          widthMm: 182,
-          heightMm: 64,
-          preset: theme.tablePreset,
-          borderColor: p.border,
-          headers: ['Critère / Document', 'Observations relevées', 'Interprétation'],
-          rowCount: 4,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectif',
+          xMm: 29, yMm: 62, widthMm: 165, heightMm: 19,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Synthèse documentaire',
-          xMm: 14,
-          yMm: 209,
-          widthMm: 118,
-          heightMm: 64,
-          variant: 'synthese',
-          title: 'Bilan de l’étude',
-          text: '[Répondez ici à la problématique en croisant les informations des documents 1 et 2.]',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Rond icône orange',
+          xMm: 16, yMm: 85, widthMm: 10, heightMm: 10, shapeKind: 'circle', fillColor: orange,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Mémo repères',
-          xMm: 137,
-          yMm: 209,
-          widthMm: 59,
-          heightMm: 64,
-          variant: 'memo',
-          title: 'Repères clés',
-          text: '• [Repère 1]\n• [Repère 2]\n• [Repère 3]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone matériel',
+          xMm: 29, yMm: 84, widthMm: 165, heightMm: 31,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone protocole',
+          xMm: 29, yMm: 118, widthMm: 165, heightMm: 48,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Cadre document A',
+          xMm: 18, yMm: 171, widthMm: 84, heightMm: 52, borderRadiusMm: 3,
+          fillColor: '#F3FAFC', strokeColor: cyan, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 9.5, textColor: ink, paddingMm: 2.5,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Légende A',
+          xMm: 18, yMm: 225, widthMm: 84, heightMm: 12,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 8.5, textColor: '#334155', align: 'center', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Cadre document B',
+          xMm: 108, yMm: 171, widthMm: 84, heightMm: 52, borderRadiusMm: 3,
+          fillColor: '#F3FAFC', strokeColor: cyan, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 9.5, textColor: ink, paddingMm: 2.5,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Légende B',
+          xMm: 108, yMm: 225, widthMm: 84, heightMm: 12,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 8.5, textColor: '#334155', align: 'center', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc questions bas p.1',
+          xMm: 18, yMm: 241, widthMm: 174, heightMm: 40, borderRadiusMm: 4,
+          fillColor: softCyan, strokeColor: cyan, strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 10, textColor: ink, paddingMm: 3,
+        }),
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Coin bas gauche orange',
+          xMm: 0, yMm: 286, widthMm: 22, heightMm: 11, borderRadiusMm: 2, fillColor: orange,
+        }),
 
-    case 4:
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Coin haut droite cyan p.2',
+          xMm: 152, yMm: 0, widthMm: 58, heightMm: 18, borderRadiusMm: 4, fillColor: softCyan, wrapMode: 'behind', zIndex: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau orange p.2',
+          xMm: 16, yMm: 11, widthMm: 158, heightMm: 15, borderRadiusMm: 4,
+          fillColor: orange, fontFamily: hf, fontSizePt: 12.5, bold: true, textColor: '#FFFFFF',
+          verticalAlign: 'middle', paddingMm: 4, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Grand cadre schéma cyan',
+          xMm: 16, yMm: 36, widthMm: 178, heightMm: 116, borderRadiusMm: 5,
+          fillColor: '#FFFFFF', strokeColor: cyan, strokeWidthPt: 1.4,
+          fontFamily: bf, fontSizePt: 10.5, textColor: ink, paddingMm: 4,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Pastille orange p.2',
+          xMm: 16, yMm: 160, widthMm: 48, heightMm: 9, borderRadiusMm: 4.5,
+          fillColor: orange, fontFamily: hf, fontSizePt: 10, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1, zIndex: 3,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Barre verticale cyan',
+          xMm: 16, yMm: 171, widthMm: 4, heightMm: 62, borderRadiusMm: 1.5, fillColor: cyan, zIndex: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Carte synthèse pêche',
+          xMm: 20, yMm: 171, widthMm: 174, heightMm: 62, borderRadiusMm: 3,
+          fillColor: peach, fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 4, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Carte bas cyan',
+          xMm: 16, yMm: 242, widthMm: 178, heightMm: 40, borderRadiusMm: 4,
+          fillColor: softCyan, strokeColor: cyan, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: ink, paddingMm: 3.5,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 4 (image_af3097af.png) — 1 page parchemin & brun classique
+    // -----------------------------------------------------------------------
+    case 4: {
+      const brown = '#5C4028';
+      const topBand = '#7A5C43';
+      const card = '#EFE5D4';
+      const frame = '#A58B6F';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'En-tête exercices',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 22,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'SÉRIE D’EXERCICES  ·  ', bold: true, fontFamily: hf, fontSizePt: 9, color: p.accent },
-            { text: '[Titre de la fiche d’entraînement]', bold: true, fontFamily: hf, fontSizePt: 15, color: '#FFFFFF' },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau supérieur brun',
+          xMm: 0, yMm: 0, widthMm: 210, heightMm: 27, fillColor: topBand, wrapMode: 'behind', zIndex: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Rappel méthode',
-          xMm: 14,
-          yMm: 39,
-          widthMm: 182,
-          heightMm: 24,
-          variant: 'methode',
-          title: 'Conseils avant de commencer',
-          text: '[Consigne générale de travail, durée conseillée et méthode de rédaction attendue.]',
-          stylePreset: 'accent-left',
-          color: p.secondary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Cartouche titre parchemin',
+          xMm: 12, yMm: 6, widthMm: 186, heightMm: 15, borderRadiusMm: 1.5,
+          fillColor: card, strokeColor: brown, strokeWidthPt: 0.9,
+          fontFamily: hf, fontSizePt: 16, bold: true, textColor: brown,
+          align: 'center', verticalAlign: 'middle', paddingMm: 2, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Exercice 1',
-          xMm: 14,
-          yMm: 68,
-          widthMm: 182,
-          heightMm: 48,
-          variant: 'exercice',
-          title: 'Exercice 1 — Niveau 1 : Mobiliser ses connaissances',
-          text: '1) [Première question]\n2) [Deuxième question]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Étiquette droite',
+          xMm: 126, yMm: 30, widthMm: 72, heightMm: 7.5, borderRadiusMm: 3.75,
+          fillColor: '#E8D8BE', strokeColor: '#8C6D4F', strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 8.5, bold: true, textColor: brown,
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Exercice 2',
-          xMm: 14,
-          yMm: 121,
-          widthMm: 182,
-          heightMm: 52,
-          variant: 'exercice',
-          title: 'Exercice 2 — Niveau 2 : Appliquer et raisonner',
-          text: '[Énoncé de l’exercice intermédiaire]\na) [Sous-question a]\nb) [Sous-question b]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Cadre extérieur page',
+          xMm: 10, yMm: 40, widthMm: 190, heightMm: 243, borderRadiusMm: 2,
+          fillColor: 'transparent', strokeColor: frame, strokeWidthPt: 0.9, wrapMode: 'behind', zIndex: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Exercice 3',
-          xMm: 14,
-          yMm: 178,
-          widthMm: 116,
-          heightMm: 56,
-          variant: 'exercice',
-          title: 'Exercice 3 — Niveau 3 : Approfondissement',
-          text: '[Énoncé d’un problème complexe ou tâche ouverte à rédiger.]',
-          stylePreset: 'filled',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre principal',
+          xMm: 16, yMm: 44, widthMm: 144, heightMm: 12,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 16, bold: true, textColor: brown, paddingMm: 0.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Coup de pouce',
-          xMm: 135,
-          yMm: 178,
-          widthMm: 61,
-          heightMm: 56,
-          variant: 'astuce',
-          title: 'Coup de pouce',
-          text: '[Indice méthodologique pour guider l’élève sans donner la réponse.]',
-          stylePreset: 'badge',
-          color: p.accent,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Folio droite',
+          xMm: 164, yMm: 45, widthMm: 30, heightMm: 10,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: brown, align: 'right', paddingMm: 0.5, zIndex: 2,
         }),
-        makeTableEl({
-          pageIndex,
-          pageId,
-          layerName: 'Grille auto-évaluation',
-          xMm: 14,
-          yMm: 239,
-          widthMm: 182,
-          heightMm: 34,
-          preset: theme.tablePreset,
-          borderColor: p.border,
-          headers: ['Compétence évaluée', 'Maîtrisé', 'En cours', 'À retravailler'],
-          rowCount: 2,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Filet séparateur',
+          xMm: 16, yMm: 58, widthMm: 178, heightMm: 0.5, fillColor: '#C2AD93',
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Colonne texte gauche',
+          xMm: 16, yMm: 62, widthMm: 82, heightMm: 98,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#2E2116', paddingMm: 1.5, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand cadre droite',
+          xMm: 104, yMm: 63, widthMm: 90, heightMm: 96, borderRadiusMm: 4,
+          fillColor: '#EDE2CE', strokeColor: '#6E533A', strokeWidthPt: 1.1,
+          fontFamily: bf, fontSizePt: 9.5, textColor: brown, paddingMm: 3, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc parchemin 1',
+          xMm: 16, yMm: 165, widthMm: 178, heightMm: 43, borderRadiusMm: 2,
+          fillColor: card, strokeColor: frame, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 10, textColor: '#2E2116', paddingMm: 3, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc parchemin 2',
+          xMm: 16, yMm: 212, widthMm: 178, heightMm: 40, borderRadiusMm: 2,
+          fillColor: card, strokeColor: frame, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 10, textColor: '#2E2116', paddingMm: 3, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc parchemin 3',
+          xMm: 16, yMm: 256, widthMm: 178, heightMm: 23, borderRadiusMm: 2,
+          fillColor: card, strokeColor: frame, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 10, textColor: '#2E2116', paddingMm: 3, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pied de page parchemin',
+          xMm: 16, yMm: 285, widthMm: 178, heightMm: 7,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 8.5, textColor: brown, align: 'center', paddingMm: 0.5,
+        }),
       ];
+    }
 
-    case 5:
+    // -----------------------------------------------------------------------
+    // Modèle 5 (image_a5d565e3.png) — Double page verte : 3 barres empilées + schéma
+    // -----------------------------------------------------------------------
+    case 5: {
+      const dark = '#1A4D2E';
+      const pill = '#88AF76';
+      const bar = '#CEDFC4';
+      const box = '#DDE8D6';
       return [
-        makeShapeEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne latérale fond',
-          xMm: 0,
-          yMm: 0,
-          widthMm: 66,
-          heightMm: 297,
-          fillColor: p.mutedSurface,
-          wrapMode: 'behind',
-          zIndex: 1,
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Numéro unité',
-          xMm: 10,
-          yMm: 14,
-          widthMm: 46,
-          heightMm: 22,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          align: 'center',
-          verticalAlign: 'middle',
-          runs: [{ text: 'UNITÉ [X]\n[Leçon]', bold: true, fontFamily: hf, fontSizePt: 11, color: '#FFFFFF' }],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 17,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Marge — Objectifs',
-          xMm: 10,
-          yMm: 42,
-          widthMm: 46,
-          heightMm: 42,
-          variant: 'objectif',
-          title: 'Objectifs',
-          text: '• [Objectif 1]\n• [Objectif 2]',
-          stylePreset: 'classic',
-          color: p.primary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 48, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: '#6FA05B',
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Marge — Lexique',
-          xMm: 10,
-          yMm: 90,
-          widthMm: 46,
-          heightMm: 56,
-          variant: 'definition',
-          title: 'Lexique',
-          text: '[Mot 1] : [Sens]\n\n[Mot 2] : [Sens]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 25, yMm: 47, widthMm: 169, heightMm: 42,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Marge — Info',
-          xMm: 10,
-          yMm: 152,
-          widthMm: 46,
-          heightMm: 56,
-          variant: 'saviez-vous',
-          title: 'Le saviez-vous ?',
-          text: '[Information complémentaire ou anecdote culturelle liée au thème.]',
-          stylePreset: 'classic',
-          color: p.accent,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Icône rubrique 1',
+          xMm: 16, yMm: 93, widthMm: 9, heightMm: 10, borderRadiusMm: 1.5,
+          fillColor: '#B5D1A4', strokeColor: dark, strokeWidthPt: 0.75,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Marge — Mots-clés',
-          xMm: 10,
-          yMm: 214,
-          widthMm: 46,
-          heightMm: 58,
-          variant: 'memo',
-          title: 'Mots-clés',
-          text: '• [Mot-clé 1]\n• [Mot-clé 2]\n• [Mot-clé 3]',
-          stylePreset: 'classic',
-          color: p.primary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre rubrique 1',
+          xMm: 28, yMm: 94, widthMm: 166, heightMm: 9,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Titre principal droite',
-          xMm: 74,
-          yMm: 14,
-          widthMm: 122,
-          heightMm: 24,
-          fillColor: 'transparent',
-          strokeColor: p.primary,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: '[Titre principal de la leçon]\n', bold: true, fontFamily: hf, fontSizePt: 16, color: p.primary },
-            { text: '[Sous-titre explicatif]', italic: true, fontFamily: bf, fontSizePt: 9.5, color: p.mutedText },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre horizontale 1',
+          xMm: 16, yMm: 107, widthMm: 178, heightMm: 26, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Cours section 1',
-          xMm: 74,
-          yMm: 44,
-          widthMm: 122,
-          heightMm: 66,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 3,
-          runs: [
-            { text: '1. [Première grande notion]\n', bold: true, fontFamily: hf, fontSizePt: 12.5, color: p.primary },
-            { text: '[Zone de rédaction principale : exposez le cours de manière claire et progressive.]', fontFamily: bf, fontSizePt: 10, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre horizontale 2',
+          xMm: 16, yMm: 136, widthMm: 178, heightMm: 24, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Schéma central',
-          xMm: 74,
-          yMm: 115,
-          widthMm: 122,
-          heightMm: 54,
-          alt: '[Espace schéma / illustration centrale]',
-          caption: 'Schéma 1 — [Légende explicative]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre horizontale 3',
+          xMm: 16, yMm: 163, widthMm: 178, heightMm: 24, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Cours section 2',
-          xMm: 74,
-          yMm: 174,
-          widthMm: 122,
-          heightMm: 58,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 3,
-          runs: [
-            { text: '2. [Deuxième grande notion]\n', bold: true, fontFamily: hf, fontSizePt: 12.5, color: p.primary },
-            { text: '[Poursuite du cours, commentaires du schéma ci-dessus et synthèse.]', fontFamily: bf, fontSizePt: 10, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Icône rubrique 2',
+          xMm: 16, yMm: 193, widthMm: 9, heightMm: 10, borderRadiusMm: 1.5,
+          fillColor: '#B5D1A4', strokeColor: dark, strokeWidthPt: 0.75,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'À retenir droite',
-          xMm: 74,
-          yMm: 237,
-          widthMm: 122,
-          heightMm: 35,
-          variant: 'retenir',
-          title: 'L’essentiel',
-          text: '[Message clé de la page en quelques lignes.]',
-          stylePreset: 'filled',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre rubrique 2',
+          xMm: 28, yMm: 194, widthMm: 166, heightMm: 9,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border, 74, 122),
-      ];
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone texte de cours',
+          xMm: 16, yMm: 206, widthMm: 178, heightMm: 76,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
 
-    case 6:
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Badge carré p.2',
+          xMm: 16, yMm: 12, widthMm: 12, heightMm: 14, borderRadiusMm: 2,
+          fillColor: '#6FA05B', strokeColor: dark, strokeWidthPt: 0.75,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre section p.2',
+          xMm: 32, yMm: 12, widthMm: 162, heightMm: 15,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 14, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Cadre schéma p.2',
+          xMm: 16, yMm: 32, widthMm: 178, heightMm: 112, borderRadiusMm: 3,
+          fillColor: '#F9FBF8', strokeColor: '#8EB880', strokeWidthPt: 1, strokeStyle: 'dashed',
+          fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 4,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau synthèse p.2',
+          xMm: 16, yMm: 150, widthMm: 178, heightMm: 28, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 10, bold: true, textColor: dark, paddingMm: 3.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre exercices p.2',
+          xMm: 16, yMm: 184, widthMm: 178, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone exercices p.2',
+          xMm: 16, yMm: 196, widthMm: 178, heightMm: 54,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré pleine largeur bas',
+          xMm: 16, yMm: 254, widthMm: 178, heightMm: 28, borderRadiusMm: 3,
+          fillColor: box, strokeColor: '#6FA05B', strokeWidthPt: 0.8,
+          fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3.5,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 6 (image_53a8de0f.png) — Double page sauge : colonne latérale + encadré compact
+    // -----------------------------------------------------------------------
+    case 6: {
+      const dark = '#1F3A26';
+      const pill = '#8EB082';
+      const panel = '#E8EFE4';
+      const card = '#D5E3CC';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'En-tête activité',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 22,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'ACTIVITÉ PRATIQUE  ·  ', bold: true, fontFamily: hf, fontSizePt: 9, color: '#FDE047' },
-            { text: '[Titre de l’activité de découverte]', bold: true, fontFamily: hf, fontSizePt: 14.5, color: '#FFFFFF' },
-          ],
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Matériel et consignes',
-          xMm: 14,
-          yMm: 39,
-          widthMm: 182,
-          heightMm: 20,
-          fillColor: p.mutedSurface,
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Supports & matériel : ', bold: true, fontFamily: hf, fontSizePt: 9.5, color: p.primary },
-            { text: '[Liste des documents, outils ou ressources nécessaires pour réaliser l’activité.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 17,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Étape 1',
-          xMm: 14,
-          yMm: 64,
-          widthMm: 88,
-          heightMm: 54,
-          fillColor: '#FFFFFF',
-          strokeColor: p.primary,
-          strokeWidthPt: 1,
-          paddingMm: 3,
-          runs: [
-            { text: 'Étape 1 — [Observer]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Consigne de la première étape de l’activité.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 49, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: pill,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Étape 2',
-          xMm: 108,
-          yMm: 64,
-          widthMm: 88,
-          heightMm: 54,
-          fillColor: '#FFFFFF',
-          strokeColor: p.primary,
-          strokeWidthPt: 1,
-          paddingMm: 3,
-          runs: [
-            { text: 'Étape 2 — [Manipuler / Analyser]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Consigne de la deuxième étape de l’activité.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 25, yMm: 48, widthMm: 169, heightMm: 44,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Étape 3',
-          xMm: 14,
-          yMm: 123,
-          widthMm: 88,
-          heightMm: 54,
-          fillColor: '#FFFFFF',
-          strokeColor: p.secondary,
-          strokeWidthPt: 1,
-          paddingMm: 3,
-          runs: [
-            { text: 'Étape 3 — [Mettre en relation]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.secondary },
-            { text: '[Consigne de la troisième étape de l’activité.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Séparateur',
+          xMm: 16, yMm: 97, widthMm: 178, heightMm: 0.5, fillColor: '#DDE5D8',
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Étape 4',
-          xMm: 108,
-          yMm: 123,
-          widthMm: 88,
-          heightMm: 54,
-          fillColor: '#FFFFFF',
-          strokeColor: p.secondary,
-          strokeWidthPt: 1,
-          paddingMm: 3,
-          runs: [
-            { text: 'Étape 4 — [Conclure]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.secondary },
-            { text: '[Consigne de la quatrième étape de l’activité.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Fond colonne gauche',
+          xMm: 14, yMm: 105, widthMm: 54, heightMm: 177, borderRadiusMm: 4,
+          fillColor: panel, wrapMode: 'behind', zIndex: 1,
         }),
-        makeTableEl({
-          pageIndex,
-          pageId,
-          layerName: 'Tableau observations',
-          xMm: 14,
-          yMm: 182,
-          widthMm: 94,
-          heightMm: 52,
-          preset: theme.tablePreset,
-          borderColor: p.border,
-          headers: ['Étape', 'Observations notées'],
-          rowCount: 3,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'En-tête colonne gauche',
+          xMm: 18, yMm: 109, widthMm: 46, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10.5, bold: true, textColor: dark, paddingMm: 1,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Zone croquis',
-          xMm: 113,
-          yMm: 182,
-          widthMm: 83,
-          heightMm: 52,
-          alt: '[Espace croquis / photographie]',
-          caption: 'Croquis d’observation',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc gauche 1',
+          xMm: 18, yMm: 122, widthMm: 46, heightMm: 48, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bilan activité',
-          xMm: 14,
-          yMm: 239,
-          widthMm: 182,
-          heightMm: 34,
-          variant: 'synthese',
-          title: 'Bilan de l’activité',
-          text: '[Espace de synthèse collective à compléter après la mise en commun.]',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc gauche 2',
+          xMm: 18, yMm: 174, widthMm: 46, heightMm: 48, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bloc gauche 3',
+          xMm: 18, yMm: 226, widthMm: 46, heightMm: 50, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre colonne droite',
+          xMm: 74, yMm: 105, widthMm: 122, heightMm: 11,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone de cours droite',
+          xMm: 74, yMm: 118, widthMm: 122, heightMm: 164,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
 
-    case 7:
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Icône en-tête p.2',
+          xMm: 16, yMm: 13, widthMm: 8, heightMm: 9, borderRadiusMm: 1.5, fillColor: card,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre section p.2',
+          xMm: 27, yMm: 12, widthMm: 167, heightMm: 12,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 13, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Cadre schéma p.2',
+          xMm: 16, yMm: 28, widthMm: 178, heightMm: 118, borderRadiusMm: 3,
+          fillColor: '#F9FBF8', strokeColor: '#A7C19F', strokeWidthPt: 1, strokeStyle: 'dashed',
+          fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 4,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau synthèse p.2',
+          xMm: 16, yMm: 152, widthMm: 178, heightMm: 24, borderRadiusMm: 3,
+          fillColor: card, fontFamily: bf, fontSizePt: 10.5, bold: true, textColor: dark, paddingMm: 3.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone exercices p.2',
+          xMm: 16, yMm: 182, widthMm: 178, heightMm: 68,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré compact bas droite',
+          xMm: 114, yMm: 255, widthMm: 80, heightMm: 28, borderRadiusMm: 2.5,
+          fillColor: card, strokeColor: pill, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 3,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 7 (image_52b142da.png) — Double page grille circulaire (3+2 cercles)
+    // -----------------------------------------------------------------------
+    case 7: {
+      const dark = '#1F3A26';
+      const pill = '#A4BF94';
+      const circleFill = '#C8DCC0';
+      const circleStroke = '#4E6B48';
+      const card = '#E6EFE0';
+      const sageBar = '#D5E3CC';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'En-tête fiche méthode',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 24,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'FICHE MÉTHODE\n', bold: true, fontFamily: hf, fontSizePt: 9, color: '#FBBF24' },
-            { text: '[Titre de la méthode pas à pas]', bold: true, fontFamily: hf, fontSizePt: 15, color: '#FFFFFF' },
-          ],
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Contexte méthode',
-          xMm: 14,
-          yMm: 41,
-          widthMm: 182,
-          heightMm: 22,
-          variant: 'important',
-          title: 'Quand utiliser cette méthode ?',
-          text: '[Précisez dans quelle situation ou type d’exercice cette démarche s’applique.]',
-          stylePreset: 'accent-left',
-          color: p.accent,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 17,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Démarche — Étape 1',
-          xMm: 14,
-          yMm: 68,
-          widthMm: 108,
-          heightMm: 38,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Étape 1 · [Identifier]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Description claire de la première étape de la méthode.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 48, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: pill,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Démarche — Étape 2',
-          xMm: 14,
-          yMm: 111,
-          widthMm: 108,
-          heightMm: 38,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Étape 2 · [Organiser]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Description claire de la deuxième étape de la méthode.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 25, yMm: 47, widthMm: 169, heightMm: 35,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Démarche — Étape 3',
-          xMm: 14,
-          yMm: 154,
-          widthMm: 108,
-          heightMm: 38,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: 'Étape 3 · [Rédiger et vérifier]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Description claire de la troisième étape et du contrôle final.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Séparateur',
+          xMm: 16, yMm: 86, widthMm: 178, heightMm: 0.5, fillColor: '#DDE5D8',
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Application commentée',
-          xMm: 127,
-          yMm: 68,
-          widthMm: 69,
-          heightMm: 80,
-          variant: 'exemple',
-          title: 'Exemple commenté',
-          text: '[Énoncé court]\n\n• Étape 1 : [Application]\n• Étape 2 : [Application]\n• Étape 3 : [Résultat]',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone texte de cours',
+          xMm: 16, yMm: 92, widthMm: 178, heightMm: 110,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Piège à éviter',
-          xMm: 127,
-          yMm: 153,
-          widthMm: 69,
-          heightMm: 39,
-          variant: 'erreur',
-          title: 'Erreur à éviter',
-          text: '[Signalez ici l’erreur fréquente à surveiller.]',
-          stylePreset: 'classic',
-          color: '#E11D48',
-          fillColor: '#FFF1F2',
-          fontFamily: bf,
-          fontSizePt: 9,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Fond carte basse',
+          xMm: 14, yMm: 208, widthMm: 182, heightMm: 75, borderRadiusMm: 4,
+          fillColor: card, wrapMode: 'behind', zIndex: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'À votre tour',
-          xMm: 14,
-          yMm: 198,
-          widthMm: 88,
-          heightMm: 74,
-          variant: 'exercice',
-          title: 'À votre tour !',
-          text: '[Énoncé d’exercice d’entraînement utilisant exactement la méthode présentée ci-dessus.]',
-          stylePreset: 'classic',
-          color: p.accent,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Badge carte basse',
+          xMm: 20, yMm: 214, widthMm: 52, heightMm: 8, borderRadiusMm: 2,
+          fillColor: circleFill, fontFamily: hf, fontSizePt: 10, bold: true, textColor: dark,
+          verticalAlign: 'middle', paddingMm: 2, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Corrigé guidé',
-          xMm: 108,
-          yMm: 198,
-          widthMm: 88,
-          heightMm: 74,
-          variant: 'correction',
-          title: 'Éléments de réponse',
-          text: '[Rédigez ici les indications ou la solution commentée étape par étape.]',
-          stylePreset: 'filled',
-          color: '#16A34A',
-          fillColor: '#F0FDF4',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Contenu carte basse',
+          xMm: 20, yMm: 225, widthMm: 170, heightMm: 52,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 1.5, zIndex: 2,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
 
-    case 8:
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Icône en-tête p.2',
+          xMm: 16, yMm: 13, widthMm: 8, heightMm: 9, borderRadiusMm: 1.5, fillColor: sageBar,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre section p.2',
+          xMm: 27, yMm: 12, widthMm: 167, heightMm: 18,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 13, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        // Grille 3 cercles ligne 1
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cercle 1',
+          xMm: 24, yMm: 35, widthMm: 34, heightMm: 34, shapeKind: 'circle',
+          fillColor: circleFill, strokeColor: circleStroke, strokeWidthPt: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone sous cercle 1',
+          xMm: 18, yMm: 71, widthMm: 46, heightMm: 16,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cercle 2',
+          xMm: 86, yMm: 35, widthMm: 34, heightMm: 34, shapeKind: 'circle',
+          fillColor: circleFill, strokeColor: circleStroke, strokeWidthPt: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone sous cercle 2',
+          xMm: 80, yMm: 71, widthMm: 46, heightMm: 16,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cercle 3',
+          xMm: 148, yMm: 35, widthMm: 34, heightMm: 34, shapeKind: 'circle',
+          fillColor: circleFill, strokeColor: circleStroke, strokeWidthPt: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone sous cercle 3',
+          xMm: 142, yMm: 71, widthMm: 46, heightMm: 16,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        // Grille 2 cercles + cadre carré ligne 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cercle 4',
+          xMm: 36, yMm: 93, widthMm: 34, heightMm: 34, shapeKind: 'circle',
+          fillColor: circleFill, strokeColor: circleStroke, strokeWidthPt: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone sous cercle 4',
+          xMm: 30, yMm: 129, widthMm: 46, heightMm: 15,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cercle 5',
+          xMm: 100, yMm: 93, widthMm: 34, heightMm: 34, shapeKind: 'circle',
+          fillColor: circleFill, strokeColor: circleStroke, strokeWidthPt: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone sous cercle 5',
+          xMm: 94, yMm: 129, widthMm: 46, heightMm: 15,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Petit cadre repère',
+          xMm: 156, yMm: 99, widthMm: 26, heightMm: 22, borderRadiusMm: 2,
+          fillColor: card, strokeColor: circleStroke, strokeWidthPt: 1,
+          fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 1.5,
+        }),
+        // Bandeau bilan
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau bilan p.2',
+          xMm: 16, yMm: 149, widthMm: 178, heightMm: 33, borderRadiusMm: 3,
+          fillColor: sageBar, fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre exercices p.2',
+          xMm: 16, yMm: 187, widthMm: 178, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Mini-cadre A',
+          xMm: 34, yMm: 201, widthMm: 24, heightMm: 14, borderRadiusMm: 1.5,
+          fillColor: card, strokeColor: circleStroke, strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 8.5, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Mini-cadre B',
+          xMm: 88, yMm: 201, widthMm: 24, heightMm: 14, borderRadiusMm: 1.5,
+          fillColor: card, strokeColor: circleStroke, strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 8.5, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Mini-cadre C',
+          xMm: 144, yMm: 201, widthMm: 24, heightMm: 14, borderRadiusMm: 1.5,
+          fillColor: card, strokeColor: circleStroke, strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 8.5, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone questions p.2',
+          xMm: 16, yMm: 218, widthMm: 178, heightMm: 34,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: '#1E293B', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré compact bas droite',
+          xMm: 116, yMm: 256, widthMm: 78, heightMm: 27, borderRadiusMm: 2.5,
+          fillColor: sageBar, strokeColor: pill, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 3,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 8 (image_8aaafbdb.png) — Double page 3 colonnes comparatives
+    // -----------------------------------------------------------------------
+    case 8: {
+      const dark = '#1F3A26';
+      const pill = '#97B489';
+      const bar = '#CFE0C5';
+      const sageBar = '#D5E3CC';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'En-tête 3 colonnes',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 20,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'THÈME  ·  ', bold: true, fontFamily: hf, fontSizePt: 9, color: '#FCA5A5' },
-            { text: '[Grand titre de la double-page ou fiche]', bold: true, fontFamily: hf, fontSizePt: 15, color: '#FFFFFF' },
-          ],
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Visuel accroche',
-          xMm: 14,
-          yMm: 36,
-          widthMm: 104,
-          heightMm: 58,
-          alt: '[Grand visuel / Document principal]',
-          caption: 'Document central — [Légende]',
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 17,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Idée directrice',
-          xMm: 123,
-          yMm: 36,
-          widthMm: 73,
-          heightMm: 58,
-          fillColor: p.mutedSurface,
-          strokeColor: p.primary,
-          strokeWidthPt: 0.75,
-          paddingMm: 3,
-          runs: [
-            { text: 'Idée directrice\n', bold: true, fontFamily: hf, fontSizePt: 12, color: p.primary },
-            { text: '[Résumé d’ouverture situant le thème et les notions abordées dans les trois colonnes ci-dessous.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 48, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: pill,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 1 — Texte',
-          xMm: 14,
-          yMm: 100,
-          widthMm: 58,
-          heightMm: 82,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: '1. [Axe A]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Contenu structuré de la première colonne.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 25, yMm: 47, widthMm: 169, heightMm: 35,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 1 — Encadré',
-          xMm: 14,
-          yMm: 186,
-          widthMm: 58,
-          heightMm: 38,
-          variant: 'definition',
-          title: 'Notion A',
-          text: '[Définition associée à la colonne 1.]',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille cours',
+          xMm: 16, yMm: 88, widthMm: 52, heightMm: 8, borderRadiusMm: 2,
+          fillColor: bar, fontFamily: hf, fontSizePt: 10, bold: true, textColor: dark,
+          verticalAlign: 'middle', paddingMm: 2,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 2 — Texte',
-          xMm: 76,
-          yMm: 100,
-          widthMm: 58,
-          heightMm: 82,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: '2. [Axe B]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Contenu structuré de la deuxième colonne.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone cours centrale',
+          xMm: 16, yMm: 99, widthMm: 178, heightMm: 84,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 2 — Encadré',
-          xMm: 76,
-          yMm: 186,
-          widthMm: 58,
-          heightMm: 38,
-          variant: 'exemple',
-          title: 'Exemple B',
-          text: '[Exemple associé à la colonne 2.]',
-          stylePreset: 'accent-left',
-          color: p.secondary,
-          fillColor: '#F0F9FF',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre rubrique basse',
+          xMm: 16, yMm: 188, widthMm: 74, heightMm: 9,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 11.5, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 3 — Texte',
-          xMm: 138,
-          yMm: 100,
-          widthMm: 58,
-          heightMm: 82,
-          fillColor: '#FFFFFF',
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2.5,
-          runs: [
-            { text: '3. [Axe C]\n', bold: true, fontFamily: hf, fontSizePt: 11, color: p.primary },
-            { text: '[Contenu structuré de la troisième colonne.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre basse 1',
+          xMm: 16, yMm: 200, widthMm: 178, heightMm: 26, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Colonne 3 — Encadré',
-          xMm: 138,
-          yMm: 186,
-          widthMm: 58,
-          heightMm: 38,
-          variant: 'remarque',
-          title: 'À noter',
-          text: '[Remarque associée à la colonne 3.]',
-          stylePreset: 'accent-left',
-          color: p.accent,
-          fillColor: '#F8FAFC',
-          fontFamily: bf,
-          fontSizePt: 8.5,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre basse 2',
+          xMm: 16, yMm: 229, widthMm: 178, heightMm: 25, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bandeau synthèse bas',
-          xMm: 14,
-          yMm: 230,
-          widthMm: 182,
-          heightMm: 42,
-          variant: 'retenir',
-          title: 'L’essentiel de la page',
-          text: '[Synthèse transversale reliant les trois colonnes de cours.]',
-          stylePreset: 'filled',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Barre basse 3',
+          xMm: 16, yMm: 257, widthMm: 178, heightMm: 25, borderRadiusMm: 3,
+          fillColor: bar, fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
 
-    case 9:
+        // Page 2
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'En-tête p.2',
+          xMm: 16, yMm: 12, widthMm: 178, heightMm: 18,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 14, bold: true, textColor: dark, align: 'center', paddingMm: 0.5,
+        }),
+        // 3 colonnes parallèles
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 1 — En-tête',
+          xMm: 16, yMm: 34, widthMm: 56, heightMm: 14,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10, bold: true, textColor: dark, align: 'center', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 1 — Cadre visuel',
+          xMm: 18, yMm: 50, widthMm: 52, heightMm: 48, borderRadiusMm: 3,
+          fillColor: '#F3F7F0', strokeColor: '#88AF76', strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 2,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 1 — Description',
+          xMm: 16, yMm: 101, widthMm: 56, heightMm: 38,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: dark, align: 'center', paddingMm: 1.5,
+        }),
+
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 2 — En-tête',
+          xMm: 77, yMm: 34, widthMm: 56, heightMm: 14,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10, bold: true, textColor: dark, align: 'center', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 2 — Cadre visuel',
+          xMm: 79, yMm: 50, widthMm: 52, heightMm: 48, borderRadiusMm: 3,
+          fillColor: '#F3F7F0', strokeColor: '#88AF76', strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 2,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 2 — Description',
+          xMm: 77, yMm: 101, widthMm: 56, heightMm: 38,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: dark, align: 'center', paddingMm: 1.5,
+        }),
+
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 3 — En-tête',
+          xMm: 138, yMm: 34, widthMm: 56, heightMm: 14,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10, bold: true, textColor: dark, align: 'center', paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 3 — Cadre visuel',
+          xMm: 140, yMm: 50, widthMm: 52, heightMm: 48, borderRadiusMm: 3,
+          fillColor: '#F3F7F0', strokeColor: '#88AF76', strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 2,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne 3 — Description',
+          xMm: 138, yMm: 101, widthMm: 56, heightMm: 38,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 9.5, textColor: dark, align: 'center', paddingMm: 1.5,
+        }),
+
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau synthèse p.2',
+          xMm: 16, yMm: 145, widthMm: 178, heightMm: 35, borderRadiusMm: 3,
+          fillColor: sageBar, fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 3.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone exercices p.2',
+          xMm: 16, yMm: 185, widthMm: 178, heightMm: 62,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré pleine largeur bas',
+          xMm: 16, yMm: 252, widthMm: 178, heightMm: 30, borderRadiusMm: 2.5,
+          fillColor: '#DDE8D6', strokeColor: '#88AF76', strokeWidthPt: 0.8,
+          fontFamily: bf, fontSizePt: 9.5, textColor: dark, paddingMm: 3.5,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 9 (image_cee739bb.png) — Double page sauge avec grand tableau 4×7 vierge
+    // -----------------------------------------------------------------------
+    case 9: {
+      const dark = '#1F3A26';
+      const pill = '#A4BF94';
+      const panel = '#E8EFE4';
+      const card = '#D5E3CC';
+      const headerCell = '#96B58F';
+      const altRow = '#EEF4EA';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Bandeau révision',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 182,
-          heightMm: 24,
-          fillColor: p.primary,
-          borderRadiusMm: 3,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'FICHE DE RÉVISION\n', bold: true, fontFamily: hf, fontSizePt: 9, color: '#A5F3FC' },
-            { text: '[Titre de la fiche de synthèse]', bold: true, fontFamily: hf, fontSizePt: 15, color: '#FFFFFF' },
-          ],
+        // Page 1
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille en-tête',
+          xMm: 16, yMm: 13, widthMm: 54, heightMm: 10, borderRadiusMm: 5,
+          fillColor: pill, fontFamily: hf, fontSizePt: 9, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte 1 — Notions',
-          xMm: 14,
-          yMm: 41,
-          widthMm: 88,
-          heightMm: 56,
-          variant: 'definition',
-          title: 'Notions fondamentales',
-          text: '• [Notion 1]\n• [Notion 2]\n• [Notion 3]',
-          stylePreset: 'badge',
-          color: p.primary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Grand titre',
+          xMm: 16, yMm: 27, widthMm: 178, heightMm: 17,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 21, bold: true, textColor: dark, paddingMm: 0.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte 2 — Règles',
-          xMm: 108,
-          yMm: 41,
-          widthMm: 88,
-          heightMm: 56,
-          variant: 'regle',
-          title: 'Règles & principes clés',
-          text: '• [Règle 1]\n• [Règle 2]\n• [Règle 3]',
-          stylePreset: 'badge',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Puce objectifs',
+          xMm: 16, yMm: 49, widthMm: 6.5, heightMm: 6.5, shapeKind: 'circle', fillColor: pill,
         }),
-        makeTableEl({
-          pageIndex,
-          pageId,
-          layerName: 'Tableau récapitulatif',
-          xMm: 14,
-          yMm: 102,
-          widthMm: 112,
-          heightMm: 60,
-          preset: theme.tablePreset,
-          borderColor: p.border,
-          headers: ['Élément', 'Propriété', 'Application'],
-          rowCount: 3,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone objectifs',
+          xMm: 25, yMm: 48, widthMm: 169, heightMm: 44,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10.5, textColor: '#1E293B', paddingMm: 1,
         }),
-        makeImageEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte mentale',
-          xMm: 131,
-          yMm: 102,
-          widthMm: 65,
-          heightMm: 60,
-          alt: '[Espace carte mentale / schéma]',
-          caption: 'Schéma bilan',
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Séparateur',
+          xMm: 16, yMm: 97, widthMm: 178, heightMm: 0.5, fillColor: '#DDE5D8',
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte Astuce',
-          xMm: 14,
-          yMm: 167,
-          widthMm: 58,
-          heightMm: 52,
-          variant: 'astuce',
-          title: 'Astuce mémo',
-          text: '[Moyen mnémotechnique ou conseil pratique.]',
-          stylePreset: 'classic',
-          color: '#059669',
-          fillColor: '#ECFDF5',
-          fontFamily: bf,
-          fontSizePt: 9,
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Fond colonne gauche',
+          xMm: 14, yMm: 105, widthMm: 54, heightMm: 177, borderRadiusMm: 4,
+          fillColor: panel, wrapMode: 'behind', zIndex: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte Piège',
-          xMm: 76,
-          yMm: 167,
-          widthMm: 58,
-          heightMm: 52,
-          variant: 'erreur',
-          title: 'Piège courant',
-          text: '[Confusion fréquente à éviter le jour du devoir.]',
-          stylePreset: 'classic',
-          color: '#E11D48',
-          fillColor: '#FFF1F2',
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'En-tête colonne gauche',
+          xMm: 18, yMm: 109, widthMm: 46, heightMm: 10,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 10.5, bold: true, textColor: dark, paddingMm: 1,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Carte Compétences',
-          xMm: 138,
-          yMm: 167,
-          widthMm: 58,
-          heightMm: 52,
-          variant: 'competence',
-          title: 'Savoir-faire',
-          text: '[Savoir-faire principal attendu à l’évaluation.]',
-          stylePreset: 'classic',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
-          fontSizePt: 9,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 1',
+          xMm: 18, yMm: 122, widthMm: 46, heightMm: 48, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Check-list finale',
-          xMm: 14,
-          yMm: 224,
-          widthMm: 182,
-          heightMm: 48,
-          variant: 'resume',
-          title: 'Check-list avant le contrôle',
-          text: '[ ] Je sais définir les notions clés.\n[ ] Je connais les étapes de la méthode.\n[ ] J’ai refait les exercices types sans erreur.',
-          stylePreset: 'filled',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 2',
+          xMm: 18, yMm: 174, widthMm: 46, heightMm: 48, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
-      ];
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte gauche 3',
+          xMm: 18, yMm: 226, widthMm: 46, heightMm: 50, borderRadiusMm: 2.5,
+          fillColor: card, fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 2.5, zIndex: 2,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre colonne droite',
+          xMm: 74, yMm: 105, widthMm: 122, heightMm: 11,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 12, bold: true, textColor: dark, paddingMm: 1,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Zone de cours droite',
+          xMm: 74, yMm: 118, widthMm: 122, heightMm: 164,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
 
+        // Page 2
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Icône en-tête p.2',
+          xMm: 16, yMm: 13, widthMm: 8, heightMm: 9, borderRadiusMm: 1.5, fillColor: card,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Titre et sous-titre p.2',
+          xMm: 27, yMm: 12, widthMm: 167, heightMm: 22,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 13, bold: true, textColor: dark, paddingMm: 0.5,
+        }),
+        geoShape({
+          pageIndex: p1, pageId: id1, layerName: 'Cadre du tableau',
+          xMm: 16, yMm: 39, widthMm: 178, heightMm: 106, borderRadiusMm: 4,
+          fillColor: '#FFFFFF', strokeColor: headerCell, strokeWidthPt: 1, wrapMode: 'behind', zIndex: 1,
+        }),
+        blankTable({
+          pageIndex: p1, pageId: id1, layerName: 'Tableau structuré 4×7',
+          xMm: 20, yMm: 43, widthMm: 170, heightMm: 98,
+          cols: 4, rowCount: 7,
+          headerBgColor: headerCell, altRowBgColor: altRow, borderColor: '#8FB085',
+          preset: 'pedagogical', zIndex: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Bandeau synthèse p.2',
+          xMm: 16, yMm: 151, widthMm: 178, heightMm: 30, borderRadiusMm: 3,
+          fillColor: card, fontFamily: bf, fontSizePt: 10, textColor: dark, paddingMm: 3.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Zone exercices p.2',
+          xMm: 16, yMm: 187, widthMm: 178, heightMm: 62,
+          fillColor: 'transparent', fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 1.5,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré compact bas droite',
+          xMm: 114, yMm: 255, widthMm: 80, heightMm: 28, borderRadiusMm: 2.5,
+          fillColor: card, strokeColor: headerCell, strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 9, textColor: dark, paddingMm: 3,
+        }),
+      ];
+    }
+
+    // -----------------------------------------------------------------------
+    // Modèle 10 — Double page modulaire marine & ambre
+    // -----------------------------------------------------------------------
     case 10:
-    default:
+    default: {
+      const navy = '#1E3A5F';
+      const amber = '#D97706';
+      const ice = '#E2ECF7';
+      const cream = '#FFFBEB';
       return [
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Titre évaluation',
-          xMm: 14,
-          yMm: 12,
-          widthMm: 126,
-          heightMm: 28,
-          fillColor: p.primary,
-          borderRadiusMm: 2,
-          verticalAlign: 'middle',
-          paddingMm: 3,
-          runs: [
-            { text: 'ÉVALUATION / DEVOIR\n', bold: true, fontFamily: hf, fontSizePt: 9, color: '#FDE047' },
-            { text: '[Titre du sujet et niveau]', bold: true, fontFamily: hf, fontSizePt: 14, color: '#FFFFFF' },
-          ],
+        // Page 1
+        geoShape({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau marine',
+          xMm: 0, yMm: 0, widthMm: 210, heightMm: 34, fillColor: navy, wrapMode: 'behind', zIndex: 1,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Cartouche élève',
-          xMm: 144,
-          yMm: 12,
-          widthMm: 52,
-          heightMm: 28,
-          fillColor: '#FFFFFF',
-          strokeColor: p.primary,
-          strokeWidthPt: 1,
-          borderRadiusMm: 2,
-          paddingMm: 2,
-          lineHeight: 1.3,
-          runs: [
-            { text: 'Nom : _______________\nPrénom : ____________\nClasse : _____________\nNote :       / 20', bold: true, fontFamily: bf, fontSizePt: 8.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Pastille ambre',
+          xMm: 14, yMm: 7, widthMm: 46, heightMm: 7.5, borderRadiusMm: 3.75,
+          fillColor: amber, fontFamily: hf, fontSizePt: 8.5, bold: true, textColor: '#FFFFFF',
+          align: 'center', verticalAlign: 'middle', paddingMm: 1, zIndex: 2,
         }),
-        makeTextEl({
-          pageIndex,
-          pageId,
-          layerName: 'Consignes évaluation',
-          xMm: 14,
-          yMm: 44,
-          widthMm: 182,
-          heightMm: 16,
-          fillColor: p.mutedSurface,
-          strokeColor: p.border,
-          strokeWidthPt: 0.75,
-          paddingMm: 2,
-          runs: [
-            { text: 'Consignes : ', bold: true, fontFamily: hf, fontSizePt: 9.5, color: p.primary },
-            { text: '[Durée : __ min · Matériel autorisé : __ · Soignez la présentation et justifiez vos réponses.]', fontFamily: bf, fontSizePt: 9.5, color: p.text },
-          ],
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Titre principal',
+          xMm: 14, yMm: 17, widthMm: 182, heightMm: 14,
+          fillColor: 'transparent', fontFamily: hf, fontSizePt: 17, bold: true, textColor: '#FFFFFF', paddingMm: 0.5, zIndex: 2,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Partie 1 — Questions',
-          xMm: 14,
-          yMm: 65,
-          widthMm: 182,
-          heightMm: 62,
-          variant: 'exercice',
-          title: 'Partie 1 — Questions de connaissances ( / 6 points)',
-          text: '1. [Question 1]\n    Réponse : ____________________________________________________________\n2. [Question 2]\n    Réponse : ____________________________________________________________',
-          stylePreset: 'classic',
-          color: p.secondary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Bandeau introduction',
+          xMm: 14, yMm: 40, widthMm: 182, heightMm: 22, borderRadiusMm: 2.5,
+          fillColor: ice, strokeColor: '#CBD5E1', strokeWidthPt: 0.75,
+          fontFamily: bf, fontSizePt: 10, textColor: navy, paddingMm: 3,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Partie 2 — Analyse',
-          xMm: 14,
-          yMm: 132,
-          widthMm: 112,
-          heightMm: 68,
-          variant: 'exercice',
-          title: 'Partie 2 — Étude de support ( / 7 points)',
-          text: '[Consigne d’exploitation du tableau ou document ci-contre.]\n\na) [Question a]\nb) [Question b]\nc) [Question c]',
-          stylePreset: 'classic',
-          color: p.primary,
-          fillColor: '#FFFFFF',
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte modulaire 1',
+          xMm: 14, yMm: 68, widthMm: 88, heightMm: 78, borderRadiusMm: 3,
+          fillColor: '#FFFFFF', strokeColor: navy, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 3.5,
         }),
-        makeTableEl({
-          pageIndex,
-          pageId,
-          layerName: 'Partie 2 — Tableau support',
-          xMm: 131,
-          yMm: 132,
-          widthMm: 65,
-          heightMm: 68,
-          preset: theme.tablePreset,
-          borderColor: p.border,
-          headers: ['Donnée', 'Valeur'],
-          rowCount: 4,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte modulaire 2',
+          xMm: 108, yMm: 68, widthMm: 88, heightMm: 78, borderRadiusMm: 3,
+          fillColor: '#FFFFFF', strokeColor: amber, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 3.5,
         }),
-        makeCalloutEl({
-          pageIndex,
-          pageId,
-          layerName: 'Partie 3 — Rédaction',
-          xMm: 14,
-          yMm: 205,
-          widthMm: 182,
-          heightMm: 67,
-          variant: 'exercice',
-          title: 'Partie 3 — Développement structuré ( / 7 points)',
-          text: '[Énoncé détaillé du sujet de rédaction ou du problème final.]\n\n________________________________________________________________________\n________________________________________________________________________\n________________________________________________________________________',
-          stylePreset: 'accent-left',
-          color: p.primary,
-          fillColor: p.mutedSurface,
-          fontFamily: bf,
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte modulaire 3',
+          xMm: 14, yMm: 152, widthMm: 88, heightMm: 78, borderRadiusMm: 3,
+          fillColor: '#FFFFFF', strokeColor: amber, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 3.5,
         }),
-        makeFooterBar(pageIndex, pageId, bf, p.border),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Carte modulaire 4',
+          xMm: 108, yMm: 152, widthMm: 88, heightMm: 78, borderRadiusMm: 3,
+          fillColor: '#FFFFFF', strokeColor: navy, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: '#1E293B', paddingMm: 3.5,
+        }),
+        blankTextBox({
+          pageIndex: p0, pageId: id0, layerName: 'Synthèse bas p.1',
+          xMm: 14, yMm: 236, widthMm: 182, heightMm: 46, borderRadiusMm: 3,
+          fillColor: ice, strokeColor: navy, strokeWidthPt: 0.9,
+          fontFamily: bf, fontSizePt: 10, textColor: navy, paddingMm: 3.5,
+        }),
+
+        // Page 2
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'En-tête ambre p.2',
+          xMm: 14, yMm: 12, widthMm: 182, heightMm: 22, borderRadiusMm: 2.5,
+          fillColor: '#FEF3C7', strokeColor: amber, strokeWidthPt: 0.9,
+          fontFamily: hf, fontSizePt: 13.5, bold: true, textColor: '#78350F',
+          verticalAlign: 'middle', paddingMm: 3.5,
+        }),
+        blankTable({
+          pageIndex: p1, pageId: id1, layerName: 'Tableau structuré 3×5',
+          xMm: 14, yMm: 40, widthMm: 182, heightMm: 82,
+          cols: 3, rowCount: 5,
+          headerBgColor: navy, altRowBgColor: '#F1F5F9', borderColor: '#94A3B8',
+          preset: 'academic', zIndex: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne comparative 1',
+          xMm: 14, yMm: 128, widthMm: 58, heightMm: 100, borderRadiusMm: 2.5,
+          fillColor: '#FFFFFF', strokeColor: '#CBD5E1', strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 9.5, textColor: '#1E293B', paddingMm: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne comparative 2',
+          xMm: 76, yMm: 128, widthMm: 58, heightMm: 100, borderRadiusMm: 2.5,
+          fillColor: '#FFFFFF', strokeColor: '#CBD5E1', strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 9.5, textColor: '#1E293B', paddingMm: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Colonne comparative 3',
+          xMm: 138, yMm: 128, widthMm: 58, heightMm: 100, borderRadiusMm: 2.5,
+          fillColor: '#FFFFFF', strokeColor: '#CBD5E1', strokeWidthPt: 0.85,
+          fontFamily: bf, fontSizePt: 9.5, textColor: '#1E293B', paddingMm: 3,
+        }),
+        blankTextBox({
+          pageIndex: p1, pageId: id1, layerName: 'Encadré bilan bas p.2',
+          xMm: 14, yMm: 234, widthMm: 182, heightMm: 48, borderRadiusMm: 3,
+          fillColor: cream, strokeColor: amber, strokeWidthPt: 1,
+          fontFamily: bf, fontSizePt: 10, textColor: '#78350F', paddingMm: 3.5,
+        }),
       ];
+    }
   }
 }
 
@@ -1991,11 +1639,30 @@ function buildTextbookModelDocument(
   const configuredSection = {
     ...sec0,
     margins: { top: 12, bottom: 12, inner: 14, outer: 14, gutter: 0 },
+    ...(spec.pageBgColor
+      ? {
+          bgPattern: 'parchment' as const,
+          backgroundColor: spec.pageBgColor,
+        }
+      : {}),
   };
+
+  const pageMetas =
+    spec.pageCount === 2
+      ? [
+          base.pageMetas[0],
+          {
+            id: 'page-2',
+            sectionId: sec0.id,
+            masterType: 'content' as const,
+          },
+        ]
+      : base.pageMetas;
 
   return {
     ...base,
     sections: [configuredSection],
+    pageMetas,
     elements: buildTextbookPageElements(spec.number, 0, 'page-1', spec.themeId),
   };
 }
