@@ -1,28 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpenCheck,
   CheckCircle2,
   Clock,
   Download,
-  Eye,
   History,
   LayoutTemplate,
   Loader2,
   Maximize,
-  Maximize2,
   MessageSquare,
   Minimize,
-  Minimize2,
-  PanelLeft,
-  PanelRight,
   Play,
   Printer,
   Redo2,
   Save,
   Settings,
-  Sparkles,
-  Type,
   Undo2,
 } from 'lucide-react';
 import { useBookStudio } from '../../state/useBookStudio';
@@ -31,21 +23,7 @@ import { PROJECT_CATEGORIES } from '../../core/templates/templates';
 import type { ProjectCategory } from '../../core/model/types';
 import { useFullscreen } from '../components/useFullscreen';
 
-export const TopBar: React.FC<{
-  showLeftPanel?: boolean;
-  onToggleLeftPanel?: () => void;
-  showRightPanel?: boolean;
-  onToggleRightPanel?: () => void;
-  isFocusMode?: boolean;
-  onToggleFocusMode?: () => void;
-}> = ({
-  showLeftPanel = true,
-  onToggleLeftPanel,
-  showRightPanel = true,
-  onToggleRightPanel,
-  isFocusMode = false,
-  onToggleFocusMode,
-}) => {
+export const TopBar: React.FC = () => {
   const {
     doc,
     returnToDashboard,
@@ -60,11 +38,7 @@ export const TopBar: React.FC<{
     undoLabel,
     redoLabel,
     setActiveModal,
-    activeTool,
-    setActiveTool,
     showToast,
-    updatePreferences,
-    preferences,
     bookProfile,
     activeRibbonTab,
     setActiveRibbonTab,
@@ -228,25 +202,6 @@ export const TopBar: React.FC<{
         </div>
 
         <button
-          onClick={() => {
-            const next = activeTool === 'text' ? 'select' : 'text';
-            setActiveTool(next);
-            if (next === 'text') {
-              showToast('Cliquez sur la page pour placer une zone de texte');
-            }
-          }}
-          title="Poser une zone de texte sur la page"
-          className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-            activeTool === 'text'
-              ? 'bs-edit-primary'
-              : 'bs-edit-btn text-[var(--bs-text)]'
-          }`}
-        >
-          <Type className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden xl:inline">Zone de texte</span>
-        </button>
-
-        <button
           onClick={() => setActiveModal('cover-studio')}
           title="Studio de couverture (1re, dos, 4e, ISBN)"
           className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
@@ -254,64 +209,10 @@ export const TopBar: React.FC<{
           <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden lg:inline">Couverture</span>
         </button>
-
-        <button
-          onClick={() => setActiveModal('ai-assistant')}
-          title="Assistant IA Éditorial & Graphique"
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0"
-        >
-          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden lg:inline">Assistant IA</span>
-        </button>
-
-        <button
-          onClick={() => setActiveModal('preflight')}
-          title="Révision & Contrôle qualité prépresse"
-          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
-        >
-          <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span className="hidden min-[1680px]:inline">Prépresse</span>
-        </button>
       </div>
 
-      {/* Droite : Panneaux, Focus, Aperçu, Présentation, Export, Paramètres */}
+      {/* Droite : Plein écran, Présentation, Notes, Imprimer, Export, Paramètres */}
       <div className="flex items-center gap-1 shrink-0">
-        <div className="hidden md:flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset">
-          {onToggleLeftPanel && (
-            <button
-              onClick={onToggleLeftPanel}
-              title={showLeftPanel ? 'Replier le panneau gauche' : 'Afficher le panneau gauche'}
-              className={`p-1.5 rounded-lg transition ${
-                showLeftPanel ? 'bg-white dark:bg-slate-800 text-blue-600 shadow-2xs' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-              }`}
-            >
-              <PanelLeft className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {onToggleFocusMode && (
-            <button
-              onClick={onToggleFocusMode}
-              title={isFocusMode ? 'Quitter le mode Focus' : 'Mode Focus (replier panneaux et ruban pour libérer le centre)'}
-              className={`p-1.5 rounded-lg transition ${
-                isFocusMode ? 'bs-edit-primary' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-              }`}
-            >
-              {isFocusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-          )}
-          {onToggleRightPanel && (
-            <button
-              onClick={onToggleRightPanel}
-              title={showRightPanel ? 'Replier le panneau droit' : 'Afficher le panneau droit'}
-              className={`p-1.5 rounded-lg transition ${
-                showRightPanel ? 'bg-white dark:bg-slate-800 text-blue-600 shadow-2xs' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-              }`}
-            >
-              <PanelRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
         <button
           type="button"
           onClick={() => void toggleFullscreen()}
@@ -327,21 +228,6 @@ export const TopBar: React.FC<{
         >
           {isFullscreen ? <Minimize className="w-3.5 h-3.5 shrink-0" /> : <Maximize className="w-3.5 h-3.5 shrink-0" />}
           <span className="hidden min-[1680px]:inline">{isFullscreen ? 'Quitter écran' : 'Plein écran'}</span>
-        </button>
-
-        <button
-          onClick={() =>
-            updatePreferences({
-              viewMode: preferences.viewMode === 'facing' ? 'single' : 'facing',
-            })
-          }
-          title="Basculer aperçu page seule / double page en vis-à-vis"
-          className={`hidden lg:flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition ${
-            preferences.viewMode === 'facing' ? 'bs-edit-primary' : 'bs-edit-btn text-[var(--bs-text)]'
-          }`}
-        >
-          <Eye className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden min-[1680px]:inline">{preferences.viewMode === 'facing' ? 'Double page' : 'Aperçu'}</span>
         </button>
 
         <button

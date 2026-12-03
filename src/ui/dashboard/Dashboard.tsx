@@ -209,31 +209,43 @@ export const Dashboard: React.FC = () => {
     },
     {
       label: 'Manuel scolaire',
-      sub: 'Cours & exercices',
+      sub: '10 modèles structurés',
       icon: GraduationCap,
       tileGrad: 'from-violet-500 to-indigo-600',
-      onClick: () => void handleQuickTemplate('math-textbook'),
+      onClick: () => {
+        setInitialCategory('livres-scolaires');
+        setShowNewModal(true);
+      },
     },
     {
       label: 'Cahier d’exercices',
-      sub: 'Fiches & corrigés',
+      sub: 'Fiches & activités',
       icon: NotebookPen,
       tileGrad: 'from-amber-500 to-orange-500',
-      onClick: () => void handleQuickTemplate('workbook'),
+      onClick: () => {
+        setInitialCategory('cahiers-exercices');
+        setShowNewModal(true);
+      },
     },
     {
       label: 'Magazine',
       sub: '2 colonnes éditorial',
       icon: Newspaper,
       tileGrad: 'from-rose-500 to-red-600',
-      onClick: () => void handleQuickTemplate('editorial-magazine'),
+      onClick: () => {
+        setInitialCategory('magazines');
+        setShowNewModal(true);
+      },
     },
     {
       label: 'Guide pratique',
-      sub: 'Pas-à-pas illustré',
+      sub: 'Pas-à-pas structuré',
       icon: Sparkles,
       tileGrad: 'from-emerald-500 to-teal-600',
-      onClick: () => void handleQuickTemplate('practical-guide'),
+      onClick: () => {
+        setInitialCategory('guides-pratiques');
+        setShowNewModal(true);
+      },
     },
     {
       label: 'Catalogue',
@@ -487,10 +499,10 @@ export const Dashboard: React.FC = () => {
           </div>
         </section>
 
-        {/* Modèles recommandés */}
+        {/* Modèles de manuel scolaire (10 modèles pleine page) */}
         <section className="max-w-5xl mx-auto space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight">Modèles recommandés</h2>
+            <h2 className="text-base sm:text-lg font-bold tracking-tight">Modèles de manuel scolaire</h2>
             <button
               type="button"
               onClick={() => {
@@ -503,16 +515,16 @@ export const Dashboard: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {PROJECT_TEMPLATES.slice(1, 5).map((tpl) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
+            {PROJECT_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => (
               <button
                 key={tpl.id}
                 type="button"
                 onClick={() => void handleQuickTemplate(tpl.id)}
-                className="group text-left rounded-2xl bs-home-card bs-home-card-hover p-5 flex flex-col justify-between gap-3.5"
+                className="group text-left rounded-2xl bs-home-card bs-home-card-hover p-4 flex flex-col justify-between gap-3"
               >
-                <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
                     {tpl.badge}
                   </div>
                   <h3 className="text-sm font-bold leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
@@ -520,8 +532,8 @@ export const Dashboard: React.FC = () => {
                   </h3>
                   <p className="text-xs text-[var(--bs-muted)] line-clamp-3 leading-relaxed">{tpl.description}</p>
                 </div>
-                <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-700/50 text-xs font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1">
-                  Utiliser ce modèle <ArrowRight className="w-3.5 h-3.5" />
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/50 text-xs font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1">
+                  Utiliser <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </button>
             ))}

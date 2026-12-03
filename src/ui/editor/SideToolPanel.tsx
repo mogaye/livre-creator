@@ -10,6 +10,7 @@ import {
   Bold,
   BookMarked,
   BookmarkPlus,
+  BookOpenCheck,
   Columns,
   Copy,
   Eraser,
@@ -41,6 +42,7 @@ import {
   Scissors,
   Search,
   Sigma,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Strikethrough,
@@ -181,11 +183,14 @@ export const SideToolPanel: React.FC = () => {
     layout,
     bookProfile,
     showAllTools,
+    setShowAllTools,
     activePageIndex,
     selectedBlockId,
     setSelectedBlockId,
     selectedElementIds,
     activeRibbonTab,
+    isFocusMode,
+    toggleFocusMode,
     activeTool,
     setActiveTool,
     drawColor,
@@ -594,6 +599,30 @@ export const SideToolPanel: React.FC = () => {
       <input ref={imageUploadRef} type="file" accept="image/*" onChange={(e) => handleImageFileSelected(e, false)} className="hidden" />
       <input ref={replaceImgRef} type="file" accept="image/*" onChange={(e) => handleImageFileSelected(e, true)} className="hidden" />
       <input ref={csvUploadRef} type="file" accept=".csv,.txt" onChange={handleCsvTableImport} className="hidden" />
+
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--bs-border)]">
+        <span className="text-[10.5px] font-medium text-[var(--bs-muted)] truncate">
+          {showAllTools ? 'Mode complet' : bookProfile.workspaceLabel}
+        </span>
+        <button
+          type="button"
+          aria-label="Basculer tous les outils du ruban"
+          onClick={() => setShowAllTools(!showAllTools)}
+          title={
+            showAllTools
+              ? `Revenir à l’interface adaptée (${bookProfile.workspaceLabel})`
+              : 'Afficher les 14 onglets complets pour tous types de livres'
+          }
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition ${
+            showAllTools
+              ? 'bg-blue-600 text-white'
+              : 'bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] text-[var(--bs-text)] hover:border-blue-500'
+          }`}
+        >
+          <SlidersHorizontal className="w-3 h-3 shrink-0" />
+          <span>{showAllTools ? 'Interface adaptée' : 'Tous les outils (14)'}</span>
+        </button>
+      </div>
 
       {/* 1. ACCUEIL */}
       {activeRibbonTab === 'accueil' && (
@@ -1019,10 +1048,20 @@ export const SideToolPanel: React.FC = () => {
             </SideSection>
           )}
 
-          <SideSection title="Édition">
-            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('find-replace')}>
-              <Search className="w-3.5 h-3.5" /> Rechercher et remplacer
-            </SideBtn>
+          <SideSection title="Édition & Assistance">
+            <div className="space-y-1.5">
+              <SideBtn className="w-full justify-start" onClick={() => setActiveModal('find-replace')}>
+                <Search className="w-3.5 h-3.5" /> Rechercher et remplacer
+              </SideBtn>
+              <div className="grid grid-cols-2 gap-1.5">
+                <SideBtn onClick={() => setActiveModal('ai-assistant')} title="Assistant IA Éditorial & Graphique">
+                  <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" /> Assistant IA
+                </SideBtn>
+                <SideBtn onClick={() => setActiveModal('preflight')} title="Révision & Contrôle qualité prépresse">
+                  <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Prépresse
+                </SideBtn>
+              </div>
+            </div>
           </SideSection>
         </>
       )}
@@ -1276,8 +1315,17 @@ export const SideToolPanel: React.FC = () => {
                   className="w-full justify-start"
                   onClick={() => {
                     const blocks = preset.insertBlocks(activeSection.id, selectedBlock?.chapterId);
-                    mutateDoc((prev) => ({ ...prev, flow: [...prev.flow, ...blocks] }), `Page : ${preset.name}`);
-                    showToast(`Modèle « ${preset.name} » inséré`);
+                    const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
+                    const els = preset.insertElements ? preset.insertElements(activePageIndex, pageId, doc.themeId) : [];
+                    mutateDoc(
+                      (prev) => ({
+                        ...prev,
+                        flow: blocks.length > 0 ? [...prev.flow, ...blocks] : prev.flow,
+                        elements: els.length > 0 ? [...prev.elements, ...els] : prev.elements,
+                      }),
+                      `Page : ${preset.name}`
+                    );
+                    showToast(`${preset.name} inséré`);
                   }}
                 >
                   {preset.name}
@@ -1964,7 +2012,10 @@ export const SideToolPanel: React.FC = () => {
           <SideSection title="Qualité & Typographie">
             <div className="space-y-1.5">
               <SideBtn className="w-full justify-start" onClick={() => setActiveModal('preflight')}>
-                Lancer le contrôle prépresse
+                <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Lancer le contrôle prépresse
+              </SideBtn>
+              <SideBtn className="w-full justify-start" onClick={() => setActiveModal('ai-assistant')}>
+                <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" /> Assistant IA éditorial
               </SideBtn>
               <SideBtn
                 className="w-full justify-start"
@@ -2053,6 +2104,14 @@ export const SideToolPanel: React.FC = () => {
                 Ajuster largeur
               </SideBtn>
               <SideBtn
+                active={isFocusMode}
+                onClick={toggleFocusMode}
+                title="Replier panneaux et ruban pour libérer le centre"
+              >
+                <Maximize2 className="w-3 h-3" /> Mode Focus
+              </SideBtn>
+              <SideBtn
+                className="col-span-2 justify-center"
                 onClick={async () => {
                   const { toggleNativeFullscreen } = await import('../../core/editorial/fullscreen');
                   const res = await toggleNativeFullscreen(document);
@@ -2063,7 +2122,7 @@ export const SideToolPanel: React.FC = () => {
                 }}
                 title="Passer en plein écran sans barre d’adresse"
               >
-                <Maximize2 className="w-3 h-3" /> Écran
+                <Maximize2 className="w-3 h-3" /> Plein écran
               </SideBtn>
             </div>
           </SideSection>
@@ -2243,9 +2302,14 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
           <SideSection title="Options avancées">
-            <SideBtn className="w-full justify-center" onClick={() => setActiveModal('export')}>
-              Ouvrir la boîte d’export complète
-            </SideBtn>
+            <div className="space-y-1.5">
+              <SideBtn className="w-full justify-center" onClick={() => setActiveModal('preflight')}>
+                <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Contrôle qualité prépresse
+              </SideBtn>
+              <SideBtn className="w-full justify-center" onClick={() => setActiveModal('export')}>
+                Ouvrir la boîte d’export complète
+              </SideBtn>
+            </div>
           </SideSection>
         </>
       )}

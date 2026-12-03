@@ -410,19 +410,19 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
         {/* 1. MINIATURES DES PAGES */}
         {leftTab === 'thumbnails' && (
           <>
-            <div className="flex items-center justify-between px-1 pb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--bs-muted)]">
-                {layout.pages.length} Page{layout.pages.length > 1 ? 's' : ''}
+            <div className="flex items-center justify-between px-1 pb-1 gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--bs-muted)] truncate">
+                p. {activePageIndex + 1}/{layout.pages.length} · {layout.wordCount} mots
               </span>
               <button
                 onClick={handleAddStandalonePage}
-                className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1 hover:bg-blue-600 hover:text-white transition"
+                className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1 hover:bg-blue-600 hover:text-white transition shrink-0"
               >
                 <FilePlus className="w-3 h-3" /> Page
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="grid grid-cols-2 gap-2">
               {layout.pages.map((page) => {
                 const isActive = page.pageIndex === activePageIndex;
                 const isSelected = selectedPageSet.includes(page.pageIndex);
@@ -452,7 +452,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         jumpToPage(page.pageIndex);
                       }
                     }}
-                    className={`group rounded-2xl p-3 cursor-pointer transition ${
+                    className={`group relative rounded-xl p-2 cursor-pointer transition ${
                       isActive
                         ? 'bs-edit-card ring-2 ring-blue-500/70'
                         : isSelected
@@ -460,23 +460,66 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         : 'bs-edit-card opacity-90 hover:opacity-100'
                     } ${hidden ? 'opacity-50' : ''}`}
                   >
-                    {/* Miniature réelle */}
+                    {/* Actions rapides au survol */}
+                    <div
+                      className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-white/95 dark:bg-slate-800/95 backdrop-blur-xs shadow-sm border border-slate-200/80 dark:border-white/10 transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => togglePageMetaFlag(page.pageIndex, 'isBookmarked')}
+                        title="Signet"
+                        className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${bookmarked ? 'text-blue-600' : ''}`}
+                      >
+                        <Bookmark className="w-2.5 h-2.5" />
+                      </button>
+                      <button
+                        onClick={() => togglePageMetaFlag(page.pageIndex, 'isFavorite')}
+                        title="Favori"
+                        className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${favorite ? 'text-amber-500' : ''}`}
+                      >
+                        <Star className="w-2.5 h-2.5" />
+                      </button>
+                      <button
+                        onClick={() => togglePageMetaFlag(page.pageIndex, 'isHidden')}
+                        title={hidden ? 'Afficher la page' : 'Masquer temporairement'}
+                        className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${hidden ? 'text-rose-500' : ''}`}
+                      >
+                        {hidden ? <EyeOff className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+                      </button>
+                      <button
+                        onClick={() => handleDuplicatePage(page.pageIndex)}
+                        title="Dupliquer la page"
+                        className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                      >
+                        <Copy className="w-2.5 h-2.5" />
+                      </button>
+                      <button
+                        disabled={layout.pages.length <= 1}
+                        onClick={() => handleDeletePage(page.pageIndex)}
+                        title={layout.pages.length <= 1 ? 'Impossible de supprimer la dernière page' : 'Supprimer la page'}
+                        className="p-0.5 rounded hover:bg-rose-100 text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+
+                    {/* Miniature compacte */}
                     <div
                       style={{ aspectRatio: `${page.widthMm} / ${page.heightMm}` }}
-                      className="mx-auto w-28 max-h-40 bg-white rounded-md shadow-sm border border-slate-200/80 p-2 overflow-hidden flex flex-col gap-1 relative text-[5px] text-slate-700 leading-tight"
+                      className="mx-auto w-16 max-h-24 bg-white rounded shadow-xs border border-slate-200/80 p-1.5 overflow-hidden flex flex-col gap-0.5 relative text-[4px] text-slate-700 leading-tight"
                     >
                       {page.isParityBlank ? (
-                        <div className="m-auto text-center text-[7px] text-slate-400 italic">Page paire/impaire blanche</div>
+                        <div className="m-auto text-center text-[5.5px] text-slate-400 italic">Page blanche</div>
                       ) : (
                         <>
-                          {page.flowSlices.slice(0, 7).map((s, idx) => (
+                          {page.flowSlices.slice(0, 6).map((s, idx) => (
                             <div
                               key={s.block.id + idx}
                               className={
                                 s.block.type === 'heading'
                                   ? 'font-bold text-blue-900 truncate'
                                   : s.block.type === 'callout'
-                                  ? 'bg-blue-50 border-l-2 border-blue-500 px-1 py-0.5 truncate'
+                                  ? 'bg-blue-50 border-l-2 border-blue-500 px-0.5 truncate'
                                   : 'text-slate-600 line-clamp-2'
                               }
                             >
@@ -500,56 +543,18 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                       )}
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] min-w-0">
-                      <span className="font-semibold text-[var(--bs-text)] whitespace-nowrap shrink-0">
+                    <div className="mt-1.5 flex items-center justify-between gap-1 text-[10.5px] min-w-0">
+                      <span className="font-semibold text-[var(--bs-text)] whitespace-nowrap truncate">
                         p. {page.displayNumber || page.pageNumber}
                         {page.meta?.groupName ? ` · ${page.meta.groupName}` : ''}
                       </span>
-                      <div
-                        className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
-                          bookmarked || favorite || hidden
-                            ? 'opacity-100'
-                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-                        }`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          onClick={() => togglePageMetaFlag(page.pageIndex, 'isBookmarked')}
-                          title="Signet"
-                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${bookmarked ? 'text-blue-600' : ''}`}
-                        >
-                          <Bookmark className="w-3 h-3" />
-                        </button>
-                        <button
-                          onClick={() => togglePageMetaFlag(page.pageIndex, 'isFavorite')}
-                          title="Favori"
-                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${favorite ? 'text-amber-500' : ''}`}
-                        >
-                          <Star className="w-3 h-3" />
-                        </button>
-                        <button
-                          onClick={() => togglePageMetaFlag(page.pageIndex, 'isHidden')}
-                          title={hidden ? 'Afficher la page' : 'Masquer temporairement'}
-                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${hidden ? 'text-rose-500' : ''}`}
-                        >
-                          {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        </button>
-                        <button
-                          onClick={() => handleDuplicatePage(page.pageIndex)}
-                          title="Dupliquer la page"
-                          className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                        <button
-                          disabled={layout.pages.length <= 1}
-                          onClick={() => handleDeletePage(page.pageIndex)}
-                          title={layout.pages.length <= 1 ? 'Impossible de supprimer la dernière page' : 'Supprimer la page'}
-                          className="p-0.5 rounded hover:bg-rose-100 text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
+                      {(bookmarked || favorite || hidden) && (
+                        <span className="flex items-center gap-0.5 shrink-0">
+                          {bookmarked && <Bookmark className="w-2.5 h-2.5 text-blue-600" />}
+                          {favorite && <Star className="w-2.5 h-2.5 text-amber-500" />}
+                          {hidden && <EyeOff className="w-2.5 h-2.5 text-rose-500" />}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

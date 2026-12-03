@@ -35,7 +35,6 @@ import {
   pickNewerDocument,
   type ActiveSessionMeta,
 } from '../core/storage/draftRecovery';
-import { PROJECT_TEMPLATES } from '../core/templates/templates';
 import { createSnapshot } from '../core/editorial/editorialTools';
 import {
   getBookTypeProfile,
@@ -134,6 +133,8 @@ interface BookStudioContextValue {
   setActiveRibbonTab: (tab: RibbonTabId) => void;
   ribbonCollapsed: boolean;
   setRibbonCollapsed: (v: boolean) => void;
+  isFocusMode: boolean;
+  toggleFocusMode: () => void;
   leftDockMode: 'tools' | 'nav';
   setLeftDockMode: (m: 'tools' | 'nav') => void;
   leftTab: LeftSidebarTab;
@@ -287,18 +288,42 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setPreferences((prev) => ({ ...prev, zoom: 1 }));
   }, []);
 
+  const isFocusMode =
+    !(preferences.leftPanelOpen ?? true) && !(preferences.rightPanelOpen ?? true) && ribbonCollapsed;
+
+  const toggleFocusMode = useCallback(() => {
+    if (isFocusMode) {
+      updatePreferences({ leftPanelOpen: true, rightPanelOpen: true });
+      setRibbonCollapsed(false);
+    } else {
+      updatePreferences({ leftPanelOpen: false, rightPanelOpen: false });
+      setRibbonCollapsed(true);
+    }
+  }, [isFocusMode, updatePreferences]);
+
   const refreshProjects = useCallback(async () => {
     const draft = loadDraftBackup();
     const existingSession = loadActiveSessionMeta();
     let list = await listProjects();
 
-    if (list.length === 0 && !draft) {
-      // Pré-remplir 2 exemples éditoriaux riches à la première ouverture
-      const mathSample = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
-      const novelSample = PROJECT_TEMPLATES.find((t) => t.id === 'classic-novel')!.build();
-      await saveProject(mathSample);
-      await saveProject(novelSample);
-      list = [mathSample, novelSample];
+    try {
+      const cleanedKey = 'bookstudio-removed-legacy-seeds-v1';
+      if (typeof localStorage !== 'undefined' && !localStorage.getItem(cleanedKey)) {
+        const legacySeeds = list.filter(
+          (p) =>
+            (p.title === 'Mathématiques — Cycle 4 & Lycée' && p.author === 'Équipe Éditoriale') ||
+            (p.title === 'Les Heures Silencieuses' && p.author === 'Claire Valmont')
+        );
+        for (const seed of legacySeeds) {
+          await deleteProject(seed.id);
+        }
+        if (legacySeeds.length > 0) {
+          list = list.filter((p) => !legacySeeds.some((s) => s.id === p.id));
+        }
+        localStorage.setItem(cleanedKey, '1');
+      }
+    } catch {
+      // ignore storage access issues
     }
 
     if (draft) {
@@ -1452,6 +1477,8 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setActiveRibbonTab,
         ribbonCollapsed,
         setRibbonCollapsed,
+        isFocusMode,
+        toggleFocusMode,
         leftDockMode,
         setLeftDockMode,
         leftTab,

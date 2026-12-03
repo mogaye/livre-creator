@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -13,9 +13,13 @@ import {
   EyeOff,
   Layers,
   Lock,
+  Maximize2,
+  Minus,
   Move,
   Paintbrush,
   Plus,
+  RotateCcw,
+  RotateCw,
   Sliders,
   Trash2,
   Unlock,
@@ -29,7 +33,15 @@ import type {
   WrapMode,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
-import { buildSectionFormatPatch, PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
+import {
+  buildSectionFormatPatch,
+  computeFitZoom,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  PAGE_FORMAT_GROUPS,
+  PAGE_FORMATS,
+  ZOOM_PRESETS,
+} from '../../core/layout/units';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
@@ -106,6 +118,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     setRightTab,
     preferences,
     updatePreferences,
+    setZoom,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     mutateDoc,
     updateBlock,
     deleteBlock,
@@ -131,6 +147,19 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   const pageLayers = (activePage?.elements ?? []).slice().sort((a, b) => b.zIndex - a.zIndex);
 
   const editingStyle = doc.styles[editingStyleId] ?? doc.styles.body;
+  const zoomPct = Math.round(preferences.zoom * 100);
+  const presetValues = useMemo(() => {
+    const base = new Set<number>(ZOOM_PRESETS.map((z) => Math.round(z * 100)));
+    base.add(zoomPct);
+    return Array.from(base).sort((a, b) => a - b);
+  }, [zoomPct]);
+
+  const handleFitWidth = () => {
+    const leftW = preferences.leftPanelOpen ? (preferences.leftPanelWidthPx ?? 268) : 48;
+    const rightW = preferences.rightPanelOpen ? (preferences.rightPanelWidthPx ?? 292) : 48;
+    const availW = Math.max(320, (typeof window !== 'undefined' ? window.innerWidth : 1280) - leftW - rightW);
+    setZoom(computeFitZoom(availW, activePage?.widthMm ?? 210, preferences.viewMode));
+  };
 
   return (
     <aside
@@ -1923,16 +1952,46 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 <div className="border-b border-[var(--bs-border)] pb-2">
                   <div className="text-[10px] uppercase font-bold text-blue-600">Page active</div>
                   <div className="font-bold text-sm">
-                    Page {activePage?.pageNumber} ({activePage?.widthMm} × {activePage?.heightMm} mm)
+                    Page {activePage?.pageNumber} ({activePage?.widthMm} × {activePage?.heightMm} mm · {activePage?.columns} col.)
                   </div>
                 </div>
 
                 <div className="space-y-2 border-b border-[var(--bs-border)] pb-2.5">
-                  <label className="block">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-semibold text-[var(--bs-muted)]">Format de page</span>
-                    <select
-                      aria-label="Format de la page active"
-                      value={activeSection.format}
+                    <button
+                      type="button"
+                      aria-label="Orientation de la page"
+                      title={
+                        activeSection.orientation === 'portrait'
+                          ? 'Orientation Portrait — cliquer pour passer en Paysage'
+                          : 'Orientation Paysage — cliquer pour passer en Portrait'
+                      }
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            sections: prev.sections.map((s) =>
+                              s.id === activeSection.id
+                                ? {
+                                    ...s,
+                                    orientation: activeSection.orientation === 'portrait' ? 'landscape' : 'portrait',
+                                  }
+                                : s
+                            ),
+                          }),
+                          `Orientation ${activeSection.orientation === 'portrait' ? 'paysage' : 'portrait'}`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold transition"
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      {activeSection.orientation === 'portrait' ? 'Portrait' : 'Paysage'}
+                    </button>
+                  </div>
+                  <select
+                    aria-label="Format de la page active"
+                    value={activeSection.format}
                       onChange={(e) => {
                         const nextFmt = e.target.value as PageFormatKey;
                         const patch = buildSectionFormatPatch(nextFmt, activeSection);
@@ -1956,7 +2015,6 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         </optgroup>
                       ))}
                     </select>
-                  </label>
 
                   {activeSection.format === 'CUSTOM' && (
                     <div className="grid grid-cols-2 gap-2">
@@ -2391,6 +2449,100 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             )}
           </div>
         )}
+      </div>
+
+      {/* Pied compact de l'inspecteur : repères document & contrôles de zoom */}
+      <div className="border-t bs-edit-bar px-3 py-2 space-y-1.5 text-[11px] text-[var(--bs-muted)] shrink-0">
+        <div className="flex items-center justify-between gap-2 tabular-nums">
+          <span className="font-semibold text-[var(--bs-text)] whitespace-nowrap">
+            Page {activePageIndex + 1} / {layout.pages.length}
+          </span>
+          <span className="truncate">
+            {layout.wordCount} mots · {layout.characterCount} car.
+          </span>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Contrôles de zoom de la feuille"
+          className="flex items-center gap-1 bs-edit-inset rounded-xl px-1.5 py-1"
+        >
+          <button
+            type="button"
+            onClick={() => zoomOut()}
+            disabled={preferences.zoom <= MIN_ZOOM + 0.001}
+            aria-label="Dézoomer"
+            title="Dézoomer (Ctrl+-)"
+            className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition shrink-0"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+
+          <input
+            type="range"
+            aria-label="Niveau de zoom"
+            title={`Zoom : ${zoomPct}%`}
+            min={Math.round(MIN_ZOOM * 100)}
+            max={Math.round(MAX_ZOOM * 100)}
+            step={5}
+            value={zoomPct}
+            onChange={(e) => setZoom(Number(e.target.value) / 100)}
+            className="flex-1 min-w-0 accent-blue-600 cursor-pointer"
+          />
+
+          <button
+            type="button"
+            onClick={() => zoomIn()}
+            disabled={preferences.zoom >= MAX_ZOOM - 0.001}
+            aria-label="Zoomer"
+            title="Zoomer (Ctrl++)"
+            className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-35 disabled:cursor-not-allowed transition shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+
+          <select
+            aria-label="Préréglages de zoom"
+            title="Choisir un niveau de zoom"
+            value={zoomPct}
+            onChange={(e) => setZoom(Number(e.target.value) / 100)}
+            className="px-1.5 py-0.5 rounded-lg bs-edit-btn text-[11px] font-semibold text-[var(--bs-text)] outline-none cursor-pointer shrink-0"
+          >
+            {presetValues.map((pct) => (
+              <option key={pct} value={pct}>
+                {pct}%
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => resetZoom()}
+            aria-label="Réinitialiser le zoom à 100%"
+            title="Taille réelle 100% (Ctrl+0)"
+            className={`inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg text-[10.5px] font-medium transition ${
+              zoomPct === 100
+                ? 'bs-edit-primary'
+                : 'bs-edit-btn text-[var(--bs-text)]'
+            }`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            100%
+          </button>
+
+          <button
+            type="button"
+            onClick={handleFitWidth}
+            aria-label="Ajuster la feuille à la largeur"
+            title="Ajuster la feuille à la largeur de l'écran"
+            className="inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg text-[10.5px] font-medium bs-edit-btn text-[var(--bs-text)] transition"
+          >
+            <Maximize2 className="w-3 h-3" />
+            Ajuster
+          </button>
+        </div>
       </div>
     </aside>
   );

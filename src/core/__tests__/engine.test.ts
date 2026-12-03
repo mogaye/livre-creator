@@ -222,12 +222,22 @@ describe('History, Editorial Tools & Preflight', () => {
   });
 
   it('searches and replaces text across document and builds alphabetical index', () => {
-    let doc = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+    let doc = generateStructuredBook({
+      title: 'Manuel Test',
+      subtitle: '',
+      author: 'Auteur',
+      category: 'livres-scolaires',
+      themeId: 'pedagogique',
+      chapterTitles: ['Notions de base', 'Applications pratiques'],
+      includeToc: true,
+      includeExercises: true,
+      includeGlossary: false,
+    });
     const layout = paginateDocument(doc);
-    const matches = searchInDocument(doc, layout, { query: 'affine' });
+    const matches = searchInDocument(doc, layout, { query: 'Applications' });
     expect(matches.length).toBeGreaterThan(0);
 
-    const replaced = replaceAllInDocument(doc, 'affine', 'linéaire', { query: 'affine' });
+    const replaced = replaceAllInDocument(doc, 'Applications', 'Activités', { query: 'Applications' });
     expect(replaced.replacementsCount).toBeGreaterThan(0);
     doc = replaced.doc;
 
@@ -260,8 +270,23 @@ describe('History, Editorial Tools & Preflight', () => {
 });
 
 describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
+  it('provides 10 full-page school textbook models named Modèle 1..10 without pre-written courses', () => {
+    const schoolTemplates = PROJECT_TEMPLATES.filter((t) => t.category === 'livres-scolaires');
+    expect(schoolTemplates).toHaveLength(10);
+    schoolTemplates.forEach((tpl, idx) => {
+      expect(tpl.name).toBe(`Modèle ${idx + 1}`);
+      const doc = tpl.build();
+      const layout = paginateDocument(doc);
+      expect(layout.pages).toHaveLength(1);
+      expect(doc.elements.length).toBeGreaterThanOrEqual(7);
+      const maxBottomMm = Math.max(...doc.elements.map((el) => el.yMm + el.heightMm));
+      expect(maxBottomMm).toBeGreaterThanOrEqual(280);
+      expect(maxBottomMm).toBeLessThanOrEqual(297);
+    });
+  });
+
   it('exports a complete PDF with cover, center header, custom cover font, vector text, tables, charts, crop marks and clickable TOC', async () => {
-    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'math-textbook')!.build();
+    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'textbook-model-3')!.build();
     doc.sections[0].header.centerText = 'Centre En-tête';
     doc.cover.fontFamily = 'EB Garamond';
     expect(toWinAnsiSafe('A → B ≤ C')).toBe('A -> B <= C');
@@ -279,7 +304,17 @@ describe('Import & Export Pipeline (PDF, DOCX, CSV, MD)', () => {
   });
 
   it('exports valid DOCX blob and imports Markdown/CSV cleanly', async () => {
-    const doc = PROJECT_TEMPLATES.find((t) => t.id === 'classic-novel')!.build();
+    const doc = generateStructuredBook({
+      title: 'Test Export DOCX',
+      subtitle: '',
+      author: 'Auteur',
+      category: 'livres-scolaires',
+      themeId: 'pedagogique',
+      chapterTitles: ['Chapitre 1', 'Chapitre 2'],
+      includeToc: true,
+      includeExercises: true,
+      includeGlossary: false,
+    });
     const blob = await exportDocumentToDocxBlob(doc);
     expect(blob.size).toBeGreaterThan(2000);
 

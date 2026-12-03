@@ -1,5 +1,4 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { type RibbonTabId, useBookStudio } from '../../state/useBookStudio';
 
 export const RIBBON_TABS: { id: RibbonTabId; label: string }[] = [
@@ -23,7 +22,6 @@ export const Ribbon: React.FC = () => {
   const {
     bookProfile,
     showAllTools,
-    setShowAllTools,
     activeRibbonTab,
     setActiveRibbonTab,
     leftDockMode,
@@ -32,6 +30,8 @@ export const Ribbon: React.FC = () => {
     updatePreferences,
     ribbonCollapsed,
     setRibbonCollapsed,
+    isFocusMode,
+    toggleFocusMode,
   } = useBookStudio();
 
   const isToolsDrawerOpen = (preferences.leftPanelOpen ?? true) && leftDockMode === 'tools';
@@ -59,7 +59,13 @@ export const Ribbon: React.FC = () => {
       <div className="no-print h-6 border-b bs-edit-bar px-4 flex items-center justify-between text-[11px] select-none shrink-0">
         <span className="text-[var(--bs-muted)]">Barre d’onglets masquée (Mode Focus)</span>
         <button
-          onClick={() => setRibbonCollapsed(false)}
+          onClick={() => {
+            if (isFocusMode) {
+              toggleFocusMode();
+            } else {
+              setRibbonCollapsed(false);
+            }
+          }}
           className="text-blue-600 font-semibold hover:underline"
         >
           Afficher les onglets
@@ -93,51 +99,6 @@ export const Ribbon: React.FC = () => {
             </button>
           );
         })}
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          aria-label="Basculer tous les outils du ruban"
-          onClick={() => setShowAllTools(!showAllTools)}
-          title={
-            showAllTools
-              ? `Revenir à l’interface adaptée (${bookProfile.workspaceLabel})`
-              : `Afficher les ${RIBBON_TABS.length} onglets complets pour tous types de livres`
-          }
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10.5px] font-medium whitespace-nowrap shrink-0 transition ${
-            showAllTools
-              ? 'bs-edit-primary'
-              : 'bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-          }`}
-        >
-          <SlidersHorizontal className="w-3 h-3 shrink-0" />
-          <span>{showAllTools ? 'Interface adaptée' : `Tous les outils (${RIBBON_TABS.length})`}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (isToolsDrawerOpen) {
-              updatePreferences({ leftPanelOpen: false });
-            } else {
-              setLeftDockMode('tools');
-              updatePreferences({ leftPanelOpen: true });
-            }
-          }}
-          title={isToolsDrawerOpen ? 'Replier le tiroir d’outils latéral' : 'Ouvrir les outils sur le côté'}
-          className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10.5px] font-medium bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] whitespace-nowrap shrink-0 transition"
-        >
-          {isToolsDrawerOpen ? (
-            <>
-              <ChevronLeft className="w-3 h-3" /> Masquer outils
-            </>
-          ) : (
-            <>
-              <ChevronRight className="w-3 h-3" /> Outils côté
-            </>
-          )}
-        </button>
       </div>
     </nav>
   );

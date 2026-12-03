@@ -30,8 +30,6 @@ const BookStudioShell: React.FC = () => {
     toastMessage,
     preferences,
     updatePreferences,
-    ribbonCollapsed,
-    setRibbonCollapsed,
   } = useBookStudio();
 
   const closeModal = () => setActiveModal('none');
@@ -72,31 +70,13 @@ const BookStudioShell: React.FC = () => {
     window.addEventListener('pointerup', onUp);
   };
 
-  const isFocusMode = !leftOpen && !rightOpen && ribbonCollapsed;
-  const toggleFocusMode = () => {
-    if (isFocusMode) {
-      updatePreferences({ leftPanelOpen: true, rightPanelOpen: true });
-      setRibbonCollapsed(false);
-    } else {
-      updatePreferences({ leftPanelOpen: false, rightPanelOpen: false });
-      setRibbonCollapsed(true);
-    }
-  };
-
   return (
     <>
       {screen === 'dashboard' ? (
         <Dashboard />
       ) : (
         <div className="h-screen w-screen flex flex-col overflow-hidden bs-edit-shell">
-          <TopBar
-            showLeftPanel={leftOpen}
-            onToggleLeftPanel={() => updatePreferences({ leftPanelOpen: !leftOpen })}
-            showRightPanel={rightOpen}
-            onToggleRightPanel={() => updatePreferences({ rightPanelOpen: !rightOpen })}
-            isFocusMode={isFocusMode}
-            onToggleFocusMode={toggleFocusMode}
-          />
+          <TopBar />
           <Ribbon />
 
           {/* Raccourcis panneaux mobiles */}

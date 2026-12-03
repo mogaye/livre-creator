@@ -12,7 +12,7 @@ async function flush() {
 }
 
 describe('BookStudio UI End-to-End Smoke Tests', () => {
-  it('renders Dashboard, opens sample textbook into 5-zone editor, switches ribbon tabs and opens Cover Studio', async () => {
+  it('renders Dashboard with no pre-created books, opens Modèle 1 into 5-zone editor, switches ribbon tabs and opens Cover Studio', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -24,19 +24,24 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     expect(container.textContent).toContain('BookStudio');
     expect(container.textContent).toContain('Démarrer une création');
-    expect(container.textContent).toContain('Modèles recommandés');
+    expect(container.textContent).toContain('Modèles de manuel scolaire');
     expect(container.textContent).toContain('Nouveau livre');
     expect(container.textContent).toContain('Manuel scolaire');
-    expect(container.textContent).toContain('Mathématiques');
+    expect(container.textContent).toContain('Aucun ouvrage dans cette vue');
+    expect(container.textContent).not.toContain('Mathématiques');
+    expect(container.textContent).not.toContain('Les Heures Silencieuses');
+    for (let i = 1; i <= 10; i++) {
+      expect(container.textContent).toContain(`Modèle ${i}`);
+    }
     expect(container.querySelector('.bs-home-canvas')).not.toBeNull();
 
-    // Ouvrir le premier projet via son bouton "Ouvrir"
-    const openBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.trim() === 'Ouvrir'
+    // Ouvrir le Modèle 1 depuis les modèles de manuel scolaire
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
     );
-    expect(openBtn).toBeDefined();
+    expect(model1Btn).toBeDefined();
     await act(async () => {
-      openBtn!.click();
+      model1Btn!.click();
     });
     await flush();
 
@@ -53,6 +58,16 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     ) as HTMLSelectElement | null;
     expect(categorySelect).not.toBeNull();
 
+    // Vérifier que les bandes/boutons supprimés ne sont plus dans le header, le ruban ni en pied de page
+    expect(container.querySelector('main footer')).toBeNull();
+    const header = container.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header!.textContent).not.toContain('Zone de texte');
+    expect(header!.textContent).not.toContain('Assistant IA');
+    expect(header!.textContent).not.toContain('Prépresse');
+    expect(header!.textContent).not.toContain('Aperçu');
+    expect(header!.textContent).not.toContain('Double page');
+
     // S'assurer que l'interface Littérature masque la pédagogie et n'affiche que les onglets adaptés
     if (categorySelect!.value !== 'litterature') {
       await act(async () => {
@@ -68,6 +83,10 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(ribbonNavText).not.toContain('Dessin');
     expect(ribbonNavText).not.toContain('Graphiques');
     expect(ribbonNavText).not.toContain('Animation et présentation');
+    expect(ribbonNavText).not.toContain('Tous les outils');
+    expect(ribbonNavText).not.toContain('Interface adaptée');
+    expect(ribbonNavText).not.toContain('Outils côté');
+    expect(ribbonNavText).not.toContain('Masquer outils');
 
     const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.textContent?.trim() === 'Insertion'
@@ -218,29 +237,27 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
         h: Number.parseFloat(el?.style.height || '0'),
       };
     };
-    const footerFormatSelect = container.querySelector('select[aria-label="Format de page"]') as HTMLSelectElement | null;
     const inspectorFormatSelect = container.querySelector('select[aria-label="Format de la page active"]') as HTMLSelectElement | null;
     const orientationBtn = container.querySelector('button[aria-label="Orientation de la page"]') as HTMLButtonElement | null;
-    expect(footerFormatSelect).not.toBeNull();
     expect(inspectorFormatSelect).not.toBeNull();
     expect(orientationBtn).not.toBeNull();
 
     await act(async () => {
-      setSelectValue(footerFormatSelect!, 'A4');
+      setSelectValue(inspectorFormatSelect!, 'A4');
     });
     const a4Dims = getSheetDims();
     expect(a4Dims.w).toBeCloseTo((210 * 96) / 25.4, 1);
     expect(inspectorFormatSelect!.value).toBe('A4');
 
     await act(async () => {
-      setSelectValue(footerFormatSelect!, 'A5');
+      setSelectValue(inspectorFormatSelect!, 'A5');
     });
     const a5Dims = getSheetDims();
     expect(a5Dims.w).toBeLessThan(a4Dims.w);
     expect(inspectorFormatSelect!.value).toBe('A5');
 
     await act(async () => {
-      setSelectValue(footerFormatSelect!, 'A3');
+      setSelectValue(inspectorFormatSelect!, 'A3');
     });
     const a3Dims = getSheetDims();
     expect(a3Dims.w).toBeGreaterThan(a4Dims.w);
@@ -263,8 +280,23 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     await act(async () => {
       orientationBtn!.click();
-      setSelectValue(footerFormatSelect!, 'A4');
+      setSelectValue(inspectorFormatSelect!, 'A4');
     });
+
+    // Vérifier que Assistant IA, Prépresse et Mode Focus restent accessibles dans les onglets latéraux
+    const accueilBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Accueil');
+    await act(async () => {
+      accueilBtn!.click();
+    });
+    expect(container.querySelector('aside')?.textContent).toContain('Assistant IA');
+    expect(container.querySelector('aside')?.textContent).toContain('Prépresse');
+
+    const affichageBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Affichage');
+    await act(async () => {
+      affichageBtn!.click();
+    });
+    expect(container.querySelector('aside')?.textContent).toContain('Mode Focus');
+    expect(container.querySelector('aside')?.textContent).toContain('Vis-à-vis');
 
     // Ouvrir le Studio Couverture et vérifier reliure/grammage + zoom aperçu
     const coverBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Couverture'));
