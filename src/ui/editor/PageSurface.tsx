@@ -975,7 +975,9 @@ const FlowSliceNode: React.FC<{
   const flowToolbar = isSelected && interactive && (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="no-print absolute -top-7 right-0 z-40 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700"
+      className={`no-print absolute ${
+        slice.yMm < 14 ? 'top-1' : '-top-7'
+      } right-0 z-40 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
     >
       <button onClick={() => onMoveBlock('up')} title="Monter ce bloc" className="p-1 rounded hover:bg-slate-700">
         <ArrowUp className="w-3 h-3" />
@@ -1780,7 +1782,9 @@ const CanvasElementNode: React.FC<{
         <>
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="no-print absolute -top-8 right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap"
+            className={`no-print absolute ${
+              el.yMm < 14 ? 'top-1' : '-top-8'
+            } right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
           >
             {(el.type === 'callout' || el.type === 'text' || el.type === 'equation') && (
               <>

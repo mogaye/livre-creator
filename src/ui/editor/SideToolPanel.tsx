@@ -165,7 +165,7 @@ const SideBtn: React.FC<{
     onClick={onClick}
     disabled={disabled}
     title={title}
-    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-35 ${
+    className={`min-w-0 overflow-hidden px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-35 ${
       active
         ? 'bg-blue-600 text-white shadow-2xs'
         : 'bg-[var(--bs-surface-alt)]/70 hover:bg-[var(--bs-surface-alt)] border border-[var(--bs-border)]/70 text-[var(--bs-text)]'

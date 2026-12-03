@@ -158,26 +158,28 @@ export const PageViewport: React.FC = () => {
         <div
           data-testid="bs-ruler"
           data-unit={preferences.unit}
-          className="no-print h-5 border-b bs-edit-bar flex items-center justify-center px-8 overflow-hidden shrink-0 select-none relative"
+          className="no-print h-5 border-b bs-edit-bar flex items-center overflow-hidden shrink-0 select-none"
         >
-          <span className="absolute left-2 text-[8.5px] font-bold uppercase text-[var(--bs-muted)]">
+          <span className="w-8 shrink-0 text-center text-[8.5px] font-bold uppercase text-[var(--bs-muted)] border-r border-[var(--bs-border)] h-full flex items-center justify-center">
             {preferences.unit}
           </span>
-          <div
-            style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
-            className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75"
-          >
-            {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) =>
-              cm % rulerStepCm === 0 ? (
-                <div
-                  key={cm}
-                  style={{ left: mmToPx(cm * 10, preferences.zoom) }}
-                  className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
-                >
-                  {formatRulerTick(cm)}
-                </div>
-              ) : null
-            )}
+          <div className="flex-1 min-w-0 h-full flex items-center justify-center overflow-hidden px-4">
+            <div
+              style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
+              className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75 shrink-0"
+            >
+              {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) =>
+                cm % rulerStepCm === 0 ? (
+                  <div
+                    key={cm}
+                    style={{ left: mmToPx(cm * 10, preferences.zoom) }}
+                    className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none"
+                  >
+                    {formatRulerTick(cm)}
+                  </div>
+                ) : null
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -375,8 +377,8 @@ export const PageViewport: React.FC = () => {
 
       {/* Barre d'état inférieure avec format de page et contrôle zoom / dézoom */}
       <footer className="no-print h-10 border-t bs-edit-bar px-3 sm:px-5 flex items-center justify-between gap-2 text-xs text-[var(--bs-muted)] shrink-0 overflow-x-auto bs-no-scrollbar">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
-          <span className="whitespace-nowrap font-editorial-mono">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className="whitespace-nowrap font-editorial-mono shrink-0">
             Page <strong className="text-[var(--bs-text)]">{activePageIndex + 1}</strong> / {layout.pages.length}
           </span>
           {activePage && activeSection && (

@@ -321,14 +321,29 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await act(async () => {
       collapseLeftBtn!.click();
     });
-    expect(container.querySelector('button[title="Déplier le panneau de navigation"]')).not.toBeNull();
+    const leftRail = container.querySelector('aside[aria-label="Barre d\'icônes navigation"]');
+    expect(leftRail).not.toBeNull();
+    expect(leftRail!.querySelector('button[title="Déplier le panneau de navigation"]')).not.toBeNull();
+    expect(leftRail!.querySelector('button[title="Chapitres"]')).not.toBeNull();
 
     const collapseRightBtn = container.querySelector('button[title="Replier le panneau droit"]') as HTMLButtonElement | null;
     expect(collapseRightBtn).not.toBeNull();
     await act(async () => {
       collapseRightBtn!.click();
     });
-    expect(container.querySelector('button[title="Déplier le panneau des propriétés"]')).not.toBeNull();
+    const rightRail = container.querySelector('aside[aria-label="Barre d\'icônes inspecteur"]');
+    expect(rightRail).not.toBeNull();
+    expect(rightRail!.querySelector('button[title="Déplier le panneau des propriétés"]')).not.toBeNull();
+    expect(rightRail!.querySelector('button[title="Propriétés"]')).not.toBeNull();
+    expect(rightRail!.querySelector('button[title="Styles"]')).not.toBeNull();
+    expect(rightRail!.querySelector('button[title="Calques"]')).not.toBeNull();
+
+    // Cliquer sur une icône de la barre repliée ré-ouvre le panneau correspondant
+    await act(async () => {
+      (rightRail!.querySelector('button[title="Styles"]') as HTMLButtonElement).click();
+    });
+    expect(container.querySelector('aside[aria-label="Barre d\'icônes inspecteur"]')).toBeNull();
+    expect(container.textContent).toContain('Styles du livre');
 
     await act(async () => {
       root.unmount();

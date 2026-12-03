@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
+  ChevronLeft,
   ChevronRight,
   Copy,
   Eye,
@@ -35,8 +36,61 @@ import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting
 import { useBookStudio } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
 
+const RIGHT_TABS = [
+  { id: 'properties', label: 'Propriétés', icon: Sliders },
+  { id: 'styles', label: 'Styles', icon: Paintbrush },
+  { id: 'layers', label: 'Calques', icon: Layers },
+] as const;
+
+export const CollapsedRightRail: React.FC = () => {
+  const { rightTab, setRightTab, updatePreferences } = useBookStudio();
+
+  return (
+    <aside
+      aria-label="Barre d'icônes inspecteur"
+      className="no-print hidden md:flex flex-col items-center py-2.5 gap-1.5 w-12 border-l bs-edit-panel shrink-0 select-none overflow-y-auto bs-no-scrollbar"
+    >
+      <button
+        type="button"
+        onClick={() => updatePreferences({ rightPanelOpen: true })}
+        title="Déplier le panneau des propriétés"
+        aria-label="Déplier le panneau des propriétés"
+        className="w-8 h-8 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+
+      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+
+      {RIGHT_TABS.map((tab) => {
+        const Icon = tab.icon;
+        const active = rightTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setRightTab(tab.id);
+              updatePreferences({ rightPanelOpen: true });
+            }}
+            title={tab.label}
+            aria-label={tab.label}
+            className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+              active
+                ? 'bs-edit-primary'
+                : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        );
+      })}
+    </aside>
+  );
+};
+
 export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => void }> = ({
-  widthPx = 264,
+  widthPx = 292,
   onCollapse,
 }) => {
   const {
@@ -81,7 +135,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   return (
     <aside
       style={{ width: `${widthPx}px` }}
-      className="no-print border-l bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
+      className="no-print max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:shadow-2xl border-l bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
     >
       {/* En-tête compact + bouton Replier */}
       <div className="h-9 px-3 border-b bs-edit-bar flex items-center justify-between shrink-0">
@@ -97,30 +151,25 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
         <span className="text-[11px] font-semibold text-[var(--bs-text)]">Inspecteur</span>
       </div>
 
-      {/* Onglets inspecteur pleine largeur sans troncature */}
+      {/* Onglets inspecteur sans chevauchement ni troncature */}
       <div className="p-1.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bs-edit-inset">
-          {(
-            [
-              { id: 'properties', label: 'Propriétés', icon: Sliders },
-              { id: 'styles', label: 'Styles', icon: Paintbrush },
-              { id: 'layers', label: 'Calques', icon: Layers },
-            ] as const
-          ).map((tab) => {
+        <div className="flex items-center gap-1 p-1 rounded-xl bs-edit-inset">
+          {RIGHT_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = rightTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => setRightTab(tab.id)}
-                className={`py-1.5 px-1 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap min-w-0 transition ${
+                title={tab.label}
+                className={`flex-auto min-w-0 py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden transition ${
                   active
                     ? 'bs-edit-primary font-semibold'
                     : 'text-[var(--bs-muted)] hover:bg-white/60 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
                 }`}
               >
-                <Icon className="w-3 h-3 shrink-0" />
-                <span>{tab.label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
@@ -1414,11 +1463,13 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             ) : selectedBlock ? (
               <div className="space-y-3">
                 <div className="border-b border-[var(--bs-border)] pb-2 flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-[10px] uppercase font-bold text-blue-600">Bloc fluide ({selectedBlock.type})</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] uppercase font-bold text-blue-600 truncate">
+                      Bloc fluide ({selectedBlock.type})
+                    </div>
                     <div className="font-bold text-sm">Propriétés &amp; Position</div>
                   </div>
-                  <div className="flex items-center gap-0.5">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       onClick={() => moveFlowBlock(selectedBlock.id, 'up')}
                       title="Monter"

@@ -140,8 +140,8 @@ export function createDefaultPreferences(): UIPreferences {
     zoom: 0.85,
     leftPanelOpen: true,
     rightPanelOpen: true,
-    leftPanelWidthPx: 244,
-    rightPanelWidthPx: 276,
+    leftPanelWidthPx: 268,
+    rightPanelWidthPx: 292,
     autoSaveIntervalMs: 1200,
     favoriteFonts: ['Georgia', 'EB Garamond', 'Inter', 'Montserrat', 'Poppins'],
   };

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Copy,
   Eye,
@@ -17,6 +18,7 @@ import {
   Library,
   Pencil,
   Plus,
+  SlidersHorizontal,
   Star,
   Table2,
   Trash2,
@@ -52,8 +54,92 @@ const SIDEBAR_TABS: { id: LeftSidebarTab; label: string; icon: React.FC<{ classN
   { id: 'library', label: 'Biblio', icon: Library },
 ];
 
+export const CollapsedLeftRail: React.FC = () => {
+  const {
+    bookProfile,
+    showAllTools,
+    leftDockMode,
+    setLeftDockMode,
+    activeRibbonTab,
+    leftTab,
+    setLeftTab,
+    updatePreferences,
+  } = useBookStudio();
+
+  const visibleSidebarTabs = (
+    showAllTools
+      ? SIDEBAR_TABS
+      : SIDEBAR_TABS.filter((t) => bookProfile.sidebarTabs.includes(t.id))
+  ).map((t) => (t.id === 'thumbnails' ? { ...t, label: bookProfile.pagesTabLabel } : t));
+
+  const activeRibbonLabel = RIBBON_TABS.find((t) => t.id === activeRibbonTab)?.label ?? 'Outils';
+
+  return (
+    <aside
+      aria-label="Barre d'icônes navigation"
+      className="no-print hidden md:flex flex-col items-center py-2.5 gap-1.5 w-12 border-r bs-edit-panel shrink-0 select-none overflow-y-auto bs-no-scrollbar"
+    >
+      <button
+        type="button"
+        onClick={() => updatePreferences({ leftPanelOpen: true })}
+        title="Déplier le panneau de navigation"
+        aria-label="Déplier le panneau de navigation"
+        className="w-8 h-8 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+
+      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+
+      <button
+        type="button"
+        onClick={() => {
+          setLeftDockMode('tools');
+          updatePreferences({ leftPanelOpen: true });
+        }}
+        title={`Outils : ${activeRibbonLabel}`}
+        aria-label={`Outils : ${activeRibbonLabel}`}
+        className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+          leftDockMode === 'tools'
+            ? 'bs-edit-primary'
+            : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+        }`}
+      >
+        <SlidersHorizontal className="w-4 h-4" />
+      </button>
+
+      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+
+      {visibleSidebarTabs.map((t) => {
+        const Icon = t.icon;
+        const active = leftDockMode === 'nav' && leftTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              setLeftDockMode('nav');
+              setLeftTab(t.id);
+              updatePreferences({ leftPanelOpen: true });
+            }}
+            title={t.label}
+            aria-label={t.label}
+            className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+              active
+                ? 'bs-edit-primary'
+                : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        );
+      })}
+    </aside>
+  );
+};
+
 export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }> = ({
-  widthPx = 244,
+  widthPx = 268,
   onCollapse,
 }) => {
   const {
@@ -243,14 +329,15 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
   return (
     <aside
       style={{ width: `${widthPx}px` }}
-      className="no-print border-r bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
+      className="no-print max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:shadow-2xl border-r bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
     >
       {/* En-tête compact : Bascule Outils / Navigation + bouton Replier */}
       <div className="h-9 px-2 border-b bs-edit-bar flex items-center justify-between gap-1.5 shrink-0">
-        <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-xl bs-edit-inset flex-1 min-w-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset flex-1 min-w-0">
           <button
             onClick={() => setLeftDockMode('tools')}
-            className={`py-1 px-1.5 rounded-lg text-[11px] font-semibold truncate transition ${
+            title={activeRibbonLabel}
+            className={`flex-1 min-w-0 py-1 px-2 rounded-lg text-[11px] font-semibold truncate transition ${
               leftDockMode === 'tools'
                 ? 'bs-edit-primary'
                 : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -260,7 +347,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
           </button>
           <button
             onClick={() => setLeftDockMode('nav')}
-            className={`py-1 px-1.5 rounded-lg text-[11px] font-semibold truncate transition ${
+            className={`shrink-0 py-1 px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
               leftDockMode === 'nav'
                 ? 'bs-edit-primary'
                 : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -413,13 +500,13 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                       )}
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-[var(--bs-text)]">
+                    <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] min-w-0">
+                      <span className="font-semibold text-[var(--bs-text)] whitespace-nowrap shrink-0">
                         p. {page.displayNumber || page.pageNumber}
                         {page.meta?.groupName ? ` · ${page.meta.groupName}` : ''}
                       </span>
                       <div
-                        className={`flex items-center gap-0.5 transition-opacity ${
+                        className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
                           bookmarked || favorite || hidden
                             ? 'opacity-100'
                             : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
@@ -429,28 +516,28 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         <button
                           onClick={() => togglePageMetaFlag(page.pageIndex, 'isBookmarked')}
                           title="Signet"
-                          className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${bookmarked ? 'text-blue-600' : ''}`}
+                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${bookmarked ? 'text-blue-600' : ''}`}
                         >
                           <Bookmark className="w-3 h-3" />
                         </button>
                         <button
                           onClick={() => togglePageMetaFlag(page.pageIndex, 'isFavorite')}
                           title="Favori"
-                          className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${favorite ? 'text-amber-500' : ''}`}
+                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${favorite ? 'text-amber-500' : ''}`}
                         >
                           <Star className="w-3 h-3" />
                         </button>
                         <button
                           onClick={() => togglePageMetaFlag(page.pageIndex, 'isHidden')}
                           title={hidden ? 'Afficher la page' : 'Masquer temporairement'}
-                          className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${hidden ? 'text-rose-500' : ''}`}
+                          className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 ${hidden ? 'text-rose-500' : ''}`}
                         >
                           {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                         </button>
                         <button
                           onClick={() => handleDuplicatePage(page.pageIndex)}
                           title="Dupliquer la page"
-                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                          className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
                         >
                           <Copy className="w-3 h-3" />
                         </button>
@@ -458,7 +545,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                           disabled={layout.pages.length <= 1}
                           onClick={() => handleDeletePage(page.pageIndex)}
                           title={layout.pages.length <= 1 ? 'Impossible de supprimer la dernière page' : 'Supprimer la page'}
-                          className="p-1 rounded hover:bg-rose-100 text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="p-0.5 rounded hover:bg-rose-100 text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>

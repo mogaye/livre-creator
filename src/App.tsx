@@ -1,12 +1,12 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, PanelLeft, PanelRight } from 'lucide-react';
+import { PanelLeft, PanelRight } from 'lucide-react';
 import { BookStudioProvider, useBookStudio } from './state/useBookStudio';
 import { Dashboard } from './ui/dashboard/Dashboard';
 import { TopBar } from './ui/editor/TopBar';
 import { Ribbon } from './ui/editor/Ribbon';
-import { LeftSidebar } from './ui/editor/LeftSidebar';
+import { CollapsedLeftRail, LeftSidebar } from './ui/editor/LeftSidebar';
 import { PageViewport } from './ui/editor/PageViewport';
-import { RightInspector } from './ui/editor/RightInspector';
+import { CollapsedRightRail, RightInspector } from './ui/editor/RightInspector';
 import { CoverStudio } from './ui/editor/CoverStudio';
 import { AIAssistantModal } from './ui/modals/AIAssistantModal';
 import { PresentationModal } from './ui/modals/PresentationModal';
@@ -37,15 +37,15 @@ const BookStudioShell: React.FC = () => {
   const closeModal = () => setActiveModal('none');
   const leftOpen = preferences.leftPanelOpen ?? true;
   const rightOpen = preferences.rightPanelOpen ?? true;
-  const leftWidth = preferences.leftPanelWidthPx ?? 244;
-  const rightWidth = preferences.rightPanelWidthPx ?? 276;
+  const leftWidth = Math.max(236, preferences.leftPanelWidthPx ?? 268);
+  const rightWidth = Math.max(256, preferences.rightPanelWidthPx ?? 292);
 
   const startResizeLeft = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const origW = leftWidth;
     const onMove = (ev: PointerEvent) => {
-      const next = Math.max(180, Math.min(440, origW + (ev.clientX - startX)));
+      const next = Math.max(236, Math.min(440, origW + (ev.clientX - startX)));
       updatePreferences({ leftPanelWidthPx: Math.round(next) });
     };
     const onUp = () => {
@@ -61,7 +61,7 @@ const BookStudioShell: React.FC = () => {
     const startX = e.clientX;
     const origW = rightWidth;
     const onMove = (ev: PointerEvent) => {
-      const next = Math.max(200, Math.min(460, origW - (ev.clientX - startX)));
+      const next = Math.max(256, Math.min(460, origW - (ev.clientX - startX)));
       updatePreferences({ rightPanelWidthPx: Math.round(next) });
     };
     const onUp = () => {
@@ -116,7 +116,7 @@ const BookStudioShell: React.FC = () => {
           </div>
 
           <div className="flex-1 flex min-h-0 overflow-hidden relative">
-            {/* Panneau gauche ou languette discrète quand replié */}
+            {/* Panneau gauche ou barre d'icônes quand replié */}
             {leftOpen ? (
               <>
                 <LeftSidebar
@@ -125,31 +125,23 @@ const BookStudioShell: React.FC = () => {
                 />
                 <div
                   onPointerDown={startResizeLeft}
-                  onDoubleClick={() => updatePreferences({ leftPanelWidthPx: 244 })}
+                  onDoubleClick={() => updatePreferences({ leftPanelWidthPx: 268 })}
                   title="Glisser pour redimensionner le panneau gauche (double-clic : réinitialiser)"
                   className="no-print hidden md:block w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-blue-500/35 active:bg-blue-600 transition-colors z-20"
                 />
               </>
             ) : (
-              <div className="no-print hidden md:flex flex-col items-center py-3 w-9 border-r bs-edit-panel shrink-0">
-                <button
-                  onClick={() => updatePreferences({ leftPanelOpen: true })}
-                  title="Déplier le panneau de navigation"
-                  className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              <CollapsedLeftRail />
             )}
 
             <PageViewport />
 
-            {/* Panneau droit ou languette discrète quand replié */}
+            {/* Panneau droit ou barre d'icônes quand replié */}
             {rightOpen ? (
               <>
                 <div
                   onPointerDown={startResizeRight}
-                  onDoubleClick={() => updatePreferences({ rightPanelWidthPx: 276 })}
+                  onDoubleClick={() => updatePreferences({ rightPanelWidthPx: 292 })}
                   title="Glisser pour redimensionner le panneau droit (double-clic : réinitialiser)"
                   className="no-print hidden md:block w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-blue-500/35 active:bg-blue-600 transition-colors z-20"
                 />
@@ -159,15 +151,7 @@ const BookStudioShell: React.FC = () => {
                 />
               </>
             ) : (
-              <div className="no-print hidden md:flex flex-col items-center py-3 w-9 border-l bs-edit-panel shrink-0">
-                <button
-                  onClick={() => updatePreferences({ rightPanelOpen: true })}
-                  title="Déplier le panneau des propriétés"
-                  className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
+              <CollapsedRightRail />
             )}
           </div>
 

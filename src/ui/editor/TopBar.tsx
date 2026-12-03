@@ -48,7 +48,6 @@ export const TopBar: React.FC<{
 }) => {
   const {
     doc,
-    layout,
     returnToDashboard,
     autoSaveStatus,
     lastSavedAt,
@@ -94,7 +93,7 @@ export const TopBar: React.FC<{
   return (
     <header className="no-print h-12 border-b bs-edit-bar px-3 flex items-center justify-between gap-2 select-none shrink-0 overflow-hidden">
       {/* Gauche : Retour + Logo + Titre + Sauvegarde + Type d'ouvrage */}
-      <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
         <button
           onClick={() => void returnToDashboard()}
           title="Retour au tableau de bord (sauvegarde automatique conservée)"
@@ -128,8 +127,8 @@ export const TopBar: React.FC<{
               setTitleDraft(doc.title);
               setEditingTitle(true);
             }}
-            title="Cliquer pour renommer le document"
-            className="text-xs sm:text-sm font-semibold truncate min-w-[48px] max-w-[140px] xl:max-w-[200px] hover:text-blue-600 px-2 py-1 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition shrink"
+            title={`${doc.title} — Cliquer pour renommer`}
+            className="text-xs sm:text-sm font-semibold truncate min-w-0 max-w-[150px] xl:max-w-[200px] 2xl:max-w-[240px] hover:text-blue-600 px-2 py-1 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition shrink"
           >
             {doc.title}
           </button>
@@ -143,7 +142,7 @@ export const TopBar: React.FC<{
               ? `Sauvegarde auto à ${new Date(lastSavedAt).toLocaleTimeString('fr-FR')} — cliquer pour sauvegarder maintenant`
               : 'Sauvegarde automatique active — cliquer pour enregistrer maintenant'
           }
-          className="hidden lg:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--bs-muted)] px-2.5 py-1 rounded-full bs-edit-inset hover:text-[var(--bs-text)] whitespace-nowrap shrink-0 transition"
+          className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--bs-muted)] px-2 py-1 rounded-full bs-edit-inset hover:text-[var(--bs-text)] whitespace-nowrap shrink-0 transition"
         >
           {autoSaveStatus === 'saving' ? (
             <>
@@ -178,7 +177,7 @@ export const TopBar: React.FC<{
             showToast(`Interface adaptée : ${nextProfile.workspaceLabel}`);
           }}
           title={`${bookProfile.workspaceLabel} — ${bookProfile.workspaceSubtitle}`}
-          className="hidden md:inline-block min-w-[88px] w-full max-w-[170px] xl:max-w-[210px] text-[11px] font-medium px-2.5 py-1 rounded-xl bs-edit-inset text-[var(--bs-text)] outline-none cursor-pointer truncate shrink transition hover:border-blue-500"
+          className="hidden md:inline-block min-w-0 w-auto max-w-[140px] xl:max-w-[175px] 2xl:max-w-[210px] text-[11px] font-medium px-2 py-1 rounded-xl bs-edit-inset text-[var(--bs-text)] outline-none cursor-pointer truncate shrink transition hover:border-blue-500"
         >
           {PROJECT_CATEGORIES.map((cat) => (
             <option
@@ -190,14 +189,10 @@ export const TopBar: React.FC<{
             </option>
           ))}
         </select>
-
-        <span className="hidden 2xl:inline text-[11px] text-[var(--bs-muted)] whitespace-nowrap shrink-0 font-editorial-mono">
-          {layout.pages.length} p. · {layout.wordCount} mots
-        </span>
       </div>
 
       {/* Centre : Actions d'édition + Outils éditoriaux */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <div className="flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset shrink-0">
           <button
             onClick={() => void saveNow()}
@@ -225,10 +220,10 @@ export const TopBar: React.FC<{
           <button
             onClick={() => setActiveModal('history')}
             title="Historique des modifications et versions"
-            className="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium hover:bg-white/80 dark:hover:bg-white/10 whitespace-nowrap shrink-0 transition"
+            className="hidden md:flex items-center gap-1 px-1.5 py-1 rounded-lg text-xs font-medium hover:bg-white/80 dark:hover:bg-white/10 whitespace-nowrap shrink-0 transition"
           >
             <History className="w-3.5 h-3.5" />
-            <span className="hidden 2xl:inline">Historique</span>
+            <span className="hidden min-[1680px]:inline">Historique</span>
           </button>
         </div>
 
@@ -241,7 +236,7 @@ export const TopBar: React.FC<{
             }
           }}
           title="Poser une zone de texte sur la page"
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
+          className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition ${
             activeTool === 'text'
               ? 'bs-edit-primary'
               : 'bs-edit-btn text-[var(--bs-text)]'
@@ -254,33 +249,33 @@ export const TopBar: React.FC<{
         <button
           onClick={() => setActiveModal('cover-studio')}
           title="Studio de couverture (1re, dos, 4e, ISBN)"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
         >
           <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Couverture</span>
+          <span className="hidden lg:inline">Couverture</span>
         </button>
 
         <button
           onClick={() => setActiveModal('ai-assistant')}
           title="Assistant IA Éditorial & Graphique"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-violet-700 dark:text-violet-300 whitespace-nowrap shrink-0"
         >
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Assistant IA</span>
+          <span className="hidden lg:inline">Assistant IA</span>
         </button>
 
         <button
           onClick={() => setActiveModal('preflight')}
           title="Révision & Contrôle qualité prépresse"
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
         >
           <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span className="hidden 2xl:inline">Prépresse</span>
+          <span className="hidden min-[1680px]:inline">Prépresse</span>
         </button>
       </div>
 
       {/* Droite : Panneaux, Focus, Aperçu, Présentation, Export, Paramètres */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <div className="hidden md:flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset">
           {onToggleLeftPanel && (
             <button
@@ -331,7 +326,7 @@ export const TopBar: React.FC<{
           }`}
         >
           {isFullscreen ? <Minimize className="w-3.5 h-3.5 shrink-0" /> : <Maximize className="w-3.5 h-3.5 shrink-0" />}
-          <span className="hidden 2xl:inline">{isFullscreen ? 'Quitter écran' : 'Plein écran'}</span>
+          <span className="hidden min-[1680px]:inline">{isFullscreen ? 'Quitter écran' : 'Plein écran'}</span>
         </button>
 
         <button
@@ -346,13 +341,13 @@ export const TopBar: React.FC<{
           }`}
         >
           <Eye className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden 2xl:inline">{preferences.viewMode === 'facing' ? 'Double page' : 'Aperçu'}</span>
+          <span className="hidden min-[1680px]:inline">{preferences.viewMode === 'facing' ? 'Double page' : 'Aperçu'}</span>
         </button>
 
         <button
           onClick={() => setActiveModal('presentation')}
           title="Mode présentation plein écran"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
         >
           <Play className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <span className="hidden xl:inline">Présenter</span>
