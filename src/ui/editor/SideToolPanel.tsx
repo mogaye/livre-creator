@@ -1297,7 +1297,7 @@ export const SideToolPanel: React.FC = () => {
       {/* 2. INSERTION */}
       {activeRibbonTab === 'insertion' && (
         <>
-          <SideSection title={`Modèles Design de Page (${pageDesignPresets.length})`}>
+          <SideSection title="Modèles Design de Page">
             <div className="space-y-2">
               <div className="flex gap-1.5">
                 <button
@@ -1306,7 +1306,7 @@ export const SideToolPanel: React.FC = () => {
                   className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>Créer / Studio ({pageDesignPresets.length})</span>
+                  <span>Créer / Studio</span>
                 </button>
                 {activePageDesign && (
                   <button
@@ -1360,7 +1360,7 @@ export const SideToolPanel: React.FC = () => {
                 >
                   {PAGE_DESIGN_CATEGORIES.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.id === 'all' ? `Tous (${pageDesignPresets.length})` : cat.label}
+                      {cat.id === 'all' ? 'Tous' : cat.label}
                     </option>
                   ))}
                 </select>

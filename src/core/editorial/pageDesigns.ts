@@ -48,7 +48,7 @@ export const PAGE_DESIGN_SAFE_BOUNDS = {
 } as const;
 
 export const PAGE_DESIGN_CATEGORIES: { id: 'all' | 'custom' | PageDesignCategory; label: string }[] = [
-  { id: 'all', label: 'Tous (100)' },
+  { id: 'all', label: 'Tous' },
   { id: 'custom', label: 'Mes créations' },
   { id: 'minimaliste', label: 'Minimaliste' },
   { id: 'educatif', label: 'Éducatif' },
@@ -303,7 +303,7 @@ export const PAGE_DESIGN_PRESETS: PageDesignPreset[] = [
   {
     id: 'epure-bicolore',
     name: 'Épure Bicolore',
-    description: 'Lignes bicolores ultra-fines haut/bas laissant 100 % d’air aux flancs.',
+    description: 'Lignes bicolores ultra-fines haut/bas préservant les flancs.',
     category: 'minimaliste',
     cornerStyle: 'none',
     topRuleStyle: 'dual-tone',

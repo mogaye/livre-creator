@@ -1986,7 +1986,9 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
 
     const aside = container.querySelector('aside')!;
-    expect(aside.textContent).toContain('Modèles Design de Page (100)');
+    expect(aside.textContent).toContain('Modèles Design de Page');
+    expect(aside.textContent).not.toContain('(100)');
+    expect(aside.textContent).not.toContain('Tous (100)');
 
     const gallery = aside.querySelector('[aria-label="Galerie des modèles design de page"]')!;
     const presetButtons = gallery.querySelectorAll<HTMLButtonElement>('button');
@@ -2055,8 +2057,9 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    // Le modèle créé s'ajoute à la galerie Insertion (101 modèles) et reste éditable par page
-    expect(aside.textContent).toContain('Modèles Design de Page (101)');
+    // Le modèle créé s'ajoute à la galerie Insertion sans afficher de compteur (101) et reste éditable par page
+    expect(aside.textContent).toContain('Modèles Design de Page');
+    expect(aside.textContent).not.toContain('(101)');
     expect(aside.textContent).toContain('Design Perso Émeraude');
 
     await act(async () => {

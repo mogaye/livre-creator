@@ -227,10 +227,10 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
         <div className="px-6 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base font-bold truncate">
-              Modèles Design de Page ({allPresets.length}) · Créateur &amp; Galerie
+              Modèles Design de Page · Créateur &amp; Galerie
             </h2>
             <p className="text-xs text-[var(--bs-muted)] mt-0.5 truncate">
-              Haut modifiable, numéro de page automatique en bas, flancs d’écriture 100 % préservés.
+              Haut modifiable, numéro de page automatique en bas, flancs d’écriture entièrement préservés.
             </p>
           </div>
           <button
@@ -254,7 +254,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Rechercher parmi les 100+ modèles…"
+                  placeholder="Rechercher un modèle design…"
                   className="w-full pl-8 pr-3 py-1.5 rounded-xl bs-win-inset text-xs outline-none"
                 />
               </div>
@@ -279,7 +279,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                       : 'bs-win-btn text-[var(--bs-text)]'
                   }`}
                 >
-                  {cat.id === 'all' ? `Tous (${allPresets.length})` : cat.label}
+                  {cat.id === 'all' ? 'Tous' : cat.label}
                 </button>
               ))}
             </div>
