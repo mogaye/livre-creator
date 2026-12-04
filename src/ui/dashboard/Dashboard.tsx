@@ -667,8 +667,8 @@ export const Dashboard: React.FC = () => {
           </section>
         )}
 
-        {/* Démarrer une création : Défilement horizontal continu et non cliquable des 500 types de livres */}
-        <section className="max-w-5xl mx-auto space-y-3.5">
+        {/* Démarrer une création */}
+        <section className="max-w-5xl mx-auto">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg sm:text-xl font-bold tracking-tight">Démarrer une création</h2>
@@ -697,39 +697,6 @@ export const Dashboard: React.FC = () => {
                 <Upload className="w-3.5 h-3.5 text-blue-600" />
                 {isImporting ? 'Importation…' : 'Importer fichier'}
               </button>
-            </div>
-          </div>
-
-          <div
-            aria-label="Liste défilante horizontale des types de livres"
-            className="py-4 overflow-hidden bs-marquee-mask pointer-events-none select-none"
-          >
-            <div className="bs-marquee-track-left">
-              {[0, 1].map((pass) => (
-                <div
-                  key={pass}
-                  aria-hidden={pass === 1 ? true : undefined}
-                  className="flex items-center gap-5 pr-5 shrink-0"
-                >
-                  {shuffledBookTypes.map((entry) => {
-                    const Icon = BOOK_TYPE_ICON_MAP[entry.iconKey] ?? BookOpen;
-                    return (
-                      <div
-                        key={`${pass}-${entry.id}`}
-                        data-book-type-item={pass === 0 ? 'true' : undefined}
-                        className="flex items-center gap-2.5 shrink-0"
-                      >
-                        <span
-                          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </span>
-                        <span className="text-xs font-bold whitespace-nowrap">{entry.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
             </div>
           </div>
         </section>
@@ -1334,6 +1301,40 @@ export const Dashboard: React.FC = () => {
           )}
         </section>
       </main>
+
+      {/* Bande défilante collée tout en bas de l'accueil sans aucun encadrement */}
+      <div
+        aria-label="Liste défilante horizontale des types de livres"
+        className="sticky bottom-0 z-20 w-full py-2.5 overflow-hidden bs-marquee-mask pointer-events-none select-none"
+      >
+        <div className="bs-marquee-track-left">
+          {[0, 1].map((pass) => (
+            <div
+              key={pass}
+              aria-hidden={pass === 1 ? true : undefined}
+              className="flex items-center gap-5 pr-5 shrink-0"
+            >
+              {shuffledBookTypes.map((entry) => {
+                const Icon = BOOK_TYPE_ICON_MAP[entry.iconKey] ?? BookOpen;
+                return (
+                  <div
+                    key={`${pass}-${entry.id}`}
+                    data-book-type-item={pass === 0 ? 'true' : undefined}
+                    className="flex items-center gap-2.5 shrink-0"
+                  >
+                    <span
+                      className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs font-bold whitespace-nowrap">{entry.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
 
       {showNewModal && (
         <NewProjectModal

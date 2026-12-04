@@ -581,7 +581,7 @@ body,
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: bsMarqueeLeft 1100s linear infinite;
+  animation: bsMarqueeLeft 1800s linear infinite;
 }
 
 .bs-marquee-track-right {

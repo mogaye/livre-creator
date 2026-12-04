@@ -55,7 +55,10 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     const marqueeCatalog = container.querySelector('[aria-label="Liste défilante horizontale des types de livres"]');
     expect(marqueeCatalog).not.toBeNull();
     expect(marqueeCatalog!.className).toContain('pointer-events-none');
+    expect(marqueeCatalog!.className).toContain('sticky');
+    expect(marqueeCatalog!.className).toContain('bottom-0');
     expect(marqueeCatalog!.className).not.toContain('bs-home-inset');
+    expect(container.querySelector('main')?.contains(marqueeCatalog!)).toBe(false);
     expect(marqueeCatalog!.querySelectorAll('button').length).toBe(0);
     expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-left').length).toBe(1);
     expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-right').length).toBe(0);
