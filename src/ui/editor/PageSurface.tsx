@@ -50,6 +50,8 @@ import {
   colorWithOpacity,
   renderRunsInline,
 } from '../components/ElementRenderers';
+import { PageDesignOverlay } from '../components/PageDesignOverlay';
+import { resolveEffectivePageDesign } from '../../core/editorial/pageDesigns';
 import { useBookStudio } from '../../state/useBookStudio';
 
 function focusFlowBlockElement(blockId: string, caretOffset?: number, preferLast = false) {
@@ -148,13 +150,16 @@ export const PageSurface: React.FC<{
     interactive &&
     ['pencil', 'pen', 'brush', 'highlighter', 'line', 'arrow', 'connector'].includes(activeTool);
 
+  const activeChapter = doc.chapters.find((c) => c.title === page.activeChapterTitle);
   const hfVars = {
     page: page.displayNumber || String(page.pageNumber),
     totalPages: layout.pages.length,
     bookTitle: doc.title,
     chapterTitle: page.activeChapterTitle,
     author: doc.author,
+    chapterNumber: activeChapter?.number ?? '1',
   };
+  const effectivePageDesign = resolveEffectivePageDesign(section, page.meta);
 
   // Notes de bas de page référencées sur cette page
   const pageFootnotes = useMemo(() => {
@@ -799,8 +804,53 @@ export const PageSurface: React.FC<{
           />
         )}
 
+        {/* Modèle Design de page vectoriel (haut modifiable + bas numéroté, sans manger les flancs) */}
+        {effectivePageDesign && !page.isParityBlank && (
+          <PageDesignOverlay
+            design={effectivePageDesign}
+            widthMm={page.widthMm}
+            heightMm={page.heightMm}
+            isEven={page.isEven}
+            resolvedHeaderText={resolveHeaderFooterText(effectivePageDesign.headerText || '{chapterTitle}', hfVars)}
+            pageNumberText={page.displayNumber || String(page.pageNumber)}
+            hideHeader={Boolean(page.meta?.hideHeader)}
+            hideFooter={Boolean(page.meta?.hideFooter)}
+            interactive={interactive}
+            onChangeHeaderText={(nextTemplate) => {
+              mutateDoc(
+                (prev) => {
+                  const hasOverride = Boolean(prev.pageMetas[page.pageIndex]?.pageDesignOverride);
+                  if (hasOverride) {
+                    const metas = [...prev.pageMetas];
+                    const cur = metas[page.pageIndex];
+                    if (cur?.pageDesignOverride) {
+                      metas[page.pageIndex] = {
+                        ...cur,
+                        pageDesignOverride: {
+                          ...cur.pageDesignOverride,
+                          headerText: nextTemplate,
+                        },
+                      };
+                    }
+                    return { ...prev, pageMetas: metas };
+                  }
+                  return {
+                    ...prev,
+                    sections: prev.sections.map((s) =>
+                      s.id === section.id && s.pageDesign
+                        ? { ...s, pageDesign: { ...s.pageDesign, headerText: nextTemplate } }
+                        : s
+                    ),
+                  };
+                },
+                'Modifier texte du haut'
+              );
+            }}
+          />
+        )}
+
         {/* En-tête */}
-        {page.showHeader && (() => {
+        {page.showHeader && !effectivePageDesign && (() => {
           const headerSlot =
             page.isEven && section.differentEvenOdd && section.evenHeader ? section.evenHeader : section.header;
           return (
@@ -824,7 +874,7 @@ export const PageSurface: React.FC<{
         })()}
 
         {/* Pied de page */}
-        {page.showFooter && (() => {
+        {page.showFooter && !effectivePageDesign && (() => {
           const footerSlot =
             page.isEven && section.differentEvenOdd && section.evenFooter ? section.evenFooter : section.footer;
           return (

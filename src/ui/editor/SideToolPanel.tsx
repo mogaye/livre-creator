@@ -112,7 +112,16 @@ import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
 import { parseCsvRows } from '../../core/import/documentImporter';
 import { useBookStudio } from '../../state/useBookStudio';
 import { ShapeSvgRenderer } from '../components/ElementRenderers';
+import { PageDesignThumbnail } from '../components/PageDesignOverlay';
 import { FontSelect } from '../components/FontSelect';
+import {
+  FOOTER_NUMBER_OPTIONS,
+  PAGE_DESIGN_CATEGORIES,
+  buildPageDesignConfigFromPreset,
+  getAllPageDesignPresets,
+  resolveEffectivePageDesign,
+  type PageDesignPreset,
+} from '../../core/editorial/pageDesigns';
 import {
   filterIcons,
   formatIconDisplayName,
@@ -265,6 +274,9 @@ export const SideToolPanel: React.FC = () => {
   const [iconSizeMm, setIconSizeMm] = useState(10);
   const [iconPage, setIconPage] = useState(0);
   const [themeScope, setThemeScope] = useState<'book' | 'chapter' | 'page' | 'component'>('book');
+  const [pageDesignPresets, setPageDesignPresets] = useState<PageDesignPreset[]>(() => getAllPageDesignPresets());
+  const [pageDesignSearch, setPageDesignSearch] = useState('');
+  const [pageDesignCategory, setPageDesignCategory] = useState<string>('all');
 
   useEffect(() => {
     setPinnedSlots(loadPinnedSlotsForCategory(doc.category));
@@ -275,6 +287,24 @@ export const SideToolPanel: React.FC = () => {
     window.addEventListener('bs-editorial-library-changed', syncPinned);
     return () => window.removeEventListener('bs-editorial-library-changed', syncPinned);
   }, [doc.category]);
+
+  useEffect(() => {
+    const syncDesigns = () => setPageDesignPresets(getAllPageDesignPresets());
+    window.addEventListener('bs-page-designs-changed', syncDesigns);
+    return () => window.removeEventListener('bs-page-designs-changed', syncDesigns);
+  }, []);
+
+  const filteredPageDesigns = useMemo(() => {
+    const q = pageDesignSearch.trim().toLowerCase();
+    return pageDesignPresets.filter((p) => {
+      if (pageDesignCategory === 'custom' && !p.isCustom) return false;
+      if (pageDesignCategory !== 'all' && pageDesignCategory !== 'custom' && p.category !== pageDesignCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+    });
+  }, [pageDesignPresets, pageDesignCategory, pageDesignSearch]);
 
   const ICONS_PER_PAGE = 48;
   const filteredIcons = useMemo(() => filterIcons(iconSearch, iconCategory), [iconSearch, iconCategory]);
@@ -287,6 +317,7 @@ export const SideToolPanel: React.FC = () => {
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
+  const activePageDesign = resolveEffectivePageDesign(activeSection, activePage?.meta);
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId);
   const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
 
@@ -1266,6 +1297,237 @@ export const SideToolPanel: React.FC = () => {
       {/* 2. INSERTION */}
       {activeRibbonTab === 'insertion' && (
         <>
+          <SideSection title={`Modèles Design de Page (${pageDesignPresets.length})`}>
+            <div className="space-y-2">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('page-design-studio')}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Créer / Studio ({pageDesignPresets.length})</span>
+                </button>
+                {activePageDesign && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      mutateDoc(
+                        (prev) => {
+                          if (prev.pageMetas[activePageIndex]?.pageDesignOverride) {
+                            const metas = [...prev.pageMetas];
+                            const rest = { ...metas[activePageIndex] };
+                            delete rest.pageDesignOverride;
+                            metas[activePageIndex] = rest;
+                            return { ...prev, pageMetas: metas };
+                          }
+                          return {
+                            ...prev,
+                            sections: prev.sections.map((s) => {
+                              if (s.id !== activeSection.id) return s;
+                              const next = { ...s };
+                              delete next.pageDesign;
+                              return next;
+                            }),
+                          };
+                        },
+                        'Retirer modèle design de page'
+                      );
+                      showToast('Modèle design retiré');
+                    }}
+                    title="Retirer le design de page actif"
+                    className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] text-[10.5px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition shrink-0"
+                  >
+                    Retirer
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  type="search"
+                  aria-label="Rechercher un modèle design de page"
+                  value={pageDesignSearch}
+                  onChange={(e) => setPageDesignSearch(e.target.value)}
+                  placeholder="Filtrer…"
+                  className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none focus:border-blue-500"
+                />
+                <select
+                  aria-label="Catégorie de modèles design"
+                  value={pageDesignCategory}
+                  onChange={(e) => setPageDesignCategory(e.target.value)}
+                  className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none"
+                >
+                  {PAGE_DESIGN_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.id === 'all' ? `Tous (${pageDesignPresets.length})` : cat.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div
+                aria-label="Galerie des modèles design de page"
+                className="grid grid-cols-3 gap-1.5 max-h-60 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
+              >
+                {filteredPageDesigns.map((preset) => {
+                  const isActive = activePageDesign?.presetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={`${preset.name} — ${preset.description}`}
+                      onClick={() => {
+                        const cfg = buildPageDesignConfigFromPreset(preset);
+                        mutateDoc(
+                          (prev) => {
+                            const metas = prev.pageMetas.map((m, idx) => {
+                              if (!m || idx !== activePageIndex || !m.pageDesignOverride) return m;
+                              const rest = { ...m };
+                              delete rest.pageDesignOverride;
+                              return rest;
+                            });
+                            return {
+                              ...prev,
+                              pageMetas: metas,
+                              sections: prev.sections.map((s) =>
+                                s.id === activeSection.id ? { ...s, pageDesign: cfg } : s
+                              ),
+                            };
+                          },
+                          `Design page : ${preset.name}`
+                        );
+                        showToast(`Design « ${preset.name} » appliqué`);
+                      }}
+                      className={`p-1 rounded-lg border text-left transition flex flex-col gap-1 ${
+                        isActive
+                          ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 ring-1 ring-blue-500'
+                          : 'border-transparent hover:border-blue-400 bg-[var(--bs-surface)]'
+                      }`}
+                    >
+                      <PageDesignThumbnail
+                        preset={preset}
+                        headerPreview={preset.headerText.includes('{chapter}') ? 'CHAP. 1' : 'TITRE'}
+                        pageNumber="1"
+                      />
+                      <span className="text-[9.5px] font-medium truncate w-full leading-tight">
+                        {preset.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Édition rapide du haut modifiable et du bas numéroté */}
+              {activePageDesign && (() => {
+                const patchActivePageDesign = (
+                  patch: Partial<typeof activePageDesign>,
+                  label: string
+                ) => {
+                  mutateDoc(
+                    (prev) => {
+                      const hasOverride = Boolean(prev.pageMetas[activePageIndex]?.pageDesignOverride);
+                      if (hasOverride) {
+                        const metas = [...prev.pageMetas];
+                        const cur = metas[activePageIndex];
+                        if (cur?.pageDesignOverride) {
+                          metas[activePageIndex] = {
+                            ...cur,
+                            pageDesignOverride: {
+                              ...cur.pageDesignOverride,
+                              ...patch,
+                            },
+                          };
+                        }
+                        return { ...prev, pageMetas: metas };
+                      }
+                      return {
+                        ...prev,
+                        sections: prev.sections.map((s) =>
+                          s.id === activeSection.id && s.pageDesign
+                            ? { ...s, pageDesign: { ...s.pageDesign, ...patch } }
+                            : s
+                        ),
+                      };
+                    },
+                    label
+                  );
+                };
+                return (
+                <div className="p-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/70 space-y-1.5 text-[11px]">
+                  <label className="block">
+                    <span className="text-[10px] font-semibold text-[var(--bs-muted)]">
+                      Texte du haut (modifiable)
+                    </span>
+                    <input
+                      aria-label="Texte du haut du modèle design"
+                      value={activePageDesign.headerText}
+                      onChange={(e) => patchActivePageDesign({ headerText: e.target.value }, 'Modifier texte du haut')}
+                      placeholder="{chapterTitle} ou texte libre"
+                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px] outline-none focus:border-blue-500"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      ['Chapitre', '{chapterTitle}'],
+                      ['CHAP. N°', 'CHAPITRE {chapter}'],
+                      ['Livre', '{bookTitle}'],
+                    ].map(([lbl, tok]) => (
+                      <button
+                        key={tok}
+                        type="button"
+                        onClick={() => patchActivePageDesign({ headerText: tok }, 'Variable en-tête design')}
+                        className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[9.5px] hover:border-blue-500"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <label className="flex items-center gap-1">
+                      <span className="text-[10px] text-[var(--bs-muted)]">Couleurs</span>
+                      <input
+                        type="color"
+                        aria-label="Couleur principale du design"
+                        value={activePageDesign.primaryColor}
+                        onChange={(e) => patchActivePageDesign({ primaryColor: e.target.value }, 'Couleur design')}
+                        className="w-5 h-5 border-0 bg-transparent cursor-pointer"
+                      />
+                      <input
+                        type="color"
+                        aria-label="Couleur secondaire du design"
+                        value={activePageDesign.secondaryColor}
+                        onChange={(e) => patchActivePageDesign({ secondaryColor: e.target.value }, 'Couleur secondaire design')}
+                        className="w-5 h-5 border-0 bg-transparent cursor-pointer"
+                      />
+                    </label>
+                    <select
+                      aria-label="Style du numéro de page en bas"
+                      value={activePageDesign.footerNumberStyle}
+                      onChange={(e) =>
+                        patchActivePageDesign(
+                          {
+                            footerNumberStyle: e.target.value as typeof activePageDesign.footerNumberStyle,
+                            showPageNumber: true,
+                          },
+                          'Style numéro de page'
+                        )
+                      }
+                      className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10px]"
+                    >
+                      {FOOTER_NUMBER_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          Bas : {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                );
+              })()}
+            </div>
+          </SideSection>
+
           <SideSection title="Pages & Flux">
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn

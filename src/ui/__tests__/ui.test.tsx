@@ -1946,7 +1946,135 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 15000);
+
+  it('exposes 52+ flank-safe Page Design models in Insertion with bottom folio, editable top header, and creatable Studio', async () => {
+    window.localStorage.clear();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    // Aller dans Insertion -> Modèles Design de Page (52)
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const aside = container.querySelector('aside')!;
+    expect(aside.textContent).toContain('Modèles Design de Page (100)');
+
+    const gallery = aside.querySelector('[aria-label="Galerie des modèles design de page"]')!;
+    const presetButtons = gallery.querySelectorAll<HTMLButtonElement>('button');
+    expect(presetButtons.length).toBe(100);
+
+    // Cliquer sur un nouveau modèle (index 60) dans Insertion -> la feuille affiche le haut + le numéro de page en bas ("1")
+    await act(async () => {
+      presetButtons[60].click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    expect(sheet.querySelector('[aria-label="Design de page"]')).not.toBeNull();
+    expect(sheet.textContent).toContain('1');
+
+    // Modifier le texte du haut depuis le champ rapide dans Insertion
+    const topInput = aside.querySelector<HTMLInputElement>('input[aria-label="Texte du haut du modèle design"]');
+    expect(topInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(topInput!, 'COURS MAGISTRAL · MODULE 3');
+    });
+    await flush();
+    expect(sheet.textContent).toContain('COURS MAGISTRAL · MODULE 3');
+
+    // Ouvrir le Studio / Créateur pour créer un modèle personnalisé
+    const studioBtn = Array.from(aside.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Créer / Studio')
+    );
+    expect(studioBtn).toBeDefined();
+    await act(async () => {
+      studioBtn!.click();
+    });
+    await flush();
+
+    const newCustomBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Nouveau modèle créable')
+    );
+    expect(newCustomBtn).toBeDefined();
+    await act(async () => {
+      newCustomBtn!.click();
+    });
+    await flush();
+
+    const customNameInput = container.querySelector<HTMLInputElement>('input[aria-label="Nom du modèle personnalisé"]');
+    expect(customNameInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(customNameInput!, 'Design Perso Émeraude');
+    });
+    await flush();
+
+    const saveCustomBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Enregistrer comme modèle créable')
+    );
+    expect(saveCustomBtn).toBeDefined();
+    await act(async () => {
+      saveCustomBtn!.click();
+    });
+    await flush();
+
+    const applyPageBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.trim() === 'Appliquer à cette page'
+    );
+    expect(applyPageBtn).toBeDefined();
+    await act(async () => {
+      applyPageBtn!.click();
+    });
+    await flush();
+
+    // Le modèle créé s'ajoute à la galerie Insertion (101 modèles) et reste éditable par page
+    expect(aside.textContent).toContain('Modèles Design de Page (101)');
+    expect(aside.textContent).toContain('Design Perso Émeraude');
+
+    await act(async () => {
+      setInputVal(
+        aside.querySelector<HTMLInputElement>('input[aria-label="Texte du haut du modèle design"]')!,
+        'PARTIE PERSONNALISÉE'
+      );
+    });
+    await flush();
+    expect(sheet.textContent).toContain('PARTIE PERSONNALISÉE');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
 });
+
 
 
 

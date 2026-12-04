@@ -427,8 +427,9 @@ function getColumnRect(
       ? section.margins.inner + section.margins.gutter
       : section.margins.outer;
 
-  const headerOffset = section.header.enabled ? 11 : 0;
-  const footerOffset = section.footer.enabled ? 11 : 0;
+  const designActive = Boolean(section.pageDesign?.enabled);
+  const headerOffset = section.header.enabled || designActive ? 11 : 0;
+  const footerOffset = section.footer.enabled || (designActive && section.pageDesign?.showPageNumber !== false) ? 11 : 0;
   const topMarginMm = section.margins.top;
   const bottomMarginMm = section.margins.bottom;
 

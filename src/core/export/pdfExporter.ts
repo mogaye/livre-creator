@@ -33,6 +33,8 @@ import {
 } from '../editorial/coverPresets';
 import { base64ToBytes } from '../import/pdfBookAnalyzer';
 import { extractIconSvgPaths } from '../editorial/iconSvgExtractor';
+import { resolveEffectivePageDesign } from '../editorial/pageDesigns';
+import { drawPageDesignToPdf } from './pageDesignPdf';
 
 export type PdfExportPreset = 'standard' | 'print' | 'web' | 'compressed';
 
@@ -1352,15 +1354,35 @@ export async function exportDocumentToPdfBytes(
         drawCropMarks(pdfPage, trimW, trimH, bleedPt);
       }
 
+      const activeChapter = doc.chapters.find((c) => c.title === page.activeChapterTitle);
       const hfVars = {
         page: page.displayNumber || String(page.pageNumber),
         totalPages: layout.pages.length,
         bookTitle: doc.title,
         chapterTitle: page.activeChapterTitle,
         author: doc.author,
+        chapterNumber: activeChapter?.number ?? '1',
       };
 
-      if (page.showHeader) {
+      const effectiveDesign = resolveEffectivePageDesign(section, page.meta);
+      if (effectiveDesign && !page.isParityBlank) {
+        drawPageDesignToPdf({
+          pdfPage,
+          design: effectiveDesign,
+          widthMm: page.widthMm,
+          heightMm: page.heightMm,
+          isEven: page.isEven,
+          resolvedHeaderText: resolveHeaderFooterText(effectiveDesign.headerText || '{chapterTitle}', hfVars),
+          pageNumberText: page.displayNumber || String(page.pageNumber),
+          hideHeader: Boolean(page.meta?.hideHeader),
+          hideFooter: Boolean(page.meta?.hideFooter),
+          toPdfX,
+          toPdfYTop,
+          fontBold: fonts.sansBold,
+        });
+      }
+
+      if (page.showHeader && !effectiveDesign) {
         const slot = page.isEven && section.differentEvenOdd && section.evenHeader ? section.evenHeader : section.header;
         const yHeader = toPdfYTop(page.topMarginMm + 4);
         const colLeft = toPdfX(page.leftMarginMm);
@@ -1407,7 +1429,7 @@ export async function exportDocumentToPdfBytes(
         }
       }
 
-      if (page.showFooter) {
+      if (page.showFooter && !effectiveDesign) {
         const slot = page.isEven && section.differentEvenOdd && section.evenFooter ? section.evenFooter : section.footer;
         const yFooter = bleedPt + mmToPt(page.bottomMarginMm - 6);
         const colLeft = toPdfX(page.leftMarginMm);

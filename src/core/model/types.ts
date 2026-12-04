@@ -301,6 +301,142 @@ export interface PageMarginsMm {
   gutter: number;
 }
 
+export type PageDesignCategory =
+  | 'minimaliste'
+  | 'educatif'
+  | 'botanique'
+  | 'geometrique'
+  | 'classique'
+  | 'carnet'
+  | 'luxe'
+  | 'moderne'
+  | 'artistique'
+  | 'scientifique'
+  | 'architecture'
+  | 'voyage';
+
+export type PageDesignCornerStyle =
+  | 'none'
+  | 'quarter-circle'
+  | 'concentric-arc'
+  | 'diagonal-wedge'
+  | 'double-slash'
+  | 'three-dots'
+  | 'overlapping-squares'
+  | 'soft-wave'
+  | 'floral-branch'
+  | 'botanical-leaf'
+  | 'arabesque-arc'
+  | 'bracket-frame'
+  | 'chamfer-fold'
+  | 'step-corner'
+  | 'ribbon-tab'
+  | 'sunburst-rays'
+  | 'chevron-arrows'
+  | 'hexagon-cluster'
+  | 'pixel-mosaic'
+  | 'ink-splatter'
+  | 'arch-dome'
+  | 'stitch-border'
+  | 'crescent-moon';
+
+export type PageDesignRuleStyle =
+  | 'none'
+  | 'solid'
+  | 'dual-tone'
+  | 'dot-ended'
+  | 'double-hairline'
+  | 'dashed-accent'
+  | 'tapered'
+  | 'split-center'
+  | 'scallop-wave'
+  | 'zigzag-tooth'
+  | 'morse-cadence'
+  | 'thick-thin-step'
+  | 'triple-bar';
+
+export type PageDesignSideAccent =
+  | 'none'
+  | 'top-hook'
+  | 'edge-line-dots'
+  | 'edge-line-diamonds'
+  | 'edge-line-squares'
+  | 'edge-hairline'
+  | 'edge-ruler-ticks'
+  | 'edge-dashed-stitch';
+
+export type PageDesignHeaderBadgeStyle =
+  | 'pill-solid'
+  | 'pill-outline'
+  | 'banner-ribbon'
+  | 'underline-title'
+  | 'bracketed'
+  | 'tag-tab'
+  | 'double-rule-title'
+  | 'clean-caps'
+  | 'hexagon-crest'
+  | 'stamp-sealed'
+  | 'floating-shadow'
+  | 'split-highlight';
+
+export type PageDesignFooterNumberStyle =
+  | 'circle-solid'
+  | 'pill-solid'
+  | 'underline-accent'
+  | 'corner-folio'
+  | 'bracket-folio'
+  | 'dot-folio'
+  | 'square-badge'
+  | 'diamond-badge'
+  | 'minimal-rule'
+  | 'hexagon-folio'
+  | 'ribbon-folio'
+  | 'ring-double'
+  | 'bracket-box';
+
+export type PageDesignMotifKind =
+  | 'none'
+  | 'feather'
+  | 'leaf-pair'
+  | 'open-book'
+  | 'grad-cap'
+  | 'star-spark'
+  | 'floral-rose'
+  | 'diamond-trio'
+  | 'compass'
+  | 'crown'
+  | 'hourglass'
+  | 'atom-orbit'
+  | 'music-clef'
+  | 'anchor'
+  | 'sun-moon';
+
+export interface PageDesignConfig {
+  enabled: boolean;
+  presetId: string;
+  name: string;
+  category: PageDesignCategory;
+  cornerStyle: PageDesignCornerStyle;
+  topRuleStyle: PageDesignRuleStyle;
+  bottomRuleStyle: PageDesignRuleStyle;
+  sideAccent: PageDesignSideAccent;
+  headerBadgeStyle: PageDesignHeaderBadgeStyle;
+  footerNumberStyle: PageDesignFooterNumberStyle;
+  motif: PageDesignMotifKind;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  textColor: string;
+  headerText: string;
+  headerSubtitle?: string;
+  headerFontFamily?: string;
+  headerFontSizePt?: number;
+  headerAlign?: 'center' | 'left' | 'right';
+  showPageNumber: boolean;
+  evenOddMirror: boolean;
+  isCustom?: boolean;
+}
+
 export interface Section {
   id: string;
   title: string;
@@ -326,6 +462,7 @@ export interface Section {
   evenFooter?: HeaderFooterSlot;
   backgroundColor: string;
   backgroundPattern?: 'none' | 'dots' | 'grid' | 'lined' | 'parchment';
+  pageDesign?: PageDesignConfig;
 }
 
 export interface Chapter {
@@ -823,6 +960,7 @@ export interface PageMeta {
   hideFooter?: boolean;
   customBackground?: string;
   transition?: 'none' | 'fade' | 'slide' | 'zoom';
+  pageDesignOverride?: Partial<PageDesignConfig>;
 }
 
 export type CoverLayoutKind =

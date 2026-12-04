@@ -78,6 +78,7 @@ export function resolveHeaderFooterText(
     bookTitle: string;
     chapterTitle: string;
     author: string;
+    chapterNumber?: string;
   }
 ): string {
   return template
@@ -85,7 +86,8 @@ export function resolveHeaderFooterText(
     .replaceAll('{totalPages}', String(vars.totalPages))
     .replaceAll('{bookTitle}', vars.bookTitle)
     .replaceAll('{chapterTitle}', vars.chapterTitle)
-    .replaceAll('{author}', vars.author);
+    .replaceAll('{author}', vars.author)
+    .replaceAll('{chapter}', vars.chapterNumber ?? '1');
 }
 
 export function applyThemeToDocument(doc: BookDocument, themeId: string): BookDocument {

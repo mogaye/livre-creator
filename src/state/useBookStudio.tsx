@@ -101,7 +101,8 @@ export type ModalKind =
   | 'notes-biblio'
   | 'paste-book'
   | 'didactic-blocks'
-  | 'editorial-workshop';
+  | 'editorial-workshop'
+  | 'page-design-studio';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';

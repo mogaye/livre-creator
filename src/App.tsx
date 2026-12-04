@@ -12,6 +12,7 @@ import { DidacticBlocksModal } from './ui/modals/DidacticBlocksModal';
 import { EditorialWorkshopModal } from './ui/modals/EditorialWorkshopModal';
 import { PasteBookModal } from './ui/modals/PasteBookModal';
 import { PresentationModal } from './ui/modals/PresentationModal';
+import { PageDesignStudioModal } from './ui/modals/PageDesignStudioModal';
 import {
   ChartEditorModal,
   EquationModal,
@@ -151,6 +152,7 @@ const BookStudioShell: React.FC = () => {
           {activeModal === 'paste-book' && <PasteBookModal onClose={closeModal} />}
           {activeModal === 'didactic-blocks' && <DidacticBlocksModal onClose={closeModal} />}
           {activeModal === 'editorial-workshop' && <EditorialWorkshopModal onClose={closeModal} />}
+          {activeModal === 'page-design-studio' && <PageDesignStudioModal onClose={closeModal} />}
         </div>
       )}
 
