@@ -31,6 +31,11 @@ import type {
   TextAlign,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import {
+  createNextZoneForCallout,
+  estimateCalloutHeightMm,
+  getZonesUiMeta,
+} from '../../core/editorial/editorialZones';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
 import { filterIcons, getLucideIconComponent } from '../../core/editorial/iconLibrary';
 import {
@@ -306,9 +311,180 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
   };
 
   const zones: EditorialZoneItem[] = callout?.zones ?? [];
+  const zonesUiMeta = useMemo(
+    () =>
+      getZonesUiMeta(
+        {
+          componentId: callout?.componentId,
+          title: callout?.title,
+          layoutVariant: callout?.layoutVariant,
+          columns: callout?.columns,
+        },
+        zones
+      ),
+    [callout?.componentId, callout?.title, callout?.layoutVariant, callout?.columns, zones]
+  );
+
   const updateZones = (nextZones: EditorialZoneItem[], label = 'Zones éditoriales') => {
+    if (mode === 'element' && element && element.calloutData) {
+      const shouldGrow = nextZones.length > zones.length;
+      const nextHeightMm = shouldGrow
+        ? estimateCalloutHeightMm(
+            {
+              componentId: element.calloutData.componentId,
+              title: element.calloutData.title,
+              layoutVariant: element.calloutData.layoutVariant,
+              columns: element.calloutData.columns,
+            },
+            nextZones,
+            bodyPlainText,
+            element.heightMm
+          )
+        : element.heightMm;
+      updateCanvasElement(
+        element.id,
+        {
+          ...(nextHeightMm > element.heightMm ? { heightMm: nextHeightMm } : {}),
+          calloutData: {
+            ...element.calloutData,
+            zones: nextZones,
+          },
+        },
+        label
+      );
+      return;
+    }
     patchCallout({ zones: nextZones }, label);
   };
+
+  const handleAddContextZone = () => {
+    const nextZone = createNextZoneForCallout(
+      {
+        componentId: callout?.componentId,
+        title: callout?.title,
+        layoutVariant: callout?.layoutVariant,
+        columns: callout?.columns,
+      },
+      zones
+    );
+    updateZones([...zones, nextZone], zonesUiMeta.addLabel);
+  };
+
+  const renderZonesEditor = () => (
+    <div className="space-y-1.5 pt-1 border-t border-[var(--bs-border)]/70">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10.5px] font-semibold text-[var(--bs-muted)]">
+          {zonesUiMeta.sectionLabel}
+        </span>
+        <button
+          type="button"
+          onClick={handleAddContextZone}
+          className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-blue-700"
+        >
+          <Plus className="w-3 h-3" />
+          <span>{zonesUiMeta.addLabel}</span>
+        </button>
+      </div>
+
+      {zones.length === 0 ? (
+        <div className="p-2 rounded-lg border border-dashed border-[var(--bs-border)] text-[10.5px] text-[var(--bs-muted)] text-center">
+          Aucun élément. Cliquez sur « {zonesUiMeta.addLabel} » pour ajouter des lignes, étapes ou propositions.
+        </div>
+      ) : (
+        <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+          {zones.map((z, idx) => (
+            <div
+              key={z.id}
+              className="p-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] space-y-1"
+            >
+              <div className="flex items-center gap-1">
+                <input
+                  aria-label={`Libellé ${zonesUiMeta.itemSingular} ${idx + 1}`}
+                  value={z.label ?? ''}
+                  onChange={(e) =>
+                    updateZones(
+                      zones.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item)),
+                      `Libellé ${zonesUiMeta.itemSingular.toLowerCase()}`
+                    )
+                  }
+                  placeholder={`${zonesUiMeta.itemSingular} ${idx + 1}`}
+                  className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px] font-semibold"
+                />
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => {
+                    if (idx === 0) return;
+                    const copy = [...zones];
+                    [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                    updateZones(copy, 'Monter élément');
+                  }}
+                  title="Monter"
+                  className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30"
+                >
+                  <ArrowUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === zones.length - 1}
+                  onClick={() => {
+                    if (idx === zones.length - 1) return;
+                    const copy = [...zones];
+                    [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                    updateZones(copy, 'Descendre élément');
+                  }}
+                  title="Descendre"
+                  className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30"
+                >
+                  <ArrowDown className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dup: EditorialZoneItem = { ...z, id: createId('zone') };
+                    const copy = [...zones];
+                    copy.splice(idx + 1, 0, dup);
+                    updateZones(copy, `Dupliquer ${zonesUiMeta.itemSingular.toLowerCase()}`);
+                  }}
+                  title="Dupliquer"
+                  className="p-0.5 rounded hover:bg-slate-100"
+                >
+                  <Copy className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Supprimer ${zonesUiMeta.itemSingular} ${idx + 1}`}
+                  onClick={() =>
+                    updateZones(
+                      zones.filter((_, i) => i !== idx),
+                      `Supprimer ${zonesUiMeta.itemSingular.toLowerCase()}`
+                    )
+                  }
+                  title="Supprimer"
+                  className="p-0.5 rounded text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                aria-label={`Contenu ${zonesUiMeta.itemSingular} ${idx + 1}`}
+                value={z.content}
+                onChange={(e) =>
+                  updateZones(
+                    zones.map((item, i) => (i === idx ? { ...item, content: e.target.value } : item)),
+                    `Contenu ${zonesUiMeta.itemSingular.toLowerCase()}`
+                  )
+                }
+                placeholder={`Contenu (${zonesUiMeta.itemSingular.toLowerCase()})…`}
+                className="w-full px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px] resize-y"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   const handleSaveAsModel = () => {
     if (!callout) return;
@@ -387,19 +563,68 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
         <div className="space-y-2.5">
           {customCompData ? (
             <div className="space-y-2">
-              <div className="text-[11px] font-semibold text-[var(--bs-text)] truncate">
-                {customCompData.name}
+              <div className="flex items-center justify-between gap-1">
+                <div className="text-[11px] font-semibold text-[var(--bs-text)] truncate">
+                  {customCompData.name}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = customCompData.elements.length + 1;
+                    patchCustomComponent(
+                      {
+                        elements: [
+                          ...customCompData.elements,
+                          {
+                            id: createId('witem'),
+                            kind: 'text',
+                            name: `Texte ${nextIdx}`,
+                            xPct: 6,
+                            yPct: Math.min(82, 18 + (customCompData.elements.length % 5) * 14),
+                            wPct: 88,
+                            hPct: 16,
+                            zIndex: nextIdx,
+                            text: 'Nouveau texte…',
+                            fontSizePt: 10,
+                            color: '#1E293B',
+                            visible: true,
+                          },
+                        ],
+                      },
+                      'Ajouter un texte au composant'
+                    );
+                  }}
+                  className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-blue-700 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Ajouter</span>
+                </button>
               </div>
 
               {customCompData.elements
-                .filter((it) => it.fieldConfig || it.kind === 'title' || it.kind === 'subtitle' || it.kind === 'paragraph' || it.kind === 'text')
+                .filter(
+                  (it) =>
+                    it.fieldConfig ||
+                    it.kind === 'title' ||
+                    it.kind === 'subtitle' ||
+                    it.kind === 'paragraph' ||
+                    it.kind === 'text' ||
+                    it.kind === 'dynamic-field' ||
+                    it.kind === 'badge' ||
+                    it.kind === 'tag' ||
+                    it.kind === 'numbering' ||
+                    it.kind === 'list' ||
+                    it.kind === 'equation'
+                )
                 .map((item) => {
                   const key = item.fieldConfig?.key || item.id;
                   const val =
                     item.fieldConfig?.key && customCompData.fieldValues?.[item.fieldConfig.key] !== undefined
                       ? customCompData.fieldValues[item.fieldConfig.key]
                       : item.text ?? '';
-                  const fType = item.fieldConfig?.fieldType ?? (item.kind === 'paragraph' ? 'textarea' : 'text');
+                  const fType =
+                    item.fieldConfig?.fieldType ??
+                    (item.kind === 'paragraph' || item.kind === 'list' ? 'textarea' : 'text');
 
                   const updateVal = (nextVal: string) => {
                     if (item.fieldConfig?.key) {
@@ -419,11 +644,31 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
                   };
 
                   return (
-                    <label key={key} className="block space-y-0.5">
-                      <span className="text-[10.5px] text-[var(--bs-muted)] flex items-center justify-between">
-                        <span>{item.fieldConfig?.label || item.name}</span>
-                        {item.fieldConfig?.required && <span className="text-red-500">*</span>}
-                      </span>
+                    <div key={key} className="block space-y-0.5">
+                      <div className="text-[10.5px] text-[var(--bs-muted)] flex items-center justify-between gap-1">
+                        <span className="truncate">
+                          {item.fieldConfig?.label || item.name}
+                          {item.fieldConfig?.required && <span className="text-red-500 ml-0.5">*</span>}
+                        </span>
+                        {customCompData.elements.length > 1 && (
+                          <button
+                            type="button"
+                            title={`Supprimer ${item.name}`}
+                            aria-label={`Supprimer ${item.name}`}
+                            onClick={() =>
+                              patchCustomComponent(
+                                {
+                                  elements: customCompData.elements.filter((elItem) => elItem.id !== item.id),
+                                },
+                                'Supprimer élément composant'
+                              )
+                            }
+                            className="p-0.5 rounded text-red-600 hover:bg-red-50 shrink-0"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                       {fType === 'textarea' ? (
                         <textarea
                           rows={2}
@@ -454,7 +699,7 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
                           className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
                         />
                       )}
-                    </label>
+                    </div>
                   );
                 })}
             </div>
@@ -471,6 +716,19 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
                     className="w-full px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
                   />
                 </label>
+
+                {zones.length > 0 || (callout.layoutVariant && callout.layoutVariant !== 'standard') ? (
+                  renderZonesEditor()
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleAddContextZone}
+                    className="w-full py-1 px-2 rounded-lg border border-dashed border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 flex items-center justify-center gap-1 transition"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{zonesUiMeta.addLabel}</span>
+                  </button>
+                )}
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="block space-y-0.5">
@@ -1277,126 +1535,7 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
             </label>
           )}
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[10.5px] font-semibold text-[var(--bs-muted)]">
-              Zones internes ({zones.length})
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                updateZones(
-                  [
-                    ...zones,
-                    {
-                      id: createId('zone'),
-                      label: `Zone ${zones.length + 1}`,
-                      content: 'Nouveau contenu…',
-                      role: 'text',
-                    },
-                  ],
-                  'Ajouter zone'
-                )
-              }
-              className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-blue-700"
-            >
-              <Plus className="w-3 h-3" />
-              Ajouter zone
-            </button>
-          </div>
-
-          {zones.length === 0 ? (
-            <div className="p-2 rounded-lg border border-dashed border-[var(--bs-border)] text-[10.5px] text-[var(--bs-muted)] text-center">
-              Aucune sous-zone. Cliquez sur « Ajouter zone » pour structurer en étapes, options QCM ou colonnes.
-            </div>
-          ) : (
-            <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
-              {zones.map((z, idx) => (
-                <div
-                  key={z.id}
-                  className="p-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] space-y-1"
-                >
-                  <div className="flex items-center gap-1">
-                    <input
-                      value={z.label ?? ''}
-                      onChange={(e) =>
-                        updateZones(
-                          zones.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item)),
-                          'Libellé zone'
-                        )
-                      }
-                      placeholder={`Étiquette ${idx + 1}`}
-                      className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px] font-semibold"
-                    />
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => {
-                        if (idx === 0) return;
-                        const copy = [...zones];
-                        [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-                        updateZones(copy, 'Monter zone');
-                      }}
-                      title="Monter"
-                      className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowUp className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === zones.length - 1}
-                      onClick={() => {
-                        if (idx === zones.length - 1) return;
-                        const copy = [...zones];
-                        [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
-                        updateZones(copy, 'Descendre zone');
-                      }}
-                      title="Descendre"
-                      className="p-0.5 rounded hover:bg-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowDown className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const dup: EditorialZoneItem = { ...z, id: createId('zone') };
-                        const copy = [...zones];
-                        copy.splice(idx + 1, 0, dup);
-                        updateZones(copy, 'Dupliquer zone');
-                      }}
-                      title="Dupliquer"
-                      className="p-0.5 rounded hover:bg-slate-100"
-                    >
-                      <Copy className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateZones(
-                          zones.filter((_, i) => i !== idx),
-                          'Supprimer zone'
-                        )
-                      }
-                      title="Supprimer"
-                      className="p-0.5 rounded text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <input
-                    value={z.content}
-                    onChange={(e) =>
-                      updateZones(
-                        zones.map((item, i) => (i === idx ? { ...item, content: e.target.value } : item)),
-                        'Contenu zone'
-                      )
-                    }
-                    placeholder="Contenu de la zone…"
-                    className="w-full px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px]"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {renderZonesEditor()}
         </div>
       )}
 

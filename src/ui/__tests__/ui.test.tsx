@@ -1759,6 +1759,169 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 15000);
+
+  it('allows editing, adding, and removing Vrai ou faux affirmations directly on the sheet and in the Right Inspector', async () => {
+    window.localStorage.clear();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    // Aller dans Insertion -> Bibliothèque universelle -> rechercher "Vrai ou faux"
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const libBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Bibliothèque universelle')
+    );
+    expect(libBtn).toBeDefined();
+    await act(async () => {
+      libBtn!.click();
+    });
+    await flush();
+
+    const gallery = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
+    const searchInput = gallery.querySelector<HTMLInputElement>('input[aria-label="Rechercher un bloc didactique"]')!;
+    await act(async () => {
+      setInputVal(searchInput, 'Vrai ou faux');
+    });
+    await flush();
+
+    const vraiFauxBtn = Array.from(gallery.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Vrai ou faux')
+    );
+    expect(vraiFauxBtn).toBeDefined();
+    await act(async () => {
+      vraiFauxBtn!.click();
+    });
+    await flush();
+
+    const insertBtn = Array.from(gallery.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer ce modèle')
+    );
+    expect(insertBtn).toBeDefined();
+    await act(async () => {
+      insertBtn!.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    expect(sheet.textContent).toContain('Vrai ou Faux ? Justifiez');
+    expect(sheet.textContent).toContain('Affirmation A');
+    expect(sheet.textContent).toContain('Affirmation B');
+    expect(sheet.textContent).toContain('Affirmation C');
+
+    // Aucun <input>, <textarea>, ni "Terminer" dans la feuille
+    expect(sheet.querySelector('input')).toBeNull();
+    expect(sheet.querySelector('textarea')).toBeNull();
+    expect(sheet.textContent).not.toContain('Terminer');
+
+    // 1) Édition directe sur la feuille de l'Affirmation A
+    const affAContent = Array.from(sheet.querySelectorAll<HTMLElement>('[data-callout-part="zone"][data-zone-field="content"]')).find(
+      (el) => el.textContent?.includes('Affirmation A')
+    );
+    expect(affAContent).toBeDefined();
+    await act(async () => {
+      affAContent!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+
+    expect(sheet.querySelector('input')).toBeNull();
+    expect(sheet.querySelector('textarea')).toBeNull();
+    const editableAffA = sheet.querySelector<HTMLElement>('[aria-label="Contenu Affirmation 1"][contenteditable="true"]');
+    expect(editableAffA).not.toBeNull();
+    await act(async () => {
+      editableAffA!.textContent = 'La Terre tourne autour du Soleil. [Vrai / Faux]';
+      editableAffA!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    expect(sheet.textContent).toContain('La Terre tourne autour du Soleil.');
+
+    // 2) Ajouter une affirmation directement depuis le bouton sur la feuille
+    const onSheetAddBtn = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Ajouter une affirmation')
+    );
+    expect(onSheetAddBtn).toBeDefined();
+    await act(async () => {
+      onSheetAddBtn!.click();
+    });
+    await flush();
+    expect(sheet.textContent).toContain('Affirmation D');
+
+    // 3) Supprimer la dernière affirmation depuis le bouton × sur la feuille
+    const removeBtnsOnSheet = sheet.querySelectorAll<HTMLButtonElement>('button[aria-label^="Supprimer "]');
+    expect(removeBtnsOnSheet.length).toBeGreaterThanOrEqual(4);
+    await act(async () => {
+      removeBtnsOnSheet[removeBtnsOnSheet.length - 1].click();
+    });
+    await flush();
+    expect(sheet.textContent).not.toContain('Affirmation D');
+
+    // 4) Éditer, ajouter et supprimer depuis l'inspecteur de droite (onglet Contenu)
+    const rightInspector = container.querySelector('[aria-label="Onglets de l’inspecteur éditorial"]')?.closest('aside');
+    expect(rightInspector).toBeDefined();
+    expect(rightInspector!.textContent).toContain('Affirmations (3)');
+
+    const zoneTextarea2 = rightInspector!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Contenu Affirmation 2"]');
+    expect(zoneTextarea2).not.toBeNull();
+    await act(async () => {
+      setInputVal(zoneTextarea2!, 'Affirmation B modifiée [Vrai / Faux]');
+    });
+    await flush();
+    expect(sheet.textContent).toContain('Affirmation B modifiée [Vrai / Faux]');
+
+    const inspectorAddBtn = Array.from(rightInspector!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Ajouter une affirmation')
+    );
+    expect(inspectorAddBtn).toBeDefined();
+    await act(async () => {
+      inspectorAddBtn!.click();
+    });
+    await flush();
+    expect(rightInspector!.textContent).toContain('Affirmations (4)');
+    expect(sheet.textContent).toContain('Affirmation D');
+
+    const inspectorRemoveBtn = rightInspector!.querySelector<HTMLButtonElement>('button[aria-label="Supprimer Affirmation 4"]');
+    expect(inspectorRemoveBtn).not.toBeNull();
+    await act(async () => {
+      inspectorRemoveBtn!.click();
+    });
+    await flush();
+    expect(rightInspector!.textContent).toContain('Affirmations (3)');
+    expect(sheet.textContent).not.toContain('Affirmation D');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
 });
 
 

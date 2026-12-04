@@ -91,9 +91,12 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
 
     if (blk.type === 'callout' && blk.callout) {
       const preset = CALLOUT_PRESETS[blk.callout.variant] ?? CALLOUT_PRESETS.retenir;
+      const zonesText = (blk.callout.zones ?? [])
+        .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
+        .filter(Boolean);
       children.push(
         new Paragraph({
-          spacing: { before: 160, after: 160 },
+          spacing: { before: 160, after: zonesText.length > 0 ? 60 : 160 },
           children: [
             new DocxTextRun({
               text: `[${blk.callout.title || preset.label}] `,
@@ -104,6 +107,14 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
           ],
         })
       );
+      zonesText.forEach((line, idx) => {
+        children.push(
+          new Paragraph({
+            spacing: { after: idx === zonesText.length - 1 ? 160 : 40 },
+            children: [new DocxTextRun({ text: `• ${line}` })],
+          })
+        );
+      });
       continue;
     }
 

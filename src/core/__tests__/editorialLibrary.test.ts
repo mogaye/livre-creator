@@ -31,6 +31,15 @@ import {
   upsertCustomFamily,
 } from '../storage/editorialLibraryStorage';
 
+import {
+  createNextZoneForCallout,
+  estimateCalloutHeightMm,
+  getZonesUiMeta,
+  isTrueFalseCallout,
+} from '../editorial/editorialZones';
+import { replaceAllInDocument, searchInDocument } from '../editorial/editorialTools';
+import { paginateDocument } from '../layout/paginator';
+
 describe('Universal Editorial Library Catalog & Storage', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -190,5 +199,69 @@ describe('Universal Editorial Library Catalog & Storage', () => {
     const reset = resetPinnedSlotsForCategory('manuels-pedagogiques');
     expect(reset).toHaveLength(10);
     expect(reset[0].label).toBe('Objectif pédagogique');
+  });
+
+  it('creates context-aware zones (including Vrai ou Faux affirmations), estimates height, and searches/replaces in callout zones', () => {
+    const c034 = EDITORIAL_COMPONENTS_100.find((c) => c.id === 'C034')!;
+    const initialZones = [...(c034.sampleZones ?? [])];
+    expect(initialZones).toHaveLength(3);
+    expect(isTrueFalseCallout({ componentId: c034.id, title: c034.sampleTitle, layoutVariant: c034.defaultLayout }, initialZones)).toBe(true);
+    const meta = getZonesUiMeta({ componentId: c034.id, title: c034.sampleTitle, layoutVariant: c034.defaultLayout }, initialZones);
+    expect(meta.addLabel).toBe('Ajouter une affirmation');
+    expect(meta.sectionLabel).toContain('Affirmations');
+
+    const nextZone = createNextZoneForCallout({ componentId: c034.id, title: c034.sampleTitle, layoutVariant: c034.defaultLayout }, initialZones);
+    expect(nextZone.label).toBe('4');
+    expect(nextZone.content).toContain('Affirmation D');
+    expect(nextZone.content).toContain('[Vrai / Faux]');
+
+    const grownHeight = estimateCalloutHeightMm(
+      { componentId: c034.id, title: c034.sampleTitle, layoutVariant: c034.defaultLayout },
+      [...initialZones, nextZone, { id: 'z5', label: '5', content: 'Affirmation E : …  [Vrai / Faux]', role: 'option' }],
+      c034.sampleBody ?? '',
+      42
+    );
+    expect(grownHeight).toBeGreaterThan(42);
+
+    const doc = createBlankDocument('Test Zones', 'manuels-pedagogiques');
+    const layout0 = paginateDocument(doc);
+    doc.elements.push({
+      id: createId('el'),
+      pageIndex: 0,
+      pageId: layout0.pages[0].id,
+      type: 'callout',
+      layerName: 'Vrai ou Faux',
+      xMm: 20,
+      yMm: 25,
+      widthMm: 140,
+      heightMm: 52,
+      rotationDeg: 0,
+      zIndex: 1,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      wrapMode: 'in-front',
+      anchorType: 'page',
+      calloutData: {
+        variant: 'qcm',
+        title: c034.sampleTitle ?? 'Vrai ou Faux ? Justifiez',
+        runs: [{ text: c034.sampleBody ?? '' }],
+        stylePreset: 'header-bar',
+        layoutVariant: 'qcm',
+        componentId: 'C034',
+        zones: initialZones,
+      },
+    });
+    const layout = paginateDocument(doc);
+    const hits = searchInDocument(doc, layout, { query: 'Affirmation B', scope: 'all', caseSensitive: false, wholeWord: false });
+    expect(hits.length).toBeGreaterThan(0);
+    const replaced = replaceAllInDocument(doc, 'Affirmation B', 'Nouvelle B', {
+      query: 'Affirmation B',
+      scope: 'all',
+      caseSensitive: false,
+      wholeWord: false,
+    });
+    expect(replaced.replacementsCount).toBe(1);
+    expect(replaced.doc.elements[0].calloutData?.zones?.[1].content).toContain('Nouvelle B');
   });
 });

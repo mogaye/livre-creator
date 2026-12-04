@@ -322,8 +322,18 @@ export function searchInDocument(
     const chapterTitle = (blk.chapterId && chapterMap.get(blk.chapterId)) || 'Document';
     const source: SearchMatch['source'] = blk.type === 'heading' ? 'heading' : 'flow';
 
-    if (options.scope === 'all' && blk.type === 'callout' && blk.callout?.title) {
-      collectMatches(blk.callout.title, { blockId: blk.id, pageIndex, chapterTitle, source });
+    if (options.scope === 'all' && blk.type === 'callout' && blk.callout) {
+      if (blk.callout.title) {
+        collectMatches(blk.callout.title, { blockId: blk.id, pageIndex, chapterTitle, source });
+      }
+      if (blk.callout.zones) {
+        for (const z of blk.callout.zones) {
+          const zText = [z.label, z.content].filter(Boolean).join(' : ');
+          if (zText) {
+            collectMatches(zText, { blockId: blk.id, pageIndex, chapterTitle, source });
+          }
+        }
+      }
     }
 
     if (options.scope === 'all' && blk.type === 'table' && blk.table) {
@@ -366,7 +376,12 @@ export function searchInDocument(
           }
         }
       } else if (el.type === 'callout' && el.calloutData) {
-        const combined = [el.calloutData.title, getPlainTextFromRuns(el.calloutData.runs)].filter(Boolean).join(' — ');
+        const zonesText = (el.calloutData.zones ?? [])
+          .map((z) => [z.label, z.content].filter(Boolean).join(' : '))
+          .join(' — ');
+        const combined = [el.calloutData.title, getPlainTextFromRuns(el.calloutData.runs), zonesText]
+          .filter(Boolean)
+          .join(' — ');
         if (combined) {
           regex.lastIndex = 0;
           let m: RegExpExecArray | null;
@@ -486,11 +501,40 @@ export function replaceAllInDocument(
       changed = true;
     }
 
-    if (options.scope === 'all' && blk.type === 'callout' && blk.callout?.title) {
-      const titleRes = replaceInString(blk.callout.title, query, replacement, options);
-      if (titleRes.count > 0) {
-        total += titleRes.count;
-        nextBlk = { ...nextBlk, callout: { ...blk.callout, title: titleRes.text } };
+    if (options.scope === 'all' && blk.type === 'callout' && blk.callout) {
+      let nextCallout = nextBlk.callout ?? blk.callout;
+      let calloutChanged = false;
+      if (nextCallout.title) {
+        const titleRes = replaceInString(nextCallout.title, query, replacement, options);
+        if (titleRes.count > 0) {
+          total += titleRes.count;
+          nextCallout = { ...nextCallout, title: titleRes.text };
+          calloutChanged = true;
+        }
+      }
+      if (nextCallout.zones && nextCallout.zones.length > 0) {
+        let zonesChanged = false;
+        const nextZones = nextCallout.zones.map((z) => {
+          const lblRes = z.label ? replaceInString(z.label, query, replacement, options) : { text: '', count: 0 };
+          const cntRes = replaceInString(z.content, query, replacement, options);
+          if (lblRes.count > 0 || cntRes.count > 0) {
+            total += lblRes.count + cntRes.count;
+            zonesChanged = true;
+            return {
+              ...z,
+              ...(z.label !== undefined ? { label: lblRes.text } : {}),
+              content: cntRes.text,
+            };
+          }
+          return z;
+        });
+        if (zonesChanged) {
+          nextCallout = { ...nextCallout, zones: nextZones };
+          calloutChanged = true;
+        }
+      }
+      if (calloutChanged) {
+        nextBlk = { ...nextBlk, callout: nextCallout };
         changed = true;
       }
     }
@@ -552,6 +596,27 @@ export function replaceAllInDocument(
         total += runsRes.count;
         nextCallout = { ...nextCallout, runs: runsRes.runs };
         changed = true;
+      }
+      if (nextCallout.zones && nextCallout.zones.length > 0) {
+        let zonesChanged = false;
+        const nextZones = nextCallout.zones.map((z) => {
+          const lblRes = z.label ? replaceInString(z.label, query, replacement, options) : { text: '', count: 0 };
+          const cntRes = replaceInString(z.content, query, replacement, options);
+          if (lblRes.count > 0 || cntRes.count > 0) {
+            total += lblRes.count + cntRes.count;
+            zonesChanged = true;
+            return {
+              ...z,
+              ...(z.label !== undefined ? { label: lblRes.text } : {}),
+              content: cntRes.text,
+            };
+          }
+          return z;
+        });
+        if (zonesChanged) {
+          nextCallout = { ...nextCallout, zones: nextZones };
+          changed = true;
+        }
       }
       if (changed) {
         return { ...el, calloutData: nextCallout };

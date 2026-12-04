@@ -21,6 +21,7 @@ import {
   computeListMarkersMap,
   resolveHeaderFooterText,
 } from '../../core/editorial/editorialTools';
+import { estimateCalloutHeightMm } from '../../core/editorial/editorialZones';
 import { buildInlineRunCss } from '../../core/editorial/formatting';
 import {
   domToTextRuns,
@@ -111,8 +112,31 @@ export const PageSurface: React.FC<{
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
-  const [editingCalloutPart, setEditingCalloutPart] = useState<'title' | 'body'>('body');
+  const [editingCalloutPart, setEditingCalloutPart] = useState<'title' | 'body' | 'zone'>('body');
+  const [editingZoneTarget, setEditingZoneTarget] = useState<{
+    zoneId: string;
+    field: 'label' | 'content';
+  } | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<DrawingPoint[] | null>(null);
+
+  const detectCalloutEditTarget = (target: EventTarget | null) => {
+    const elNode = target as HTMLElement | null;
+    const zoneNode = elNode?.closest<HTMLElement>('[data-callout-part="zone"]');
+    if (zoneNode) {
+      const zoneId = zoneNode.getAttribute('data-zone-id');
+      const field = zoneNode.getAttribute('data-zone-field') === 'label' ? 'label' : 'content';
+      if (zoneId) {
+        return {
+          part: 'zone' as const,
+          zoneTarget: { zoneId, field } as { zoneId: string; field: 'label' | 'content' },
+        };
+      }
+    }
+    if (elNode?.closest('[data-callout-part="title"]')) {
+      return { part: 'title' as const, zoneTarget: null };
+    }
+    return { part: 'body' as const, zoneTarget: null };
+  };
 
   const section = doc.sections.find((s) => s.id === page.sectionId) ?? doc.sections[0];
   const theme = getThemeById(doc.themeId);
@@ -264,10 +288,11 @@ export const PageSurface: React.FC<{
       } else if (
         wasSingleSelected &&
         !(e.shiftKey || e.ctrlKey) &&
-        (el.type === 'text' || el.type === 'callout' || el.type === 'shape')
+        (el.type === 'text' || el.type === 'callout' || el.type === 'shape' || el.type === 'custom-component')
       ) {
-        const targetPart = (e.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
-        setEditingCalloutPart(targetPart);
+        const { part, zoneTarget } = detectCalloutEditTarget(e.target);
+        setEditingCalloutPart(part);
+        setEditingZoneTarget(zoneTarget);
         setEditingElementId(el.id);
       }
     };
@@ -699,6 +724,7 @@ export const PageSurface: React.FC<{
 
   const finishElementEdit = () => {
     setEditingElementId(null);
+    setEditingZoneTarget(null);
   };
 
   return (
@@ -833,9 +859,15 @@ export const PageSurface: React.FC<{
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
               editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
+              editingZoneTarget={editingElementId === el.id ? editingZoneTarget : null}
               onSelectElement={() => {
                 setActivePageIndex(page.pageIndex);
                 toggleElementSelection(el.id, false);
+              }}
+              onEnterZoneEdit={() => {
+                setEditingCalloutPart('zone');
+                setEditingZoneTarget(null);
+                setEditingElementId(el.id);
               }}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
@@ -843,9 +875,10 @@ export const PageSurface: React.FC<{
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
               onDoubleClick={(ev) => {
-                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') {
-                  const targetPart = (ev.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
-                  setEditingCalloutPart(targetPart);
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') {
+                  const { part, zoneTarget } = detectCalloutEditTarget(ev.target);
+                  setEditingCalloutPart(part);
+                  setEditingZoneTarget(zoneTarget);
                   setEditingElementId(el.id);
                 } else if (el.type === 'table') setActiveModal('table-edit');
                 else if (el.type === 'chart') setActiveModal('chart-edit');
@@ -1183,9 +1216,15 @@ export const PageSurface: React.FC<{
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
               editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
+              editingZoneTarget={editingElementId === el.id ? editingZoneTarget : null}
               onSelectElement={() => {
                 setActivePageIndex(page.pageIndex);
                 toggleElementSelection(el.id, false);
+              }}
+              onEnterZoneEdit={() => {
+                setEditingCalloutPart('zone');
+                setEditingZoneTarget(null);
+                setEditingElementId(el.id);
               }}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
@@ -1193,9 +1232,10 @@ export const PageSurface: React.FC<{
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
               onDoubleClick={(ev) => {
-                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') {
-                  const targetPart = (ev.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
-                  setEditingCalloutPart(targetPart);
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') {
+                  const { part, zoneTarget } = detectCalloutEditTarget(ev.target);
+                  setEditingCalloutPart(part);
+                  setEditingZoneTarget(zoneTarget);
                   setEditingElementId(el.id);
                 } else if (el.type === 'table') setActiveModal('table-edit');
                 else if (el.type === 'chart') setActiveModal('chart-edit');
@@ -1419,7 +1459,12 @@ const FlowSliceNode: React.FC<{
         {flowToolbar}
         {block.callout.customComponentData ? (
           <div style={{ height: mmToPx(Math.max(32, slice.heightMm), zoom) }}>
-            <CustomCompositionRenderer data={block.callout.customComponentData} zoom={zoom} />
+            <CustomCompositionRenderer
+              data={block.callout.customComponentData}
+              zoom={zoom}
+              editable={interactive && isSelected && !isDrawingMode}
+              onUpdateData={(nextData) => onUpdateCallout({ customComponentData: nextData })}
+            />
           </div>
         ) : (
           <CalloutCardRenderer
@@ -1434,6 +1479,7 @@ const FlowSliceNode: React.FC<{
             align={block.callout.align}
             lineHeight={block.callout.lineHeight}
             zoom={zoom}
+            componentId={block.callout.componentId}
             layoutVariant={block.callout.layoutVariant}
             zones={block.callout.zones}
             columnsCount={block.callout.columns}
@@ -1441,9 +1487,11 @@ const FlowSliceNode: React.FC<{
             footerNote={block.callout.footerNote}
             referenceText={block.callout.referenceText}
             editable={interactive && !isDrawingMode}
+            showZoneControls={interactive && isSelected && !isDrawingMode}
             onFocusEdit={onSelect}
             onTitleChange={(title) => onUpdateCallout({ title })}
             onRunsChange={(nextRuns) => onChangeRuns(nextRuns)}
+            onZonesChange={(nextZones) => onUpdateCallout({ zones: nextZones })}
           />
         )}
       </div>
@@ -1878,8 +1926,10 @@ const CanvasElementNode: React.FC<{
   interactive: boolean;
   selected: boolean;
   editing: boolean;
-  editingCalloutPart: 'title' | 'body' | null;
+  editingCalloutPart: 'title' | 'body' | 'zone' | null;
+  editingZoneTarget: { zoneId: string; field: 'label' | 'content' } | null;
   onSelectElement: () => void;
+  onEnterZoneEdit: () => void;
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
@@ -1895,7 +1945,9 @@ const CanvasElementNode: React.FC<{
   selected,
   editing,
   editingCalloutPart,
+  editingZoneTarget,
   onSelectElement,
+  onEnterZoneEdit,
   onStartDrag,
   onStartResize,
   onStartRotate,
@@ -2194,6 +2246,7 @@ const CanvasElementNode: React.FC<{
             align={el.calloutData.align}
             lineHeight={el.calloutData.lineHeight}
             zoom={zoom}
+            componentId={el.calloutData.componentId}
             layoutVariant={el.calloutData.layoutVariant}
             zones={el.calloutData.zones}
             columnsCount={el.calloutData.columns}
@@ -2202,7 +2255,10 @@ const CanvasElementNode: React.FC<{
             referenceText={el.calloutData.referenceText}
             editable={interactive && editing}
             autoFocusTarget={editing ? editingCalloutPart : null}
+            editingZoneTarget={editing ? editingZoneTarget : null}
             showEmptyHint={interactive && selected}
+            showZoneControls={interactive && (selected || editing)}
+            onFocusEdit={onEnterZoneEdit}
             onTitleChange={(title) =>
               onUpdateElement(
                 { calloutData: { ...el.calloutData!, title } },
@@ -2220,12 +2276,48 @@ const CanvasElementNode: React.FC<{
                 'Édition encadré'
               )
             }
+            onZonesChange={(nextZones) => {
+              const prevZones = el.calloutData?.zones ?? [];
+              const bodyPlain = getPlainTextFromRuns(el.calloutData?.runs ?? []);
+              const nextHeightMm =
+                nextZones.length > prevZones.length
+                  ? estimateCalloutHeightMm(
+                      {
+                        componentId: el.calloutData?.componentId,
+                        title: el.calloutData?.title,
+                        layoutVariant: el.calloutData?.layoutVariant,
+                        columns: el.calloutData?.columns,
+                      },
+                      nextZones,
+                      bodyPlain,
+                      el.heightMm
+                    )
+                  : el.heightMm;
+              onUpdateElement(
+                {
+                  ...(nextHeightMm > el.heightMm ? { heightMm: nextHeightMm } : {}),
+                  calloutData: {
+                    ...el.calloutData!,
+                    zones: nextZones,
+                  },
+                },
+                'Zones encadré'
+              );
+            }}
             onEscapeEdit={onFinishEdit}
           />
         )}
 
         {el.type === 'custom-component' && el.customComponentData && (
-          <CustomCompositionRenderer data={el.customComponentData} zoom={zoom} />
+          <CustomCompositionRenderer
+            data={el.customComponentData}
+            zoom={zoom}
+            editable={interactive && editing}
+            onUpdateData={(nextData) =>
+              onUpdateElement({ customComponentData: nextData }, 'Édition composant personnalisé')
+            }
+            onEscapeEdit={onFinishEdit}
+          />
         )}
 
         {el.type === 'table' && el.tableData && (

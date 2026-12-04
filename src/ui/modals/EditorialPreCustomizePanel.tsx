@@ -3,8 +3,10 @@ import {
   BookmarkPlus,
   Check,
   Palette,
+  Plus,
   RotateCcw,
   Sparkles,
+  Trash2,
   Type,
 } from 'lucide-react';
 import type {
@@ -12,6 +14,7 @@ import type {
   EditorialShadowVariant,
   EditorialShapeVariant,
   EditorialStyleOverrides,
+  EditorialZoneItem,
 } from '../../core/model/types';
 import {
   DEFAULT_EDITORIAL_PALETTES,
@@ -22,6 +25,7 @@ import {
 } from '../../core/storage/editorialLibraryStorage';
 import { THEMES } from '../../core/themes/themes';
 import { filterIcons, getLucideIconComponent } from '../../core/editorial/iconLibrary';
+import { createNextZoneForCallout, getZonesUiMeta } from '../../core/editorial/editorialZones';
 import { FontSelect } from '../components/FontSelect';
 import type { EditorialModelVariant } from '../../core/editorial/editorialLibraryCatalog';
 
@@ -167,9 +171,11 @@ export const EditorialPreCustomizePanel: React.FC<{
   overrides: EditorialStyleOverrides;
   customTitle: string;
   customBody: string;
+  customZones?: EditorialZoneItem[];
   onChangeOverrides: (next: EditorialStyleOverrides) => void;
   onChangeTitle: (title: string) => void;
   onChangeBody: (body: string) => void;
+  onChangeZones?: (zones: EditorialZoneItem[]) => void;
   onReset: () => void;
   onSavedPreset: (name: string) => void;
 }> = ({
@@ -177,9 +183,11 @@ export const EditorialPreCustomizePanel: React.FC<{
   overrides,
   customTitle,
   customBody,
+  customZones,
   onChangeOverrides,
   onChangeTitle,
   onChangeBody,
+  onChangeZones,
   onReset,
   onSavedPreset,
 }) => {
@@ -210,6 +218,21 @@ export const EditorialPreCustomizePanel: React.FC<{
 
   const iconCandidates = useMemo(() => filterIcons(iconQuery, 'all').slice(0, 18), [iconQuery]);
 
+  const effectiveZones = customZones ?? model.zones ?? [];
+  const zonesUiMeta = useMemo(
+    () =>
+      getZonesUiMeta(
+        {
+          componentId: model.componentId,
+          title: customTitle.trim() || model.defaultTitle,
+          layoutVariant: model.layoutVariant,
+          columns: model.columns,
+        },
+        effectiveZones
+      ),
+    [model.componentId, model.defaultTitle, model.layoutVariant, model.columns, customTitle, effectiveZones]
+  );
+
   const handleSaveAsNewModel = () => {
     const finalName = newPresetName.trim() || `${model.name} (Perso)`;
     saveUserModelPreset({
@@ -222,7 +245,7 @@ export const EditorialPreCustomizePanel: React.FC<{
       layoutVariant: model.layoutVariant,
       defaultTitle: customTitle.trim() || model.defaultTitle,
       starterText: customBody.trim() || model.starterText,
-      zones: model.zones,
+      zones: effectiveZones.length > 0 ? effectiveZones : model.zones,
       columns: model.columns,
       styleOverrides: {
         ...overrides,
@@ -624,6 +647,72 @@ export const EditorialPreCustomizePanel: React.FC<{
                 />
               </label>
             </div>
+            {onChangeZones && (effectiveZones.length > 0 || model.layoutVariant !== 'standard') && (
+              <div className="pt-2 border-t border-[var(--bs-border)] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase text-[var(--bs-muted)]">
+                    {zonesUiMeta.sectionLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextZone = createNextZoneForCallout(
+                        {
+                          componentId: model.componentId,
+                          title: customTitle.trim() || model.defaultTitle,
+                          layoutVariant: model.layoutVariant,
+                          columns: model.columns,
+                        },
+                        effectiveZones
+                      );
+                      onChangeZones([...effectiveZones, nextZone]);
+                    }}
+                    className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-blue-700"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{zonesUiMeta.addLabel}</span>
+                  </button>
+                </div>
+                <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                  {effectiveZones.map((z, idx) => (
+                    <div key={z.id || idx} className="flex items-center gap-1">
+                      <input
+                        value={z.label ?? ''}
+                        onChange={(e) =>
+                          onChangeZones(
+                            effectiveZones.map((item, i) =>
+                              i === idx ? { ...item, label: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder={String(idx + 1)}
+                        className="w-16 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] font-semibold"
+                      />
+                      <input
+                        value={z.content}
+                        onChange={(e) =>
+                          onChangeZones(
+                            effectiveZones.map((item, i) =>
+                              i === idx ? { ...item, content: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder={`${zonesUiMeta.itemSingular}…`}
+                        className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onChangeZones(effectiveZones.filter((_, i) => i !== idx))}
+                        title="Supprimer"
+                        className="p-0.5 rounded text-red-600 hover:bg-red-50 shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="p-2.5 rounded-xl bg-[var(--bs-surface)] border border-[var(--bs-border)] space-y-2">

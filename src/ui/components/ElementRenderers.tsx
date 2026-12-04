@@ -1,5 +1,6 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
+import { Plus, X } from 'lucide-react';
 import type {
   CalloutStylePreset,
   CalloutVariant,
@@ -16,6 +17,7 @@ import type {
 import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
+import { createNextZoneForCallout, getZonesUiMeta } from '../../core/editorial/editorialZones';
 import {
   domToTextRuns,
   getCaretCharOffset,
@@ -529,6 +531,105 @@ const EditableInlineTitle: React.FC<{
   );
 };
 
+const EditableZoneText: React.FC<{
+  value: string;
+  placeholder: string;
+  zoneId: string;
+  field: 'label' | 'content';
+  multiline?: boolean;
+  style?: React.CSSProperties;
+  className?: string;
+  autoFocus?: boolean;
+  ariaLabel?: string;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onEscape?: () => void;
+}> = ({
+  value,
+  placeholder,
+  zoneId,
+  field,
+  multiline = false,
+  style,
+  className = '',
+  autoFocus = false,
+  ariaLabel,
+  onChange,
+  onFocus,
+  onEscape,
+}) => {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const suppressSyncRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const isFocused = document.activeElement === el;
+    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+      suppressSyncRef.current = false;
+      return;
+    }
+    suppressSyncRef.current = false;
+    if ((el.textContent ?? '') !== value) {
+      const saved = isFocused ? getCaretCharOffset(el) : null;
+      el.textContent = value;
+      if (isFocused && saved !== null) {
+        setCaretCharOffset(el, saved);
+      }
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = ref.current;
+    if (!el) return;
+    if (document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+      setCaretCharOffset(el, (el.textContent ?? '').length);
+    }
+  }, [autoFocus]);
+
+  return (
+    <span
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      data-callout-part="zone"
+      data-zone-id={zoneId}
+      data-zone-field={field}
+      aria-label={ariaLabel}
+      data-bs-placeholder={placeholder}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={onFocus}
+      onInput={(e) => {
+        const raw = e.currentTarget.textContent ?? '';
+        const clean = multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
+        if (!clean && e.currentTarget.innerHTML !== '') {
+          e.currentTarget.innerHTML = '';
+        }
+        suppressSyncRef.current = true;
+        onChange(clean);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onEscape?.();
+        } else if (e.key === 'Enter' && !multiline) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      style={{
+        whiteSpace: multiline ? 'pre-wrap' : undefined,
+        ...style,
+      }}
+      className={`inline-block min-w-[1.5em] outline-none bg-transparent cursor-text ${className}`}
+    />
+  );
+};
+
 export const CalloutCardRenderer: React.FC<{
   variant: CalloutVariant;
   title: string;
@@ -549,8 +650,11 @@ export const CalloutCardRenderer: React.FC<{
   zoom?: number;
   editable?: boolean;
   autoFocusBody?: boolean;
-  autoFocusTarget?: 'title' | 'body' | null;
+  autoFocusTarget?: 'title' | 'body' | 'zone' | null;
+  editingZoneTarget?: { zoneId: string; field: 'label' | 'content' } | null;
   showEmptyHint?: boolean;
+  showZoneControls?: boolean;
+  componentId?: string;
   layoutVariant?: EditorialLayoutVariant;
   zones?: EditorialZoneItem[];
   columnsCount?: 1 | 2 | 3;
@@ -559,6 +663,7 @@ export const CalloutCardRenderer: React.FC<{
   referenceText?: string;
   onTitleChange?: (title: string) => void;
   onRunsChange?: (runs: TextRun[]) => void;
+  onZonesChange?: (zones: EditorialZoneItem[]) => void;
   onFocusEdit?: () => void;
   onBlurEdit?: (e: React.FocusEvent<HTMLDivElement>) => void;
   onEscapeEdit?: () => void;
@@ -583,7 +688,10 @@ export const CalloutCardRenderer: React.FC<{
   editable = false,
   autoFocusBody = false,
   autoFocusTarget = null,
+  editingZoneTarget = null,
   showEmptyHint = false,
+  showZoneControls = false,
+  componentId,
   layoutVariant = 'standard',
   zones,
   columnsCount = 1,
@@ -592,6 +700,7 @@ export const CalloutCardRenderer: React.FC<{
   referenceText,
   onTitleChange,
   onRunsChange,
+  onZonesChange,
   onFocusEdit,
   onBlurEdit,
   onEscapeEdit,
@@ -761,12 +870,167 @@ export const CalloutCardRenderer: React.FC<{
         : { border: `1.5px solid ${accent}` })),
   };
 
+  const [pendingFocusZoneId, setPendingFocusZoneId] = useState<string | null>(null);
   const titleText = title || preset.label;
   const hasBodyText = getPlainTextFromRuns(runs).length > 0;
   const canEditInline = Boolean(editable && onRunsChange);
+  const canEditZonesInline = Boolean(editable && onZonesChange);
+  const canManageZones = Boolean((editable || showZoneControls) && onZonesChange);
   const focusTarget = autoFocusTarget ?? (autoFocusBody ? 'body' : null);
   const IconComp = ov.iconName ? getLucideIconComponent(ov.iconName) : null;
   const effectiveTextColor = ov.textColor || '#1E293B';
+  const zonesUiMeta = useMemo(
+    () => getZonesUiMeta({ componentId, title: titleText, layoutVariant, columns: columnsCount }, zones ?? []),
+    [componentId, titleText, layoutVariant, columnsCount, zones]
+  );
+
+  const handleUpdateZone = (zoneIdx: number, patch: Partial<EditorialZoneItem>) => {
+    if (!onZonesChange || !zones) return;
+    onZonesChange(zones.map((item, idx) => (idx === zoneIdx ? { ...item, ...patch } : item)));
+  };
+
+  const handleRemoveZone = (zoneIdx: number) => {
+    if (!onZonesChange || !zones) return;
+    onZonesChange(zones.filter((_, idx) => idx !== zoneIdx));
+  };
+
+  const handleAddZone = () => {
+    if (!onZonesChange) return;
+    const current = zones ?? [];
+    const nextZone = createNextZoneForCallout(
+      { componentId, title: titleText, layoutVariant, columns: columnsCount },
+      current
+    );
+    setPendingFocusZoneId(nextZone.id);
+    onZonesChange([...current, nextZone]);
+    onFocusEdit?.();
+  };
+
+  const isZoneFieldFocused = (zoneId: string, field: 'label' | 'content') =>
+    (editingZoneTarget?.zoneId === zoneId && editingZoneTarget?.field === field) ||
+    (pendingFocusZoneId === zoneId && field === 'content');
+
+  const renderZoneRemoveBtn = (zoneIdx: number, itemLabel?: string) => {
+    if (!canManageZones) return null;
+    return (
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleRemoveZone(zoneIdx);
+        }}
+        title={`Supprimer ${itemLabel || zonesUiMeta.itemSingular.toLowerCase()}`}
+        aria-label={`Supprimer ${itemLabel || zonesUiMeta.itemSingular}`}
+        className="no-print opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50"
+      >
+        <X className="w-3 h-3" />
+      </button>
+    );
+  };
+
+  const renderZoneAddFooter = () => {
+    if (!canManageZones) return null;
+    return (
+      <div className="no-print mt-1.5 flex items-center justify-start">
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleAddZone();
+          }}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed text-[7.5pt] font-semibold transition hover:bg-white/90"
+          style={{ borderColor: `${accent}88`, color: accent }}
+        >
+          <Plus className="w-3 h-3" />
+          <span>{zonesUiMeta.addLabel}</span>
+        </button>
+      </div>
+    );
+  };
+
+  const renderZoneLabelNode = (
+    z: EditorialZoneItem,
+    zoneIdx: number,
+    fallback: string,
+    className: string,
+    inlineStyle?: React.CSSProperties,
+    displayTransform?: (raw: string) => string
+  ) => {
+    const rawVal = z.label ?? fallback;
+    if (canEditZonesInline) {
+      return (
+        <EditableZoneText
+          value={rawVal}
+          placeholder={fallback}
+          zoneId={z.id}
+          field="label"
+          autoFocus={isZoneFieldFocused(z.id, 'label')}
+          ariaLabel={`Libellé ${zonesUiMeta.itemSingular} ${zoneIdx + 1}`}
+          style={inlineStyle}
+          className={className}
+          onChange={(val) => handleUpdateZone(zoneIdx, { label: val })}
+          onFocus={onFocusEdit}
+          onEscape={onEscapeEdit}
+        />
+      );
+    }
+    const text = displayTransform ? displayTransform(rawVal) : rawVal;
+    return (
+      <span
+        data-callout-part="zone"
+        data-zone-id={z.id}
+        data-zone-field="label"
+        style={inlineStyle}
+        className={className}
+      >
+        {text}
+      </span>
+    );
+  };
+
+  const renderZoneContentNode = (
+    z: EditorialZoneItem,
+    zoneIdx: number,
+    placeholder: string,
+    className: string,
+    inlineStyle?: React.CSSProperties,
+    multiline = false,
+    displayTransform?: (raw: string) => string
+  ) => {
+    const rawVal = z.content ?? '';
+    if (canEditZonesInline) {
+      return (
+        <EditableZoneText
+          value={rawVal}
+          placeholder={placeholder}
+          zoneId={z.id}
+          field="content"
+          multiline={multiline}
+          autoFocus={isZoneFieldFocused(z.id, 'content')}
+          ariaLabel={`Contenu ${zonesUiMeta.itemSingular} ${zoneIdx + 1}`}
+          style={inlineStyle}
+          className={className}
+          onChange={(val) => handleUpdateZone(zoneIdx, { content: val })}
+          onFocus={onFocusEdit}
+          onEscape={onEscapeEdit}
+        />
+      );
+    }
+    const text = displayTransform ? displayTransform(rawVal) : rawVal;
+    return (
+      <span
+        data-callout-part="zone"
+        data-zone-id={z.id}
+        data-zone-field="content"
+        style={inlineStyle}
+        className={className}
+      >
+        {text}
+      </span>
+    );
+  };
 
   const titleTransformCss: React.CSSProperties = {
     ...(ov.titleColor ? { color: ov.titleColor } : {}),
@@ -810,211 +1074,351 @@ export const CalloutCardRenderer: React.FC<{
   };
 
   const renderSpecializedZones = () => {
-    if (!zones || zones.length === 0) return null;
+    const hasZones = Boolean(zones && zones.length > 0);
+    if (!hasZones) {
+      if (canManageZones && layoutVariant !== 'standard' && layoutVariant !== 'pull-quote') {
+        return renderZoneAddFooter();
+      }
+      return null;
+    }
+    const zoneList = zones!;
     const gapPx = ov.itemGapPx ?? 6;
 
     if (layoutVariant === 'qcm') {
       return (
-        <div className="mt-1.5 grid grid-cols-1 gap-1" style={{ gap: `${Math.max(3, gapPx * 0.7)}px` }}>
-          {zones.map((z, idx) => (
-            <div
-              key={z.id || idx}
-              className="flex items-start gap-1.5 rounded-md px-2 py-1 bg-white/80 border border-slate-200/80"
-            >
-              <span
-                className="w-4 h-4 rounded-sm border flex items-center justify-center text-[8pt] font-bold shrink-0 mt-0.5"
-                style={{ borderColor: accent, color: accent }}
+        <div className="mt-1.5">
+          <div className="grid grid-cols-1 gap-1" style={{ gap: `${Math.max(3, gapPx * 0.7)}px` }}>
+            {zoneList.map((z, idx) => (
+              <div
+                key={z.id || idx}
+                className="group/zone flex items-start gap-1.5 rounded-md px-2 py-1 bg-white/80 border border-slate-200/80"
               >
-                {z.label || String.fromCharCode(65 + idx)}
-              </span>
-              <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
-                {z.content}
-              </span>
-            </div>
-          ))}
+                <span
+                  className="min-w-[1rem] px-1 h-4 rounded-sm border flex items-center justify-center text-[8pt] font-bold shrink-0 mt-0.5"
+                  style={{ borderColor: accent, color: accent }}
+                >
+                  {renderZoneLabelNode(z, idx, String.fromCharCode(65 + idx), 'text-center leading-none')}
+                </span>
+                <div className="flex-1 min-w-0">
+                  {renderZoneContentNode(
+                    z,
+                    idx,
+                    'Saisir le texte…',
+                    'w-full block leading-snug',
+                    { fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }
+                  )}
+                </div>
+                {renderZoneRemoveBtn(idx, z.label)}
+              </div>
+            ))}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'checklist') {
       return (
-        <div className="mt-1.5 space-y-1">
-          {zones.map((z, idx) => {
-            const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
-            return (
-              <div key={z.id || idx} className="flex items-start gap-1.5">
-                <span
-                  className="w-3.5 h-3.5 rounded border shrink-0 mt-0.5 flex items-center justify-center text-[7pt]"
-                  style={{ borderColor: accent, color: accent }}
-                >
-                  ✓
-                </span>
-                <div className="min-w-0">
-                  {cleanLbl && (
-                    <span className="font-semibold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                      {cleanLbl} :
-                    </span>
-                  )}
-                  <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
-                    {z.content}
+        <div className="mt-1.5">
+          <div className="space-y-1">
+            {zoneList.map((z, idx) => {
+              const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+              return (
+                <div key={z.id || idx} className="group/zone flex items-start gap-1.5">
+                  <span
+                    className="w-3.5 h-3.5 rounded border shrink-0 mt-0.5 flex items-center justify-center text-[7pt]"
+                    style={{ borderColor: accent, color: accent }}
+                  >
+                    ✓
                   </span>
+                  <div className="min-w-0 flex-1">
+                    {(cleanLbl || canEditZonesInline) && (
+                      <>
+                        {renderZoneLabelNode(
+                          z,
+                          idx,
+                          `Critère ${idx + 1}`,
+                          'font-semibold mr-1',
+                          { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` },
+                          (raw) => raw.replace(/\s*:+\s*$/, '').trim()
+                        )}
+                        {cleanLbl && (
+                          <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                            {' : '}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {renderZoneContentNode(
+                      z,
+                      idx,
+                      'Élément à vérifier…',
+                      'inline',
+                      { fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }
+                    )}
+                  </div>
+                  {renderZoneRemoveBtn(idx, cleanLbl || undefined)}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'timeline') {
       return (
-        <div className="mt-1.5 pl-3 border-l-2 space-y-1.5" style={{ borderColor: `${accent}66` }}>
-          {zones.map((z, idx) => (
-            <div key={z.id || idx} className="relative">
-              <span
-                className="w-2 h-2 rounded-full absolute -left-[17px] top-1"
-                style={{ backgroundColor: accent }}
-              />
-              <div className="font-bold leading-tight" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt` }}>
-                {z.label || `Étape ${idx + 1}`}
+        <div className="mt-1.5">
+          <div className="pl-3 border-l-2 space-y-1.5" style={{ borderColor: `${accent}66` }}>
+            {zoneList.map((z, idx) => (
+              <div key={z.id || idx} className="group/zone relative flex items-start gap-1">
+                <span
+                  className="w-2 h-2 rounded-full absolute -left-[17px] top-1"
+                  style={{ backgroundColor: accent }}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold leading-tight">
+                    {renderZoneLabelNode(
+                      z,
+                      idx,
+                      `Étape ${idx + 1}`,
+                      'w-full block',
+                      { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt` }
+                    )}
+                  </div>
+                  <div>
+                    {renderZoneContentNode(
+                      z,
+                      idx,
+                      'Description de l’étape…',
+                      'w-full block',
+                      { fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }
+                    )}
+                  </div>
+                </div>
+                {renderZoneRemoveBtn(idx, z.label)}
               </div>
-              <div style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
-                {z.content}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'family-tree') {
       return (
-        <div className="mt-1.5 flex flex-col items-center gap-1.5">
-          {zones.map((z, idx) => (
-            <React.Fragment key={z.id || idx}>
-              {idx > 0 && <div className="w-0.5 h-2" style={{ backgroundColor: `${accent}88` }} />}
-              <div
-                className="w-full rounded-md px-2 py-1 text-center bg-white/85 border"
-                style={{ borderColor: `${accent}55` }}
-              >
-                {z.label && (
-                  <div className="text-[7pt] font-bold uppercase tracking-wider" style={{ color: accent }}>
-                    {z.label}
+        <div className="mt-1.5">
+          <div className="flex flex-col items-center gap-1.5">
+            {zoneList.map((z, idx) => (
+              <React.Fragment key={z.id || idx}>
+                {idx > 0 && <div className="w-0.5 h-2" style={{ backgroundColor: `${accent}88` }} />}
+                <div
+                  className="group/zone w-full rounded-md px-2 py-1 text-center bg-white/85 border relative flex items-center gap-1"
+                  style={{ borderColor: `${accent}55` }}
+                >
+                  <div className="flex-1 min-w-0">
+                    {(z.label || canEditZonesInline) && (
+                      <div className="text-[7pt] font-bold uppercase tracking-wider">
+                        {renderZoneLabelNode(z, idx, `Niveau ${idx + 1}`, 'text-center', { color: accent })}
+                      </div>
+                    )}
+                    <div className="font-medium">
+                      {renderZoneContentNode(
+                        z,
+                        idx,
+                        'Intitulé du nœud…',
+                        'w-full block text-center',
+                        { fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }
+                      )}
+                    </div>
                   </div>
-                )}
-                <div className="font-medium" style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
-                  {z.content}
+                  {renderZoneRemoveBtn(idx, z.label)}
                 </div>
-              </div>
-            </React.Fragment>
-          ))}
+              </React.Fragment>
+            ))}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'dialogue') {
       return (
-        <div className="mt-1.5 space-y-1.5">
-          {zones.map((z, idx) => {
-            const isSecond = idx % 2 === 1;
-            return (
-              <div
-                key={z.id || idx}
-                className={`rounded-lg px-2 py-1 ${isSecond ? 'ml-4 bg-white/90' : 'mr-4 bg-white/70'}`}
-                style={{ borderLeft: `2.5px solid ${isSecond ? secondary : accent}` }}
-              >
-                <div className="font-bold text-[7.5pt]" style={{ color: isSecond ? secondary : accent }}>
-                  {z.label || `Interlocuteur ${idx + 1}`}
+        <div className="mt-1.5">
+          <div className="space-y-1.5">
+            {zoneList.map((z, idx) => {
+              const isSecond = idx % 2 === 1;
+              return (
+                <div
+                  key={z.id || idx}
+                  className={`group/zone rounded-lg px-2 py-1 flex items-start gap-1 ${isSecond ? 'ml-4 bg-white/90' : 'mr-4 bg-white/70'}`}
+                  style={{ borderLeft: `2.5px solid ${isSecond ? secondary : accent}` }}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-[7.5pt]">
+                      {renderZoneLabelNode(
+                        z,
+                        idx,
+                        `Interlocuteur ${idx + 1}`,
+                        'w-full block',
+                        { color: isSecond ? secondary : accent }
+                      )}
+                    </div>
+                    <div>
+                      {renderZoneContentNode(
+                        z,
+                        idx,
+                        'Réplique…',
+                        'w-full block',
+                        { fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor },
+                        true
+                      )}
+                    </div>
+                  </div>
+                  {renderZoneRemoveBtn(idx, z.label)}
                 </div>
-                <div style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
-                  {z.content}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'recipe') {
-      const metaZones = zones.filter((z) => z.role === 'meta');
-      const otherZones = zones.filter((z) => z.role !== 'meta');
+      const metaEntries = zoneList.map((z, idx) => ({ z, idx })).filter((it) => it.z.role === 'meta');
+      const otherEntries = zoneList.map((z, idx) => ({ z, idx })).filter((it) => it.z.role !== 'meta');
       return (
         <div className="mt-1.5 space-y-1.5">
-          {metaZones.map((m) => (
+          {metaEntries.map(({ z, idx }) => (
             <div
-              key={m.id}
-              className="rounded px-2 py-0.5 text-[7.5pt] font-semibold flex items-center justify-between"
+              key={z.id || idx}
+              className="group/zone rounded px-2 py-0.5 text-[7.5pt] font-semibold flex items-center justify-between gap-2"
               style={{ backgroundColor: `${accent}18`, color: accent }}
             >
-              <span>{m.label}</span>
-              <span>{m.content}</span>
+              {renderZoneLabelNode(z, idx, 'Info', 'shrink-0')}
+              <div className="flex items-center gap-1 min-w-0">
+                {renderZoneContentNode(z, idx, 'Valeur…', 'text-right')}
+                {renderZoneRemoveBtn(idx, z.label)}
+              </div>
             </div>
           ))}
           <div className="grid grid-cols-2 gap-1.5">
-            {otherZones.map((z) => (
-              <div key={z.id} className="rounded p-1.5 bg-white/80 border border-slate-200/70">
-                {z.label && (
-                  <div className="font-bold text-[7.5pt] mb-0.5" style={{ color: accent }}>
-                    {z.label}
-                  </div>
-                )}
-                <div className="whitespace-pre-wrap" style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
-                  {z.content}
+            {otherEntries.map(({ z, idx }) => (
+              <div key={z.id || idx} className="group/zone rounded p-1.5 bg-white/80 border border-slate-200/70">
+                <div className="flex items-start justify-between gap-1 mb-0.5">
+                  {(z.label || canEditZonesInline) && (
+                    <div className="font-bold text-[7.5pt] flex-1 min-w-0">
+                      {renderZoneLabelNode(z, idx, `Bloc ${idx + 1}`, 'w-full block', { color: accent })}
+                    </div>
+                  )}
+                  {renderZoneRemoveBtn(idx, z.label)}
+                </div>
+                <div className="whitespace-pre-wrap">
+                  {renderZoneContentNode(
+                    z,
+                    idx,
+                    'Contenu…',
+                    'w-full block',
+                    { fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor },
+                    true
+                  )}
                 </div>
               </div>
             ))}
           </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'equation-box') {
       return (
-        <div className="mt-1.5 space-y-1">
-          {zones.map((z) => {
-            const cleanLbl = (z.label || '').replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim();
-            return (
-              <div
-                key={z.id}
-                className={`rounded px-2 py-1 ${z.role === 'formula' ? 'bg-white/95 text-center font-serif font-semibold tracking-wide' : 'bg-white/60'}`}
-                style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
-              >
-                {cleanLbl && (
-                  <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
-                    {cleanLbl} :
-                  </span>
-                )}
-                <span style={{ fontSize: `${z.role === 'formula' ? effectiveFontSize * 1.06 : Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
-                  {z.content}
-                </span>
-              </div>
-            );
-          })}
+        <div className="mt-1.5">
+          <div className="space-y-1">
+            {zoneList.map((z, idx) => {
+              const cleanLbl = (z.label || '').replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim();
+              return (
+                <div
+                  key={z.id || idx}
+                  className={`group/zone rounded px-2 py-1 flex items-center justify-between gap-1 ${
+                    z.role === 'formula' ? 'bg-white/95 text-center font-serif font-semibold tracking-wide' : 'bg-white/60'
+                  }`}
+                  style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
+                >
+                  <div className="flex-1 min-w-0">
+                    {(cleanLbl || canEditZonesInline) && (
+                      <>
+                        {renderZoneLabelNode(
+                          z,
+                          idx,
+                          'Formule',
+                          'text-[7pt] font-bold uppercase mr-1',
+                          { color: accent },
+                          (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
+                        )}
+                        {cleanLbl && (
+                          <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
+                            {' : '}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {renderZoneContentNode(
+                      z,
+                      idx,
+                      'Formule ou remarque…',
+                      'inline',
+                      {
+                        fontSize: `${z.role === 'formula' ? effectiveFontSize * 1.06 : Math.max(7.2, effectiveFontSize * 0.88)}pt`,
+                        color: effectiveTextColor,
+                      }
+                    )}
+                  </div>
+                  {renderZoneRemoveBtn(idx, cleanLbl || undefined)}
+                </div>
+              );
+            })}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     if (layoutVariant === 'gallery') {
       return (
-        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-          {zones.map((z, idx) => (
-            <div key={z.id || idx} className="rounded bg-white/85 border border-slate-200/80 p-1 flex flex-col gap-0.5">
-              <div
-                className="h-8 rounded-sm flex items-center justify-center text-[7pt] font-semibold overflow-hidden"
-                style={{ backgroundColor: `${accent}1A`, color: accent }}
-              >
-                {z.imageSrc ? (
-                  <img src={z.imageSrc} alt={z.label || 'Illustration'} className="w-full h-full object-cover" />
-                ) : (
-                  z.label || `Fig. ${idx + 1}`
-                )}
+        <div className="mt-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            {zoneList.map((z, idx) => (
+              <div key={z.id || idx} className="group/zone rounded bg-white/85 border border-slate-200/80 p-1 flex flex-col gap-0.5 relative">
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    className="h-8 flex-1 rounded-sm flex items-center justify-center text-[7pt] font-semibold overflow-hidden"
+                    style={{ backgroundColor: `${accent}1A`, color: accent }}
+                  >
+                    {z.imageSrc ? (
+                      <img src={z.imageSrc} alt={z.label || 'Illustration'} className="w-full h-full object-cover" />
+                    ) : (
+                      renderZoneLabelNode(z, idx, `Fig. ${idx + 1}`, 'px-1 text-center truncate')
+                    )}
+                  </div>
+                  {renderZoneRemoveBtn(idx, z.label)}
+                </div>
+                <div className="text-[7pt] leading-tight">
+                  {renderZoneContentNode(
+                    z,
+                    idx,
+                    'Légende…',
+                    'w-full block',
+                    { color: effectiveTextColor },
+                    true
+                  )}
+                </div>
               </div>
-              <div className="text-[7pt] leading-tight line-clamp-2" style={{ color: effectiveTextColor }}>
-                {z.content}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
@@ -1027,57 +1431,97 @@ export const CalloutCardRenderer: React.FC<{
           ? 'grid-cols-3'
           : 'grid-cols-2';
       return (
-        <div className={`mt-1.5 grid ${gridClass} gap-1.5`}>
-          {zones.map((z, idx) => (
-            <div
-              key={z.id || idx}
-              className="rounded-md p-1.5 bg-white/75 border border-slate-200/70"
-              style={layoutVariant === 'comparison' ? { borderTop: `2px solid ${idx % 2 === 0 ? accent : secondary}` } : undefined}
-            >
-              {z.label && (
-                <div className="font-bold text-[7.5pt] mb-0.5" style={{ color: idx % 2 === 0 ? accent : secondary }}>
-                  {z.label}
+        <div className="mt-1.5">
+          <div className={`grid ${gridClass} gap-1.5`}>
+            {zoneList.map((z, idx) => (
+              <div
+                key={z.id || idx}
+                className="group/zone rounded-md p-1.5 bg-white/75 border border-slate-200/70"
+                style={layoutVariant === 'comparison' ? { borderTop: `2px solid ${idx % 2 === 0 ? accent : secondary}` } : undefined}
+              >
+                <div className="flex items-start justify-between gap-1 mb-0.5">
+                  {(z.label || canEditZonesInline) && (
+                    <div className="font-bold text-[7.5pt] flex-1 min-w-0">
+                      {renderZoneLabelNode(
+                        z,
+                        idx,
+                        `Bloc ${String.fromCharCode(65 + idx)}`,
+                        'w-full block',
+                        { color: idx % 2 === 0 ? accent : secondary }
+                      )}
+                    </div>
+                  )}
+                  {renderZoneRemoveBtn(idx, z.label)}
                 </div>
-              )}
-              <div className="whitespace-pre-wrap leading-snug" style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
-                {z.content}
+                <div className="whitespace-pre-wrap leading-snug">
+                  {renderZoneContentNode(
+                    z,
+                    idx,
+                    'Contenu du bloc…',
+                    'w-full block',
+                    { fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor },
+                    true
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+          {renderZoneAddFooter()}
         </div>
       );
     }
 
     // numbered-steps & fallback
     return (
-      <div className="mt-1.5 space-y-1">
-        {zones.map((z, idx) => {
-          const cleanLbl = (z.label || '')
-            .replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '')
-            .replace(/\s*:+\s*$/, '')
-            .trim();
-          const cleanContent = (z.content || '').replace(/^\s*\d+[.)\-]\s*/, '');
-          return (
-            <div key={z.id || idx} className="flex items-start gap-1.5">
-              <span
-                className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
-                style={{ backgroundColor: accent }}
-              >
-                {idx + 1}
-              </span>
-              <div className="min-w-0">
-                {cleanLbl && (
-                  <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                    {cleanLbl} :
-                  </span>
-                )}
-                <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
-                  {cleanContent}
+      <div className="mt-1.5">
+        <div className="space-y-1">
+          {zoneList.map((z, idx) => {
+            const cleanLbl = (z.label || '')
+              .replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '')
+              .replace(/\s*:+\s*$/, '')
+              .trim();
+            return (
+              <div key={z.id || idx} className="group/zone flex items-start gap-1.5">
+                <span
+                  className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                  style={{ backgroundColor: accent }}
+                >
+                  {idx + 1}
                 </span>
+                <div className="min-w-0 flex-1">
+                  {(cleanLbl || canEditZonesInline) && (
+                    <>
+                      {renderZoneLabelNode(
+                        z,
+                        idx,
+                        `Étape ${idx + 1}`,
+                        'font-bold mr-1',
+                        { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` },
+                        (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
+                      )}
+                      {cleanLbl && (
+                        <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                          {' : '}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {renderZoneContentNode(
+                    z,
+                    idx,
+                    'Contenu de l’étape…',
+                    'inline',
+                    { fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor },
+                    false,
+                    (raw) => raw.replace(/^\s*\d+[.)\-]\s*/, '')
+                  )}
+                </div>
+                {renderZoneRemoveBtn(idx, cleanLbl || undefined)}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        {renderZoneAddFooter()}
       </div>
     );
   };
@@ -1090,7 +1534,7 @@ export const CalloutCardRenderer: React.FC<{
       layoutVariant === 'qcm' ||
       layoutVariant === 'pull-quote';
     return (
-      <div className={`${className} flex-1 min-h-0 flex flex-col overflow-hidden`}>
+      <div className={`${className} flex-1 min-h-0 flex flex-col ${canEditInline ? 'overflow-y-auto' : 'overflow-hidden'}`}>
         {showBodyPrimary &&
           (canEditInline && onRunsChange ? (
             <EditableRichRuns
@@ -1100,7 +1544,7 @@ export const CalloutCardRenderer: React.FC<{
               ariaLabel="Contenu de l’encadré"
               placeholder="Écrire librement…"
               style={bodyTypoCss}
-              className="overflow-y-auto flex-1"
+              className={zones && zones.length > 0 ? 'shrink-0' : 'overflow-y-auto flex-1'}
               onChangeRuns={onRunsChange}
               onFocus={onFocusEdit}
               onEscape={onEscapeEdit}
@@ -1368,11 +1812,32 @@ export const CalloutCardRenderer: React.FC<{
 export const CustomCompositionRenderer: React.FC<{
   data: CustomComponentInstanceData;
   zoom?: number;
-}> = ({ data, zoom = 1 }) => {
+  editable?: boolean;
+  onUpdateData?: (nextData: CustomComponentInstanceData) => void;
+  onEscapeEdit?: () => void;
+}> = ({ data, zoom = 1, editable = false, onUpdateData, onEscapeEdit }) => {
   const sorted = useMemo(
     () => [...data.elements].filter((e) => e.visible !== false).sort((a, b) => a.zIndex - b.zIndex),
     [data.elements]
   );
+
+  const updateItemValue = (item: WorkshopElementItem, nextVal: string) => {
+    if (!onUpdateData) return;
+    if (item.fieldConfig?.key) {
+      onUpdateData({
+        ...data,
+        fieldValues: {
+          ...(data.fieldValues ?? {}),
+          [item.fieldConfig.key]: nextVal,
+        },
+      });
+    } else {
+      onUpdateData({
+        ...data,
+        elements: data.elements.map((elItem) => (elItem.id === item.id ? { ...elItem, text: nextVal } : elItem)),
+      });
+    }
+  };
 
   const renderItem = (item: WorkshopElementItem) => {
     const fieldVal =
@@ -1380,6 +1845,7 @@ export const CustomCompositionRenderer: React.FC<{
         ? data.fieldValues[item.fieldConfig.key]
         : item.text ?? '';
     const fontSize = (item.fontSizePt ?? 10) * zoom;
+    const canEditItem = Boolean(editable && onUpdateData);
 
     if (item.kind === 'line') {
       return (
@@ -1435,28 +1901,53 @@ export const CustomCompositionRenderer: React.FC<{
             fontSize: `${Math.max(7, fontSize)}pt`,
           }}
         >
-          {fieldVal || item.name}
+          {canEditItem ? (
+            <EditableZoneText
+              value={fieldVal || item.name}
+              placeholder={item.name}
+              zoneId={item.id}
+              field="label"
+              ariaLabel={item.name}
+              className="text-center"
+              onChange={(val) => updateItemValue(item, val)}
+              onEscape={onEscapeEdit}
+            />
+          ) : (
+            fieldVal || item.name
+          )}
         </div>
       );
     }
+    const textStyle: React.CSSProperties = {
+      color: item.color || '#1E293B',
+      backgroundColor: item.bgColor || 'transparent',
+      fontSize: `${Math.max(7, fontSize)}pt`,
+      fontFamily: item.fontFamily,
+      fontWeight: item.bold || item.kind === 'title' ? 700 : undefined,
+      fontStyle: item.italic ? 'italic' : undefined,
+      textDecoration: item.underline ? 'underline' : undefined,
+      textAlign: item.align || 'left',
+      border: item.borderWidthPx ? `${item.borderWidthPx}px ${item.borderStyle || 'solid'} ${item.borderColor || data.borderColor}` : undefined,
+      borderRadius: item.borderRadiusPx ? `${item.borderRadiusPx}px` : undefined,
+      padding: item.bgColor && item.bgColor !== 'transparent' ? '2px 5px' : undefined,
+    };
     return (
-      <div
-        className="w-full h-full overflow-hidden whitespace-pre-wrap"
-        style={{
-          color: item.color || '#1E293B',
-          backgroundColor: item.bgColor || 'transparent',
-          fontSize: `${Math.max(7, fontSize)}pt`,
-          fontFamily: item.fontFamily,
-          fontWeight: item.bold || item.kind === 'title' ? 700 : undefined,
-          fontStyle: item.italic ? 'italic' : undefined,
-          textDecoration: item.underline ? 'underline' : undefined,
-          textAlign: item.align || 'left',
-          border: item.borderWidthPx ? `${item.borderWidthPx}px ${item.borderStyle || 'solid'} ${item.borderColor || data.borderColor}` : undefined,
-          borderRadius: item.borderRadiusPx ? `${item.borderRadiusPx}px` : undefined,
-          padding: item.bgColor && item.bgColor !== 'transparent' ? '2px 5px' : undefined,
-        }}
-      >
-        {fieldVal || item.fieldConfig?.placeholder || item.name}
+      <div className="w-full h-full overflow-hidden whitespace-pre-wrap" style={textStyle}>
+        {canEditItem ? (
+          <EditableZoneText
+            value={fieldVal}
+            placeholder={item.fieldConfig?.placeholder || item.name}
+            zoneId={item.id}
+            field="content"
+            multiline
+            ariaLabel={item.fieldConfig?.label || item.name}
+            className="w-full h-full block"
+            onChange={(val) => updateItemValue(item, val)}
+            onEscape={onEscapeEdit}
+          />
+        ) : (
+          fieldVal || item.fieldConfig?.placeholder || item.name
+        )}
       </div>
     );
   };

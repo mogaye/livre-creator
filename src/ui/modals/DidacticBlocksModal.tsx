@@ -24,10 +24,12 @@ import {
 import type {
   CalloutStylePreset,
   EditorialStyleOverrides,
+  EditorialZoneItem,
   PinnedExternalSlot,
   SavedUserModelPreset,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { estimateCalloutHeightMm } from '../../core/editorial/editorialZones';
 import { CALLOUT_STYLE_PRESETS } from '../../core/editorial/didacticCatalog';
 import {
   ALL_EDITORIAL_MODELS_1000,
@@ -150,6 +152,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   // Personnalisation avant insertion
   const [customTitle, setCustomTitle] = useState('');
   const [customBody, setCustomBody] = useState('');
+  const [customZones, setCustomZones] = useState<EditorialZoneItem[] | null>(null);
   const [customAccentColor, setCustomAccentColor] = useState<string>('');
   const [withBorder, setWithBorder] = useState<boolean>(false);
   const [preCustomizeOpen, setPreCustomizeOpen] = useState<boolean>(false);
@@ -312,6 +315,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     setSelectedModelId(models[0]?.id ?? '');
     setCustomTitle('');
     setCustomBody('');
+    setCustomZones(null);
     setCustomAccentColor('');
     setPreOverrides({});
     if (navView !== 'families' && navView !== 'all-components' && navView !== 'new') {
@@ -350,6 +354,8 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     const isHighlighted = useActivePreOverrides || model.id === highlightedModel?.id;
     const finalTitle = customTitle.trim() || model.defaultTitle;
     const finalBody = (isHighlighted && customBody.trim()) ? customBody.trim() : model.starterText;
+    const effectiveZonesRaw = isHighlighted && customZones ? customZones : model.zones;
+    const finalZones = effectiveZonesRaw ? effectiveZonesRaw.map((z) => ({ ...z })) : undefined;
     const mergedOverrides = buildMergedOverrides(model, isHighlighted);
     const finalColor =
       mergedOverrides.primaryColor || customAccentColor || model.accentColor || variantPreset.defaultColor;
@@ -380,7 +386,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
             familyId: comp.familyId,
             modelId: model.id,
             layoutVariant: model.layoutVariant,
-            zones: model.zones ? model.zones.map((z) => ({ ...z })) : undefined,
+            zones: finalZones,
             columns: model.columns,
             styleOverrides: mergedOverrides,
             footerNote: model.footerNote,
@@ -404,7 +410,20 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         xMm: 24 + (pageElemCount % 3) * 6,
         yMm: 42 + (pageElemCount % 5) * 16,
         widthMm: 155,
-        heightMm: model.zones && model.zones.length > 0 ? 48 : 38,
+        heightMm:
+          finalZones && finalZones.length > 0
+            ? estimateCalloutHeightMm(
+                {
+                  componentId: comp.id,
+                  title: finalTitle,
+                  layoutVariant: model.layoutVariant,
+                  columns: model.columns,
+                },
+                finalZones,
+                finalBody,
+                48
+              )
+            : 38,
         rotationDeg: 0,
         zIndex: doc.elements.length + 1,
         opacity: 1,
@@ -428,7 +447,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
           familyId: comp.familyId,
           modelId: model.id,
           layoutVariant: model.layoutVariant,
-          zones: model.zones ? model.zones.map((z) => ({ ...z })) : undefined,
+          zones: finalZones,
           columns: model.columns,
           styleOverrides: mergedOverrides,
           footerNote: model.footerNote,
@@ -1204,13 +1223,16 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       overrides={preOverrides}
                       customTitle={customTitle}
                       customBody={customBody}
+                      customZones={customZones ?? undefined}
                       onChangeOverrides={setPreOverrides}
                       onChangeTitle={setCustomTitle}
                       onChangeBody={setCustomBody}
+                      onChangeZones={setCustomZones}
                       onReset={() => {
                         setPreOverrides({});
                         setCustomTitle('');
                         setCustomBody('');
+                        setCustomZones(null);
                         setCustomAccentColor('');
                       }}
                       onSavedPreset={(name) => {
@@ -1228,13 +1250,20 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       const previewTitle = customTitle.trim() || model.defaultTitle;
                       const previewBody =
                         isHighlighted && customBody.trim() ? customBody.trim() : model.starterText;
+                      const previewZones =
+                        isHighlighted && customZones ? customZones : model.zones;
                       const previewColor =
                         effectiveOverrides.primaryColor || customAccentColor || model.accentColor;
 
                       return (
                         <div
                           key={model.id}
-                          onClick={() => setSelectedModelId(model.id)}
+                          onClick={() => {
+                            if (model.id !== selectedModelId) {
+                              setSelectedModelId(model.id);
+                              setCustomZones(null);
+                            }
+                          }}
                           className={`group rounded-2xl border p-3 flex flex-col gap-2 transition cursor-pointer ${
                             isHighlighted
                               ? 'border-blue-500 bg-blue-50/30 dark:bg-blue-950/20 shadow-xs'
@@ -1281,8 +1310,9 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                   : 'transparent'
                               }
                               strokeWidthPt={withBorder ? 1.5 : 0}
+                              componentId={model.componentId}
                               layoutVariant={model.layoutVariant}
-                              zones={model.zones}
+                              zones={previewZones}
                               columnsCount={model.columns}
                               styleOverrides={effectiveOverrides}
                               footerNote={model.footerNote}

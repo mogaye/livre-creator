@@ -60,7 +60,12 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
       if (slice.block.type === 'callout' && slice.block.callout) {
         const preset = CALLOUT_PRESETS[slice.block.callout.variant] ?? CALLOUT_PRESETS.retenir;
         const bodyTxt = slice.lines?.map((l) => l.text).join('\n') || getPlainTextFromRuns(slice.block.runs);
-        slide.addText(`${slice.block.callout.title || preset.label}\n${bodyTxt}`, {
+        const zonesTxt = (slice.block.callout.zones ?? [])
+          .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
+          .filter(Boolean)
+          .join('\n');
+        const fullTxt = [slice.block.callout.title || preset.label, bodyTxt, zonesTxt].filter(Boolean).join('\n');
+        slide.addText(fullTxt, {
           x: toInX(slice.xMm),
           y: toInY(slice.yMm),
           w: toInW(slice.widthMm),
@@ -160,7 +165,12 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
       } else if (el.type === 'callout' && el.calloutData) {
         const preset = CALLOUT_PRESETS[el.calloutData.variant] ?? CALLOUT_PRESETS.retenir;
         const bodyTxt = getPlainTextFromRuns(el.calloutData.runs);
-        slide.addText(`${el.calloutData.title || preset.label}\n${bodyTxt}`, {
+        const zonesTxt = (el.calloutData.zones ?? [])
+          .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
+          .filter(Boolean)
+          .join('\n');
+        const fullTxt = [el.calloutData.title || preset.label, bodyTxt, zonesTxt].filter(Boolean).join('\n');
+        slide.addText(fullTxt, {
           x: toInX(el.xMm),
           y: toInY(el.yMm),
           w: toInW(el.widthMm),
