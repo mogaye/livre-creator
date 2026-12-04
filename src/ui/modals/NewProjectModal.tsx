@@ -1,15 +1,33 @@
-import React, { useState } from 'react';
-import { BookPlus, FilePlus2, Sparkles, Upload, Wand2, X } from 'lucide-react';
-import type { PageFormatKey, PageOrientation, ProjectCategory } from '../../core/model/types';
-import { createPureBlankDocument } from '../../core/model/defaults';
-import { PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
+import React, { useMemo, useState } from 'react';
 import {
-  generateStructuredBook,
-  PROJECT_CATEGORIES,
-  PROJECT_TEMPLATES,
-} from '../../core/templates/templates';
+  ArrowLeft,
+  BookPlus,
+  Check,
+  FilePlus2,
+  Search,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  BOOK_TYPES_CATALOG,
+  type BookTypeCatalogEntry,
+} from '../../core/editorial/bookTypesCatalog';
+import { PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
+import { createPureBlankDocument } from '../../core/model/defaults';
+import type { PageFormatKey, PageOrientation, ProjectCategory } from '../../core/model/types';
+import { PROJECT_CATEGORIES } from '../../core/templates/templates';
 import { THEMES } from '../../core/themes/themes';
 import { useBookStudio } from '../../state/useBookStudio';
+import { BookTypeIcon } from '../components/BookTypeIcon';
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 export const NewProjectModal: React.FC<{
   initialCategory?: ProjectCategory | 'all';
@@ -17,24 +35,50 @@ export const NewProjectModal: React.FC<{
   onImportClick: () => void;
 }> = ({ initialCategory = 'all', onClose, onImportClick }) => {
   const { createNewProject } = useBookStudio();
-  const [selectedCategory, setSelectedCategory] = useState<ProjectCategory | 'all'>(initialCategory);
-  const [mode, setMode] = useState<'templates' | 'guided' | 'blank'>('templates');
 
-  // Champs création guidée / IA
-  const [title, setTitle] = useState('Mon Nouvel Ouvrage');
-  const [subtitle, setSubtitle] = useState('Édition complète et illustrée');
-  const [author, setAuthor] = useState('Prénom Nom');
-  const [themeId, setThemeId] = useState('academique');
-  const [chaptersRaw, setChaptersRaw] = useState(
-    'Introduction et enjeux\nFondements théoriques\nMéthodes et applications\nSynthèse et exercices'
+  // Étape : recherche parmi les 500 types OU saisie du nom de fichier et infos
+  const [step, setStep] = useState<'search' | 'details'>('search');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Mode sélectionné (un des types, un sujet libre saisi, ou Document vierge)
+  const [selectedBookType, setSelectedBookType] = useState<BookTypeCatalogEntry | null>(null);
+  const [isBlankMode, setIsBlankMode] = useState(false);
+
+  // Nom du fichier et informations du projet
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [language, setLanguage] = useState('fr');
+  const [category, setCategory] = useState<ProjectCategory>(
+    initialCategory === 'all' ? 'documents-personnalises' : initialCategory
   );
-  const [includeToc, setIncludeToc] = useState(true);
-  const [includeExercises, setIncludeExercises] = useState(true);
-  const [includeGlossary, setIncludeGlossary] = useState(true);
+  const [themeId, setThemeId] = useState('academique');
   const [pageFormat, setPageFormat] = useState<PageFormatKey>('A4');
   const [pageOrientation, setPageOrientation] = useState<PageOrientation>('portrait');
   const [customWidthMm, setCustomWidthMm] = useState(210);
   const [customHeightMm, setCustomHeightMm] = useState(297);
+
+  const normalizedQuery = normalizeSearch(searchQuery);
+
+  const filteredBookTypes = useMemo(() => {
+    const baseList =
+      initialCategory !== 'all' && !normalizedQuery
+        ? [
+            ...BOOK_TYPES_CATALOG.filter((b) => b.category === initialCategory),
+            ...BOOK_TYPES_CATALOG.filter((b) => b.category !== initialCategory),
+          ]
+        : BOOK_TYPES_CATALOG;
+
+    if (!normalizedQuery) return baseList;
+
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    return baseList.filter((entry) => {
+      const catLabel = PROJECT_CATEGORIES.find((c) => c.id === entry.category)?.label ?? '';
+      const haystack = normalizeSearch(`${entry.label} ${entry.family} ${catLabel}`);
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+  }, [initialCategory, normalizedQuery]);
 
   const handleFormatChange = (nextFmt: PageFormatKey) => {
     setPageFormat(nextFmt);
@@ -47,198 +91,106 @@ export const NewProjectModal: React.FC<{
     }
   };
 
-  const visibleTemplates =
-    selectedCategory === 'all'
-      ? PROJECT_TEMPLATES
-      : PROJECT_TEMPLATES.filter((t) => t.category === selectedCategory);
+  const selectBookType = (entry: BookTypeCatalogEntry) => {
+    setSelectedBookType(entry);
+    setIsBlankMode(false);
+    setCategory(entry.category);
+    setThemeId(entry.themeId);
+    handleFormatChange(entry.format);
+    setPageOrientation(entry.category === 'presentations-visuelles' ? 'landscape' : 'portrait');
+    setTitle('');
+    setSubtitle('');
+    setStep('details');
+  };
 
-  const handleCreateGuided = async () => {
-    const cat: ProjectCategory = selectedCategory === 'all' ? 'livres-scolaires' : selectedCategory;
-    const doc = generateStructuredBook({
-      title: title.trim() || 'Nouvel Ouvrage',
-      subtitle,
-      author,
-      category: cat,
-      themeId,
-      chapterTitles: chaptersRaw.split('\n').map((l) => l.trim()).filter(Boolean),
-      includeToc,
-      includeExercises,
-      includeGlossary,
+  const selectCustomFromQuery = () => {
+    const customLabel = searchQuery.trim();
+    const cat: ProjectCategory = initialCategory === 'all' ? 'documents-personnalises' : initialCategory;
+    setSelectedBookType(null);
+    setIsBlankMode(false);
+    setCategory(cat);
+    setThemeId('academique');
+    handleFormatChange('A4');
+    setPageOrientation('portrait');
+    setTitle(customLabel);
+    setSubtitle('');
+    setStep('details');
+  };
+
+  const selectBlankDocument = () => {
+    const cat: ProjectCategory = initialCategory === 'all' ? 'documents-personnalises' : initialCategory;
+    setSelectedBookType(null);
+    setIsBlankMode(true);
+    setCategory(cat);
+    setThemeId('minimaliste');
+    handleFormatChange('A4');
+    setPageOrientation('portrait');
+    setTitle('');
+    setSubtitle('');
+    setStep('details');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fallbackTitle = isBlankMode
+      ? 'Document vierge'
+      : selectedBookType?.label || 'Nouvel ouvrage';
+    const finalTitle = title.trim() || fallbackTitle;
+    const finalAuthor = author.trim();
+    const finalSubtitle = subtitle.trim();
+    const finalPublisher = publisher.trim() || 'Éditions BookStudio';
+
+    const doc = createPureBlankDocument(finalTitle, category, themeId, finalAuthor, {
       format: pageFormat,
       orientation: pageOrientation,
       customWidthMm,
       customHeightMm,
     });
+    doc.subtitle = finalSubtitle;
+    doc.publisher = finalPublisher;
+    doc.language = language;
+    doc.cover.subtitle = finalSubtitle;
+    doc.cover.publisher = finalPublisher;
     await createNewProject(doc);
     onClose();
   };
 
-  const handleCreateBlank = async () => {
-    const cat: ProjectCategory = selectedCategory === 'all' ? 'documents-personnalises' : selectedCategory;
-    const cleanTitle = title.trim() === 'Mon Nouvel Ouvrage' || !title.trim() ? 'Document vierge' : title.trim();
-    const cleanAuthor = author.trim() === 'Prénom Nom' ? '' : author.trim();
-    await createNewProject(
-      createPureBlankDocument(cleanTitle, cat, themeId, cleanAuthor, {
-        format: pageFormat,
-        orientation: pageOrientation,
-        customWidthMm,
-        customHeightMm,
-      })
-    );
-    onClose();
-  };
-
-  const renderFormatControls = () => (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <label className="block">
-        <span className="font-semibold block mb-1">Format de page</span>
-        <select
-          aria-label="Format de page initial"
-          value={pageFormat}
-          onChange={(e) => handleFormatChange(e.target.value as PageFormatKey)}
-          className="w-full px-3 py-2 rounded-xl bs-win-inset text-xs outline-none cursor-pointer"
-        >
-          {PAGE_FORMAT_GROUPS.map((grp) => (
-            <optgroup key={grp.label} label={grp.label}>
-              {grp.keys.map((k) => (
-                <option key={k} value={k}>
-                  {PAGE_FORMATS[k].label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-
-      <div>
-        <span className="font-semibold block mb-1">Orientation</span>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bs-win-inset">
-          <button
-            type="button"
-            onClick={() => setPageOrientation('portrait')}
-            className={`py-1.5 rounded-lg font-semibold transition ${
-              pageOrientation === 'portrait'
-                ? 'bs-win-primary'
-                : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-            }`}
-          >
-            Portrait
-          </button>
-          <button
-            type="button"
-            onClick={() => setPageOrientation('landscape')}
-            className={`py-1.5 rounded-lg font-semibold transition ${
-              pageOrientation === 'landscape'
-                ? 'bs-win-primary'
-                : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-            }`}
-          >
-            Paysage
-          </button>
-        </div>
-      </div>
-
-      {pageFormat === 'CUSTOM' && (
-        <div className="sm:col-span-2 grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="font-semibold block mb-1">Largeur sur mesure (mm)</span>
-            <input
-              type="number"
-              aria-label="Largeur sur mesure (mm)"
-              min={50}
-              max={800}
-              value={customWidthMm}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (Number.isFinite(v)) setCustomWidthMm(Math.max(50, Math.min(800, v)));
-              }}
-              className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
-            />
-          </label>
-          <label className="block">
-            <span className="font-semibold block mb-1">Hauteur sur mesure (mm)</span>
-            <input
-              type="number"
-              aria-label="Hauteur sur mesure (mm)"
-              min={50}
-              max={800}
-              value={customHeightMm}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (Number.isFinite(v)) setCustomHeightMm(Math.max(50, Math.min(800, v)));
-              }}
-              className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
-            />
-          </label>
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <div className="fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-5xl max-h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden">
-        {/* En-tête fenêtre modèle Image 3 : Marque/Titre gauche — Liens de mode + CTA Importer + Fermer droite */}
+      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden">
+        {/* En-tête épuré */}
         <div className="px-6 py-4 bs-win-header flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-2xl bs-win-primary flex items-center justify-center shrink-0">
               <BookPlus className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-bold tracking-tight truncate">Nouveau projet éditorial</h2>
+              <h2 className="text-base font-bold tracking-tight truncate">Nouveau projet</h2>
               <p className="text-[11px] text-[var(--bs-muted)] truncate">
-                Choisissez un type d’ouvrage et lancez votre création sur une grille structurée
+                {step === 'search'
+                  ? 'Recherchez ce que vous souhaitez écrire ou choisissez un type d’ouvrage'
+                  : 'Renseignez le nom du fichier et les informations du projet'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <div className="flex items-center gap-1 p-1 rounded-xl bs-win-inset">
-              <button
-                type="button"
-                onClick={() => setMode('templates')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
-                  mode === 'templates'
-                    ? 'bs-win-primary'
-                    : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Modèles préconçus
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('guided')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
-                  mode === 'guided'
-                    ? 'bs-win-primary'
-                    : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-                }`}
-              >
-                <Wand2 className="w-3.5 h-3.5" /> Structure générée / IA
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('blank');
-                  if (title === 'Mon Nouvel Ouvrage') setTitle('Document vierge');
-                  if (author === 'Prénom Nom') setAuthor('');
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
-                  mode === 'blank'
-                    ? 'bs-win-primary'
-                    : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
-                }`}
-              >
-                <FilePlus2 className="w-3.5 h-3.5" /> Document vierge
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={selectBlankDocument}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition ${
+                step === 'details' && isBlankMode ? 'bs-win-primary' : 'bs-win-btn'
+              }`}
+            >
+              <FilePlus2 className="w-3.5 h-3.5" /> Document vierge
+            </button>
 
             <button
               type="button"
               onClick={onImportClick}
               className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 bs-win-btn whitespace-nowrap"
             >
-              <Upload className="w-3.5 h-3.5 text-blue-600" /> Importer DOCX / PDF / TXT
+              <Upload className="w-3.5 h-3.5 text-blue-600" /> Importer fichier
             </button>
 
             <button
@@ -252,142 +204,258 @@ export const NewProjectModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
-          {/* Colonne gauche : Contexte + matrice des 12 catégories */}
-          <aside className="md:col-span-4 border-r bs-win-sidebar p-4 overflow-y-auto space-y-2.5">
-            <div className="px-1">
-              <div className="text-xs font-bold">Types d’ouvrages</div>
-              <p className="text-[11px] text-[var(--bs-muted)] mt-0.5">
-                Chaque type adapte l’interface de rédaction et les modèles disponibles.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  selectedCategory === 'all' ? 'bs-win-tile-active' : 'bs-win-btn'
-                }`}
-              >
-                Toutes les catégories (12)
-              </button>
-              {PROJECT_CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat.id;
-                return (
+        {/* ÉTAPE 1 : Barre de recherche "Vous voulez écrire quoi ?" + 500 types */}
+        {step === 'search' && (
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-4 border-b border-slate-200/70 dark:border-slate-800/70 space-y-3 shrink-0">
+              <label htmlFor="book-type-search-input" className="block text-sm font-bold tracking-tight">
+                Vous voulez écrire quoi ?
+              </label>
+              <div className="relative">
+                <Search className="w-4.5 h-4.5 text-[var(--bs-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="book-type-search-input"
+                  autoFocus
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Vous voulez écrire quoi ?"
+                  placeholder="Vous voulez écrire quoi ? (ex : roman policier, manuel de maths, cahier d’exercices, guide…)"
+                  className="w-full pl-11 pr-10 py-3 rounded-2xl bs-win-inset text-sm outline-none focus:ring-2 focus:ring-blue-500/35 transition"
+                />
+                {searchQuery && (
                   <button
-                    key={cat.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedCategory(cat.id);
-                      setThemeId(cat.defaultThemeId);
-                    }}
-                    className={`w-full text-left px-3.5 py-2 rounded-xl transition ${
-                      active ? 'bs-win-tile-active' : 'bs-win-tile'
-                    }`}
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
                   >
-                    <div className="text-xs font-semibold truncate">{cat.label}</div>
-                    <div
-                      className={`text-[10.5px] truncate mt-0.5 ${
-                        active ? 'text-blue-100' : 'text-[var(--bs-muted)]'
-                      }`}
-                    >
-                      {cat.description}
-                    </div>
+                    <X className="w-4 h-4" />
                   </button>
-                );
-              })}
+                )}
+              </div>
             </div>
-          </aside>
 
-          {/* Zone principale droite : Grille modèle Image 3 + effets verre dépoli 3D */}
-          <div className="md:col-span-8 p-6 overflow-y-auto flex flex-col gap-5">
-            {mode === 'templates' && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-bold">
-                    Modèles recommandés ({(visibleTemplates.length > 0 ? visibleTemplates : PROJECT_TEMPLATES).length})
-                  </span>
-                  <span className="text-[11px] text-[var(--bs-muted)]">
-                    Cliquez sur une tuile pour ouvrir le studio
-                  </span>
-                </div>
-                <div className="bs-win-matrix grid grid-cols-1 sm:grid-cols-2 gap-px p-px">
-                  {(visibleTemplates.length > 0 ? visibleTemplates : PROJECT_TEMPLATES).map((tpl, idx) => (
+            <div className="flex-1 overflow-y-auto bs-no-scrollbar px-6 py-4 space-y-4">
+              {filteredBookTypes.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {filteredBookTypes.map((entry) => (
                     <button
+                      key={entry.id}
                       type="button"
-                      key={tpl.id}
-                      onClick={async () => {
-                        await createNewProject(tpl.build());
-                        onClose();
-                      }}
-                      className={`text-left p-5 transition flex flex-col justify-between gap-3 ${
-                        idx === 0 ? 'bs-win-tile-active' : 'bs-win-tile'
-                      }`}
+                      onClick={() => selectBookType(entry)}
+                      className="text-left px-3.5 py-2.5 rounded-2xl bs-win-tile flex items-center gap-3 transition hover:ring-2 hover:ring-blue-500/35"
                     >
-                      <div>
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wider ${
-                            idx === 0 ? 'text-blue-100' : 'text-blue-600 dark:text-blue-400'
-                          }`}
-                        >
-                          {tpl.badge}
-                        </span>
-                        <h4 className="text-sm font-bold mt-1">{tpl.name}</h4>
-                        <p
-                          className={`text-xs mt-1.5 leading-relaxed ${
-                            idx === 0 ? 'text-blue-50' : 'text-[var(--bs-muted)]'
-                          }`}
-                        >
-                          {tpl.description}
-                        </p>
-                      </div>
                       <span
-                        className={`text-xs font-semibold ${
-                          idx === 0 ? 'text-white' : 'text-blue-600 dark:text-blue-400'
-                        }`}
+                        className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white flex items-center justify-center shrink-0 shadow-sm`}
                       >
-                        Créer avec ce modèle →
+                        <BookTypeIcon iconKey={entry.iconKey} className="w-4 h-4" />
+                      </span>
+                      <span className="text-xs font-semibold leading-snug line-clamp-2">
+                        {entry.label}
                       </span>
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="rounded-2xl bs-win-card p-6 text-center space-y-3">
+                  <p className="text-xs text-[var(--bs-muted)]">
+                    Aucun type exact trouvé pour « <span className="font-semibold text-[var(--bs-text)]">{searchQuery.trim()}</span> ».
+                  </p>
+                </div>
+              )}
 
-            {mode === 'guided' && (
-              <div className="bs-win-card rounded-2xl p-5 space-y-4 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="font-semibold block mb-1">Titre du livre / manuel</span>
+              {searchQuery.trim().length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={selectCustomFromQuery}
+                    className="w-full px-4 py-3 rounded-2xl bs-win-btn flex items-center justify-between gap-3 text-xs font-semibold hover:ring-2 hover:ring-blue-500/30 transition"
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span className="truncate">
+                        Créer directement : « {searchQuery.trim()} »
+                      </span>
+                    </span>
+                    <span className="text-blue-600 dark:text-blue-400 shrink-0">Continuer →</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ÉTAPE 2 : Quand on sélectionne un mode -> nom du fichier + infos */}
+        {step === 'details' && (
+          <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <div className="px-6 py-3 border-b border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setStep('search')}
+                className="px-3 py-1.5 rounded-xl bs-win-btn text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Changer de type
+              </button>
+
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                {selectedBookType ? (
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bs-win-inset">
+                    <span
+                      className={`w-5 h-5 rounded-md bg-gradient-to-br ${selectedBookType.tileGrad} text-white flex items-center justify-center`}
+                    >
+                      <BookTypeIcon iconKey={selectedBookType.iconKey} className="w-3 h-3" />
+                    </span>
+                    <span>{selectedBookType.label}</span>
+                  </span>
+                ) : isBlankMode ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bs-win-inset">
+                    <FilePlus2 className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Document vierge</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bs-win-inset">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Ouvrage personnalisé</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto bs-no-scrollbar p-6 space-y-5 text-xs">
+              {/* Nom du fichier & infos principales */}
+              <div className="bs-win-card rounded-2xl p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <label className="block sm:col-span-2">
+                    <span className="font-semibold block mb-1.5">
+                      Nom du fichier / Titre du livre
+                    </span>
                     <input
+                      autoFocus
+                      type="text"
+                      aria-label="Nom du fichier / Titre du livre"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
+                      placeholder={
+                        isBlankMode
+                          ? 'Ex : Mon document vierge'
+                          : `Ex : ${selectedBookType?.label ?? 'Mon nouvel ouvrage'}`
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bs-win-inset text-sm outline-none focus:ring-2 focus:ring-blue-500/35"
                     />
                   </label>
+
                   <label className="block">
                     <span className="font-semibold block mb-1">Auteur</span>
                     <input
+                      type="text"
+                      aria-label="Auteur"
                       value={author}
                       onChange={(e) => setAuthor(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
+                      placeholder="Prénom Nom"
+                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35"
                     />
                   </label>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block">
                     <span className="font-semibold block mb-1">Sous-titre</span>
                     <input
+                      type="text"
+                      aria-label="Sous-titre"
                       value={subtitle}
                       onChange={(e) => setSubtitle(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
+                      placeholder="Sous-titre ou description (optionnel)"
+                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35"
                     />
                   </label>
+
+                  <label className="block">
+                    <span className="font-semibold block mb-1">Éditeur / Collection</span>
+                    <input
+                      type="text"
+                      aria-label="Éditeur"
+                      value={publisher}
+                      onChange={(e) => setPublisher(e.target.value)}
+                      placeholder="Éditions BookStudio (optionnel)"
+                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="font-semibold block mb-1">Langue</span>
+                    <select
+                      aria-label="Langue"
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none cursor-pointer"
+                    >
+                      <option value="fr">Français</option>
+                      <option value="en">Anglais</option>
+                      <option value="es">Espagnol</option>
+                      <option value="ar">Arabe</option>
+                      <option value="de">Allemand</option>
+                      <option value="it">Italien</option>
+                      <option value="pt">Portugais</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              {/* Format, orientation & thème */}
+              <div className="bs-win-card rounded-2xl p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <label className="block">
+                    <span className="font-semibold block mb-1">Format de page</span>
+                    <select
+                      aria-label="Format de page initial"
+                      value={pageFormat}
+                      onChange={(e) => handleFormatChange(e.target.value as PageFormatKey)}
+                      className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none cursor-pointer"
+                    >
+                      {PAGE_FORMAT_GROUPS.map((grp) => (
+                        <optgroup key={grp.label} label={grp.label}>
+                          {grp.keys.map((k) => (
+                            <option key={k} value={k}>
+                              {PAGE_FORMATS[k].label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div>
+                    <span className="font-semibold block mb-1">Orientation</span>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bs-win-inset">
+                      <button
+                        type="button"
+                        onClick={() => setPageOrientation('portrait')}
+                        className={`py-1.5 rounded-lg font-semibold transition ${
+                          pageOrientation === 'portrait'
+                            ? 'bs-win-primary'
+                            : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                        }`}
+                      >
+                        Portrait
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPageOrientation('landscape')}
+                        className={`py-1.5 rounded-lg font-semibold transition ${
+                          pageOrientation === 'landscape'
+                            ? 'bs-win-primary'
+                            : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                        }`}
+                      >
+                        Paysage
+                      </button>
+                    </div>
+                  </div>
+
                   <label className="block">
                     <span className="font-semibold block mb-1">Thème graphique</span>
                     <select
+                      aria-label="Thème graphique"
                       value={themeId}
                       onChange={(e) => setThemeId(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none cursor-pointer"
@@ -401,97 +469,62 @@ export const NewProjectModal: React.FC<{
                   </label>
                 </div>
 
-                {renderFormatControls()}
-
-                <label className="block">
-                  <span className="font-semibold block mb-1">Chapitres à générer (un par ligne)</span>
-                  <textarea
-                    rows={4}
-                    value={chaptersRaw}
-                    onChange={(e) => setChaptersRaw(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
-                  />
-                </label>
-
-                <div className="flex flex-wrap gap-4 pt-1">
-                  <label className="flex items-center gap-2 font-medium cursor-pointer">
-                    <input type="checkbox" checked={includeToc} onChange={(e) => setIncludeToc(e.target.checked)} />
-                    Inclure un sommaire automatique
-                  </label>
-                  <label className="flex items-center gap-2 font-medium cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeExercises}
-                      onChange={(e) => setIncludeExercises(e.target.checked)}
-                    />
-                    Inclure des encadrés exercices par chapitre
-                  </label>
-                  <label className="flex items-center gap-2 font-medium cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeGlossary}
-                      onChange={(e) => setIncludeGlossary(e.target.checked)}
-                    />
-                    Inclure un glossaire final
-                  </label>
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button
-                    onClick={() => void handleCreateGuided()}
-                    className="px-5 py-2.5 rounded-xl bs-win-primary font-semibold"
-                  >
-                    Générer la structure et ouvrir l’éditeur
-                  </button>
-                </div>
+                {pageFormat === 'CUSTOM' && (
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <label className="block">
+                      <span className="font-semibold block mb-1">Largeur sur mesure (mm)</span>
+                      <input
+                        type="number"
+                        aria-label="Largeur sur mesure (mm)"
+                        min={50}
+                        max={800}
+                        value={customWidthMm}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) setCustomWidthMm(Math.max(50, Math.min(800, v)));
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-semibold block mb-1">Hauteur sur mesure (mm)</span>
+                      <input
+                        type="number"
+                        aria-label="Hauteur sur mesure (mm)"
+                        min={50}
+                        max={800}
+                        value={customHeightMm}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) setCustomHeightMm(Math.max(50, Math.min(800, v)));
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
-            )}
 
-            {mode === 'blank' && (
-              <div className="bs-win-card rounded-2xl p-5 space-y-4 text-xs">
-                <label className="block">
-                  <span className="font-semibold block mb-1">Titre du document vierge</span>
-                  <input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="font-semibold block mb-1">Auteur</span>
-                  <input
-                    value={author}
-                    onChange={(e) => setAuthor(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none"
-                  />
-                </label>
-                <label className="block">
-                  <span className="font-semibold block mb-1">Thème initial</span>
-                  <select
-                    value={themeId}
-                    onChange={(e) => setThemeId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none cursor-pointer"
-                  >
-                    {THEMES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {renderFormatControls()}
-                <div className="pt-2 flex justify-end">
-                  <button
-                    onClick={() => void handleCreateBlank()}
-                    className="px-5 py-2.5 rounded-xl bs-win-primary font-semibold"
-                  >
-                    Créer le document vierge
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+            </div>
+
+            <div className="px-6 py-4 bs-win-header border-t border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setStep('search')}
+                className="px-4 py-2 rounded-xl bs-win-btn text-xs font-semibold"
+              >
+                Retour
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bs-win-primary text-xs font-semibold inline-flex items-center gap-2"
+              >
+                <Check className="w-4 h-4" />
+                {isBlankMode ? 'Créer le document vierge' : 'Créer le projet'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

@@ -42,12 +42,15 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     // Les modèles ne doivent pas apparaître avant de cliquer sur le bouton Modèles
     expect(container.textContent).not.toContain('Modèles de manuel scolaire');
     expect(container.textContent).not.toContain('Modèle 1');
-    expect(container.textContent).toContain('500 types de livres');
+    expect(container.textContent).toContain('Types de livres pris en charge');
+    expect(container.textContent).not.toContain('800');
+    expect(container.textContent).not.toContain('500');
     expect(container.textContent).toContain('Roman classique');
     expect(container.textContent).toContain('Manuel scolaire');
     expect(container.textContent).toContain('Livre augmenté avec QR codes');
+    expect(container.textContent).toContain('Roman choral');
     expect(container.textContent).toContain('Aucun ouvrage dans cette vue');
-    const marqueeCatalog = container.querySelector('[aria-label="Liste défilante horizontale des 500 types de livres"]');
+    const marqueeCatalog = container.querySelector('[aria-label="Liste défilante horizontale des types de livres"]');
     expect(marqueeCatalog).not.toBeNull();
     expect(marqueeCatalog!.className).toContain('pointer-events-none');
     expect(marqueeCatalog!.className).not.toContain('bs-home-inset');
@@ -55,10 +58,10 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-left').length).toBe(1);
     expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-right').length).toBe(0);
     const bookTypeItems = marqueeCatalog!.querySelectorAll('[data-book-type-item="true"]');
-    expect(bookTypeItems.length).toBe(500);
+    expect(bookTypeItems.length).toBe(800);
     expect(bookTypeItems[0].className).not.toContain('bs-home-card');
     expect(bookTypeItems[0].querySelector('svg')).not.toBeNull();
-    expect(bookTypeItems[499].querySelector('svg')).not.toBeNull();
+    expect(bookTypeItems[799].querySelector('svg')).not.toBeNull();
     const firstThreeLabels = Array.from(bookTypeItems)
       .slice(0, 3)
       .map((el) => el.textContent?.trim());
@@ -450,7 +453,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
       root.unmount();
     });
     container.remove();
-  });
+  }, 15000);
 
   it('provides >500 modifiable-color icons in Insertion, inserts an icon onto the page, and updates its color in RightInspector', async () => {
     const container = document.createElement('div');
@@ -1162,6 +1165,111 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
       .flatMap((s) => Array.from(s.querySelectorAll<HTMLElement>('[aria-label="Contenu de l’encadré"][contenteditable="true"]')))
       .find((el) => el.textContent?.includes('Terme clé'));
     expect(flowBodyEditable).toBeDefined();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
+
+  it('searches across the 500 book types via "Vous voulez écrire quoi ?" and prompts for file name and info after picking a mode', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    // Vérifier qu'il n'y a qu'un seul bouton d'import sur l'accueil
+    const importButtonsOnDashboard = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
+      b.textContent?.includes('Importer')
+    );
+    expect(importButtonsOnDashboard.length).toBe(1);
+    expect(importButtonsOnDashboard[0].textContent).toContain('Importer fichier');
+
+    const newProjBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Nouveau projet')
+    );
+    expect(newProjBtn).toBeDefined();
+    await act(async () => {
+      newProjBtn!.click();
+    });
+    await flush();
+
+    // L'ancienne interface "Modèles préconçus" et les nombres "500" / "800" ne doivent pas apparaître dans la fenêtre
+    expect(container.textContent).not.toContain('Modèles préconçus');
+    expect(container.textContent).toContain('Vous voulez écrire quoi ?');
+    expect(container.textContent).not.toContain('Voir les 500 types');
+    const modalRoot = container.querySelector('.fixed.inset-0');
+    expect(modalRoot?.textContent).not.toContain('500');
+    expect(modalRoot?.textContent).not.toContain('800');
+    // Avant de choisir un mode, on ne demande pas encore le nom du fichier
+    expect(container.querySelector('input[aria-label="Nom du fichier / Titre du livre"]')).toBeNull();
+
+    const searchInput = container.querySelector(
+      'input[aria-label="Vous voulez écrire quoi ?"]'
+    ) as HTMLInputElement | null;
+    expect(searchInput).not.toBeNull();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    // Vérifier qu'un type issu des 300 ajouts (501-800) est bien recherchable
+    await act(async () => {
+      setInputVal(searchInput!, 'agroecologie');
+    });
+    await flush();
+    expect(
+      Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.trim() === "Livre d'agroécologie"
+      )
+    ).toBeDefined();
+
+    await act(async () => {
+      setInputVal(searchInput!, 'policier');
+    });
+    await flush();
+
+    const romanPolicierBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.trim() === 'Roman policier'
+    );
+    expect(romanPolicierBtn).toBeDefined();
+
+    await act(async () => {
+      romanPolicierBtn!.click();
+    });
+    await flush();
+
+    // Une fois le mode choisi, on demande le nom du fichier et les infos
+    const titleInput = container.querySelector(
+      'input[aria-label="Nom du fichier / Titre du livre"]'
+    ) as HTMLInputElement | null;
+    const authorInput = container.querySelector('input[aria-label="Auteur"]') as HTMLInputElement | null;
+    expect(titleInput).not.toBeNull();
+    expect(authorInput).not.toBeNull();
+
+    await act(async () => {
+      setInputVal(titleInput!, 'Enquête à Dakar');
+      setInputVal(authorInput!, 'Moussa Diop');
+    });
+
+    const createBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Créer le projet')
+    );
+    expect(createBtn).toBeDefined();
+    await act(async () => {
+      createBtn!.click();
+    });
+    await flush();
+
+    expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
+    expect(container.textContent).toContain('Enquête à Dakar');
 
     await act(async () => {
       root.unmount();

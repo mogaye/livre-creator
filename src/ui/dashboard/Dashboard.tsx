@@ -401,15 +401,6 @@ export const Dashboard: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-3.5 py-2 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Importer
-            </button>
-
-            <button
-              type="button"
               onClick={() => {
                 setInitialCategory('all');
                 setShowNewModal(true);
@@ -527,7 +518,7 @@ export const Dashboard: React.FC = () => {
             <div>
               <h2 className="text-lg sm:text-xl font-bold tracking-tight">Démarrer une création</h2>
               <p className="text-xs text-[var(--bs-muted)] mt-0.5">
-                {BOOK_TYPES_CATALOG.length} types de livres pris en charge dans votre studio éditorial.
+                Types de livres pris en charge dans votre studio éditorial.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -554,7 +545,7 @@ export const Dashboard: React.FC = () => {
           </div>
 
           <div
-            aria-label="Liste défilante horizontale des 500 types de livres"
+            aria-label="Liste défilante horizontale des types de livres"
             className="py-4 overflow-hidden bs-marquee-mask pointer-events-none select-none"
           >
             <div className="bs-marquee-track-left">
