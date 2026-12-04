@@ -800,7 +800,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       onClick={() => openDidacticModal(selectedElement.calloutData!.variant, false)}
                       className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-medium text-blue-600 bg-[var(--bs-surface)] transition"
                     >
-                      Ouvrir la galerie des 10 modèles…
+                      Ouvrir la galerie des modèles…
                     </button>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">

@@ -907,7 +907,7 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
                   }}
                   className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[10.5px]"
                 >
-                  <option value="">Choisir parmi les {THEMES.length} thèmes…</option>
+                  <option value="">Choisir un thème…</option>
                   {THEMES.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}

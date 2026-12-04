@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignJustify,
@@ -65,21 +65,23 @@ import type {
   CalloutVariant,
   CanvasElement,
   ChartType,
+  CustomComponentInstanceData,
   FlowBlock,
   ImageFramePreset,
   PageFormatKey,
+  PinnedExternalSlot,
   ShapeKind,
   TablePreset,
   TextAlign,
   TextRun,
   WrapMode,
 } from '../../core/model/types';
-import { CALLOUT_PRESETS, createId, type DidacticCategoryId } from '../../core/model/defaults';
+import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { getModelsForCalloutVariant } from '../../core/editorial/didacticCatalog';
 import {
-  DIDACTIC_CATEGORIES,
-  getModelsForCalloutVariant,
-  getVariantCategory,
-} from '../../core/editorial/didacticCatalog';
+  loadEditorialLibraryState,
+  loadPinnedSlotsForCategory,
+} from '../../core/storage/editorialLibraryStorage';
 import {
   EDITORIAL_FONTS,
   filterEditorialFonts,
@@ -254,8 +256,9 @@ export const SideToolPanel: React.FC = () => {
   const [fontFilter, setFontFilter] = useState('');
   const [fontCategory, setFontCategory] = useState<FontCategory | 'all'>('all');
   const [insertCalloutInline, setInsertCalloutInline] = useState(false);
-  const [calloutCategory, setCalloutCategory] = useState<DidacticCategoryId | 'all'>('all');
-  const [calloutSearch, setCalloutSearch] = useState('');
+  const [pinnedSlots, setPinnedSlots] = useState<PinnedExternalSlot[]>(() =>
+    loadPinnedSlotsForCategory(doc.category)
+  );
   const [showNewChapterForm, setShowNewChapterForm] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('Nouveau Chapitre');
   const [iconSearch, setIconSearch] = useState('');
@@ -264,6 +267,16 @@ export const SideToolPanel: React.FC = () => {
   const [iconSizeMm, setIconSizeMm] = useState(10);
   const [iconPage, setIconPage] = useState(0);
   const [themeScope, setThemeScope] = useState<'book' | 'chapter' | 'page' | 'component'>('book');
+
+  useEffect(() => {
+    setPinnedSlots(loadPinnedSlotsForCategory(doc.category));
+  }, [doc.category]);
+
+  useEffect(() => {
+    const syncPinned = () => setPinnedSlots(loadPinnedSlotsForCategory(doc.category));
+    window.addEventListener('bs-editorial-library-changed', syncPinned);
+    return () => window.removeEventListener('bs-editorial-library-changed', syncPinned);
+  }, [doc.category]);
 
   const ICONS_PER_PAGE = 48;
   const filteredIcons = useMemo(() => filterIcons(iconSearch, iconCategory), [iconSearch, iconCategory]);
@@ -380,11 +393,86 @@ export const SideToolPanel: React.FC = () => {
     addCanvasElement(el, `Insertion icône ${displayName}`);
   };
 
-  const insertCalloutElement = (variant: CalloutVariant) => {
+  const insertPinnedSlotElement = (slot: PinnedExternalSlot) => {
+    if (slot.customComponentId) {
+      const lib = loadEditorialLibraryState();
+      const customComp = lib.customComponents.find((c) => c.id === slot.customComponentId);
+      if (customComp) {
+        const titleLabel = slot.label || customComp.name;
+        const accent = slot.accentColor || customComp.accentColor || '#4F46E5';
+        const instanceData: CustomComponentInstanceData = {
+          definitionId: customComp.id,
+          name: titleLabel,
+          bgColor: customComp.bgColor,
+          borderColor: customComp.borderColor,
+          borderWidthPx: slot.borderless ? 0 : customComp.borderWidthPx,
+          borderRadiusPx: customComp.borderRadiusPx,
+          accentColor: accent,
+          elements: customComp.elements.map((el) => ({ ...el })),
+          fieldValues: {},
+        };
+
+        if (insertCalloutInline) {
+          insertBlockAfter(
+            selectedBlock?.id ?? null,
+            {
+              id: createId('blk'),
+              sectionId: activeSection.id,
+              chapterId: selectedBlock?.chapterId,
+              type: 'callout',
+              styleId: 'callout',
+              runs: [{ text: titleLabel }],
+              callout: {
+                variant: 'memo',
+                title: titleLabel,
+                color: accent,
+                stylePreset: slot.stylePreset,
+                fontSizePt: 10,
+                borderless: slot.borderless,
+                componentId: customComp.id,
+                familyId: customComp.familyId,
+                customComponentData: instanceData,
+                styleOverrides: { primaryColor: accent, ...slot.styleOverrides },
+              },
+            },
+            `Bloc ${titleLabel}`
+          );
+          return;
+        }
+        const newId = createId('cmp');
+        addCanvasElement(
+          {
+            id: newId,
+            pageIndex: activePageIndex,
+            pageId: activePage?.id ?? 'page-1',
+            type: 'custom-component',
+            layerName: titleLabel,
+            xMm: 24 + (pageElemCount % 3) * 6,
+            yMm: 45 + (pageElemCount % 5) * 18,
+            widthMm: Math.max(40, Math.min(180, customComp.widthMm || 140)),
+            heightMm: Math.max(20, Math.min(200, customComp.heightMm || 52)),
+            rotationDeg: 0,
+            zIndex: doc.elements.length + 1,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            wrapMode: 'top-bottom',
+            anchorType: 'page',
+            customComponentData: instanceData,
+          },
+          `Création ${titleLabel}`
+        );
+        return;
+      }
+    }
+
+    const variant = slot.variant;
     const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
-    const customLabel = (!showAllTools && bookProfile.calloutLabelOverrides[variant]) || preset.label;
+    const customLabel = slot.label || (!showAllTools && bookProfile.calloutLabelOverrides[variant]) || preset.label;
     const firstModel = getModelsForCalloutVariant(variant, customLabel)[0];
-    const starterStyle = firstModel?.stylePreset ?? 'accent-left';
+    const starterStyle = slot.stylePreset || firstModel?.stylePreset || 'accent-left';
+    const accent = slot.accentColor || preset.defaultColor;
+    const borderless = slot.borderless ?? true;
 
     if (insertCalloutInline) {
       insertBlockAfter(
@@ -396,7 +484,16 @@ export const SideToolPanel: React.FC = () => {
           type: 'callout',
           styleId: 'callout',
           runs: [{ text: '' }],
-          callout: { variant, title: customLabel, stylePreset: starterStyle, fontSizePt: 10, borderless: true },
+          callout: {
+            variant,
+            title: customLabel,
+            color: accent,
+            stylePreset: starterStyle,
+            fontSizePt: 10,
+            borderless,
+            componentId: slot.componentId,
+            styleOverrides: slot.styleOverrides,
+          },
         },
         `Bloc ${customLabel}`
       );
@@ -421,14 +518,17 @@ export const SideToolPanel: React.FC = () => {
         visible: true,
         wrapMode: 'top-bottom',
         anchorType: 'page',
-        strokeColor: 'transparent',
-        strokeWidthPt: 0,
+        strokeColor: borderless ? 'transparent' : accent,
+        strokeWidthPt: borderless ? 0 : 1.5,
         calloutData: {
           variant,
           title: customLabel,
           runs: [{ text: '' }],
+          color: accent,
           stylePreset: starterStyle,
           fontSizePt: 10,
+          componentId: slot.componentId,
+          styleOverrides: slot.styleOverrides,
         },
       },
       `Encadré libre ${customLabel}`
@@ -696,7 +796,7 @@ export const SideToolPanel: React.FC = () => {
           title={
             showAllTools
               ? `Revenir à l’interface adaptée (${bookProfile.workspaceLabel})`
-              : 'Afficher les 14 onglets complets pour tous types de livres'
+              : 'Afficher tous les onglets complets pour tous types de livres'
           }
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition ${
             showAllTools
@@ -705,7 +805,7 @@ export const SideToolPanel: React.FC = () => {
           }`}
         >
           <SlidersHorizontal className="w-3 h-3 shrink-0" />
-          <span>{showAllTools ? 'Interface adaptée' : 'Tous les outils (14)'}</span>
+          <span>{showAllTools ? 'Interface adaptée' : 'Tous les outils'}</span>
         </button>
       </div>
 
@@ -1517,151 +1617,81 @@ export const SideToolPanel: React.FC = () => {
             </SideSection>
           )}
 
-          {visibleCallouts.length > 0 && (
-            <SideSection title={showAllTools ? 'Tous les encadrés' : bookProfile.calloutSectionTitle}>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={insertCalloutInline}
-                    onChange={(e) => setInsertCalloutInline(e.target.checked)}
-                  />
-                  Ancrer dans le flux texte (sinon libre &amp; déplaçable)
-                </label>
+          <SideSection
+            title={
+              visibleCallouts.length > 0
+                ? showAllTools
+                  ? 'Tous les encadrés'
+                  : bookProfile.calloutSectionTitle
+                : 'Raccourcis éditoriaux'
+            }
+          >
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-[11px] text-[var(--bs-muted)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={insertCalloutInline}
+                  onChange={(e) => setInsertCalloutInline(e.target.checked)}
+                />
+                Ancrer dans le flux texte (sinon libre &amp; déplaçable)
+              </label>
 
-                <button
-                  type="button"
-                  onClick={() => openDidacticModal(visibleCallouts[0], insertCalloutInline)}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
-                >
-                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>Bibliothèque universelle (1 000 modèles)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openWorkshopModal(null)}
-                  className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
-                >
-                  <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>Atelier de création éditoriale</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => openDidacticModal(pinnedSlots[0]?.variant ?? visibleCallouts[0] ?? 'citation', insertCalloutInline)}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>Bibliothèque universelle · Page Concept</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openWorkshopModal(null)}
+                className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
+              >
+                <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>Atelier de création éditoriale</span>
+              </button>
 
-                <div className="space-y-1.5">
-                  <select
-                    aria-label="Catégorie de blocs didactiques"
-                    value={calloutCategory}
-                    onChange={(e) => setCalloutCategory(e.target.value as DidacticCategoryId | 'all')}
-                    className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none"
+              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                {pinnedSlots.map((slot) => (
+                  <div
+                    key={slot.id}
+                    className="min-w-0 flex items-stretch rounded-lg border border-[var(--bs-border)]/75 bg-[var(--bs-surface)] hover:border-blue-500 overflow-hidden transition"
                   >
-                    <option value="all">Toutes les familles ({visibleCallouts.length})</option>
-                    {DIDACTIC_CATEGORIES.map((cat) => {
-                      const count = visibleCallouts.filter((v) => getVariantCategory(v) === cat.id).length;
-                      if (count === 0) return null;
-                      return (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.label} ({count})
-                        </option>
-                      );
-                    })}
-                  </select>
-
-                  <input
-                    type="search"
-                    value={calloutSearch}
-                    onChange={(e) => setCalloutSearch(e.target.value)}
-                    placeholder="Filtrer un bloc (théorème, QCM…)"
-                    aria-label="Filtrer les blocs didactiques"
-                    className="w-full px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div className="max-h-60 overflow-y-auto pr-1 space-y-2.5 rounded-lg border border-[var(--bs-border)]/70 bg-[var(--bs-surface-alt)]/30 p-1.5">
-                  {DIDACTIC_CATEGORIES.filter(
-                    (cat) => calloutCategory === 'all' || cat.id === calloutCategory
-                  ).map((cat) => {
-                    const q = calloutSearch.trim().toLowerCase();
-                    const catItems = visibleCallouts.filter((v) => {
-                      if (getVariantCategory(v) !== cat.id) return false;
-                      if (!q) return true;
-                      const lbl = (
-                        (!showAllTools && bookProfile.calloutLabelOverrides[v]) ||
-                        CALLOUT_PRESETS[v].label
-                      ).toLowerCase();
-                      return lbl.includes(q) || v.includes(q);
-                    });
-                    if (catItems.length === 0) return null;
-
-                    return (
-                      <div key={cat.id} className="space-y-1">
-                        <div className="px-1 text-[9.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center justify-between border-b border-[var(--bs-border)]/60 pb-0.5">
-                          <span className="truncate">{cat.shortLabel}</span>
-                          <span className="tabular-nums">{catItems.length}</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                          {catItems.map((v) => {
-                            const label =
-                              (!showAllTools && bookProfile.calloutLabelOverrides[v]) ||
-                              CALLOUT_PRESETS[v].label;
-                            return (
-                              <div
-                                key={v}
-                                className="min-w-0 flex items-stretch rounded-lg border border-[var(--bs-border)]/75 bg-[var(--bs-surface)] hover:border-blue-500 overflow-hidden transition"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openDidacticModal(v, insertCalloutInline)}
-                                  title={`${label} — Voir les 10 modèles`}
-                                  className="flex-1 min-w-0 px-2 py-1.5 text-[11px] font-medium text-[var(--bs-text)] flex items-center gap-1.5 text-left hover:bg-[var(--bs-surface-alt)]/70 transition"
-                                >
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: CALLOUT_PRESETS[v].defaultColor }}
-                                  />
-                                  <span className="truncate">{label}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => insertCalloutElement(v)}
-                                  title={`Insertion rapide : ${label}`}
-                                  aria-label={`Insertion rapide ${label}`}
-                                  className="px-1.5 border-l border-[var(--bs-border)]/60 text-[var(--bs-muted)] hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center shrink-0 transition"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => openDidacticModal(slot.variant, insertCalloutInline)}
+                      title={`${slot.label} — Ouvrir la page Concept`}
+                      className="flex-1 min-w-0 px-2 py-1.5 text-left hover:bg-[var(--bs-surface-alt)]/70 transition flex items-start gap-1.5"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0 mt-1"
+                        style={{ backgroundColor: slot.accentColor }}
+                      />
+                      <span className="min-w-0 flex-1 block">
+                        <span className="block truncate text-[11px] font-medium text-[var(--bs-text)] leading-tight">
+                          {slot.label}
+                        </span>
+                        <span className="block truncate text-[9px] text-[var(--bs-muted)] leading-tight mt-0.5">
+                          {slot.familyLabel}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertPinnedSlotElement(slot)}
+                      title={`Insertion rapide : ${slot.label}`}
+                      aria-label={`Insertion rapide ${slot.label}`}
+                      className="px-1.5 border-l border-[var(--bs-border)]/60 text-[var(--bs-muted)] hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center shrink-0 transition"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
-            </SideSection>
-          )}
-
-          {visibleCallouts.length === 0 && (
-            <SideSection title="Bibliothèque universelle & Atelier">
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => openDidacticModal('citation', insertCalloutInline)}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
-                >
-                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>Bibliothèque universelle (1 000 modèles)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openWorkshopModal(null)}
-                  className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
-                >
-                  <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>Atelier de création éditoriale</span>
-                </button>
-              </div>
-            </SideSection>
-          )}
+            </div>
+          </SideSection>
 
           <SideSection title="Modèles de pages">
             <div className="space-y-1.5">
@@ -1875,7 +1905,7 @@ export const SideToolPanel: React.FC = () => {
       {/* 4. CONCEPTION */}
       {activeRibbonTab === 'conception' && (
         <>
-          <SideSection title="20 Thèmes graphiques">
+          <SideSection title="Thèmes graphiques">
             <div
               role="group"
               aria-label="Portée d'application du thème"

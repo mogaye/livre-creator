@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Bookmark,
   Check,
   ChevronDown,
@@ -11,7 +13,9 @@ import {
   Layers,
   LayoutGrid,
   Pencil,
+  Pin,
   Plus,
+  RotateCcw,
   Search,
   Sliders,
   Sparkles,
@@ -22,13 +26,16 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  CalloutStylePreset,
   CustomComponentInstanceData,
   CustomEditorialComponentDef,
   EditorialFamilyId,
   EditorialStyleOverrides,
+  PinnedExternalSlot,
   SavedUserModelPreset,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS, createId } from '../../core/model/defaults';
+import { CALLOUT_STYLE_PRESETS } from '../../core/editorial/didacticCatalog';
 import {
   ALL_EDITORIAL_MODELS_1000,
   BOOK_GENRE_OPTIONS,
@@ -54,11 +61,17 @@ import {
   exportEditorialPackJson,
   importEditorialPackJson,
   loadEditorialLibraryState,
+  loadPinnedSlotsForCategory,
+  movePinnedSlot,
   recordModelUsageInLibrary,
   renameUserModelPreset,
+  replacePinnedSlotWithComponent,
+  replacePinnedSlotWithCustomComponent,
+  resetPinnedSlotsForCategory,
   saveCustomComponentDef,
   saveUserModelPreset,
   toggleFavoriteInLibrary,
+  updatePinnedSlot,
   type EditorialLibraryState,
 } from '../../core/storage/editorialLibraryStorage';
 import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
@@ -164,11 +177,19 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const [graphicColor, setGraphicColor] = useState<string>('#2563EB');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
+  // Raccourcis affichés dehors (sélection active personnalisable)
+  const [pinnedSlots, setPinnedSlots] = useState<PinnedExternalSlot[]>(() =>
+    loadPinnedSlotsForCategory(doc.category)
+  );
+  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [dockExpanded, setDockExpanded] = useState<boolean>(true);
+
   // Remplissage dynamique pour composant personnalisé
   const [pendingCustomComp, setPendingCustomComp] = useState<CustomEditorialComponentDef | null>(null);
   const [pendingFieldValues, setPendingFieldValues] = useState<Record<string, string>>({});
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSlot = pinnedSlots[selectedSlotIdx] ?? pinnedSlots[0];
 
   const selectedComponent = useMemo(
     () => getComponentById(selectedComponentId),
@@ -692,6 +713,39 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     onClose();
   };
 
+  const handlePinComponentToSelectedSlot = (
+    comp: EditorialComponentDef,
+    overrides?: Partial<PinnedExternalSlot>
+  ) => {
+    const next = replacePinnedSlotWithComponent(doc.category, selectedSlotIdx, comp, overrides);
+    setPinnedSlots(next);
+    showToast(`« ${overrides?.label || comp.name} » placé dans l’accès rapide`);
+  };
+
+  const handlePinModelToSelectedSlot = (model: EditorialModelVariant, useDraft: boolean) => {
+    const mergedOverrides = buildMergedOverrides(model, useDraft);
+    const titleToPin =
+      (useDraft && customTitle.trim()) ||
+      (selectedComponent.id === model.componentId && customTitle.trim()) ||
+      selectedComponent.name;
+    const next = replacePinnedSlotWithComponent(doc.category, selectedSlotIdx, selectedComponent, {
+      label: titleToPin,
+      accentColor: mergedOverrides.primaryColor || customAccentColor || model.accentColor,
+      stylePreset: model.stylePreset,
+      borderless: !withBorder,
+      defaultBody: (useDraft && customBody.trim()) || model.starterText,
+      styleOverrides: mergedOverrides,
+    });
+    setPinnedSlots(next);
+    showToast(`Style « ${model.name} » épinglé dehors`);
+  };
+
+  const handlePinCustomCompToSelectedSlot = (comp: CustomEditorialComponentDef) => {
+    const next = replacePinnedSlotWithCustomComponent(doc.category, selectedSlotIdx, comp);
+    setPinnedSlots(next);
+    showToast(`Création « ${comp.name} » placée dehors`);
+  };
+
   const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -713,17 +767,17 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const selectedFamilyMeta = EDITORIAL_FAMILIES.find((f) => f.id === selectedComponent.familyId);
   const SelectedCompIcon = getLucideIconComponent(selectedComponent.icon);
 
-  const navItems: { id: LibraryNavView; label: string; badge?: number }[] = [
-    { id: 'families', label: 'Toutes les familles', badge: EDITORIAL_COMPONENTS_100.length },
-    { id: 'all-components', label: 'Tous les composants', badge: EDITORIAL_COMPONENTS_100.length },
-    { id: 'recommended', label: 'Recommandés', badge: intelligentSuggestions.length },
-    { id: 'recent', label: 'Récemment utilisés', badge: recentModels.length },
-    { id: 'favorites', label: 'Favoris', badge: favoriteModels.length },
-    { id: 'my-models', label: 'Mes modèles', badge: libState.savedModels.length },
-    { id: 'my-creations', label: 'Mes créations', badge: libState.customComponents.length },
-    { id: 'imported', label: 'Importés', badge: importedModels.length + importedComponents.length },
-    { id: 'new', label: 'Nouveautés', badge: EDITORIAL_COMPONENTS_100.filter((c) => c.isNew).length },
-    { id: 'graphic-elements', label: 'Éléments graphiques', badge: GRAPHIC_SUB_LIBRARY.length },
+  const navItems: { id: LibraryNavView; label: string }[] = [
+    { id: 'families', label: 'Toutes les familles' },
+    { id: 'all-components', label: 'Tous les composants' },
+    { id: 'recommended', label: 'Recommandés' },
+    { id: 'recent', label: 'Récemment utilisés' },
+    { id: 'favorites', label: 'Favoris' },
+    { id: 'my-models', label: 'Mes modèles' },
+    { id: 'my-creations', label: 'Mes créations' },
+    { id: 'imported', label: 'Importés' },
+    { id: 'new', label: 'Nouveautés' },
+    { id: 'graphic-elements', label: 'Éléments graphiques' },
   ];
 
   const isStandardModelsGrid =
@@ -731,7 +785,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-3 md:p-4"
+      className="no-print fixed inset-0 z-50 bg-[var(--bs-surface)] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Galerie des blocs didactiques et modèles"
@@ -744,17 +798,27 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         className="hidden"
       />
 
-      <div className="bs-win-card rounded-2xl w-full max-w-6xl h-[90vh] max-h-[840px] flex flex-col overflow-hidden">
-        {/* Barre supérieure */}
-        <div className="px-4 py-3 border-b border-[var(--bs-border)] bs-win-header flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-2">
-              <LayoutGrid className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>Bibliothèque de blocs éditoriaux</span>
-            </h2>
-            <p className="text-[11px] text-[var(--bs-muted)] mt-0.5">
-              100 composants · 10 familles · 1 000 modèles graphiques · {bookProfile.calloutSectionTitle || 'Édition universelle'}
-            </p>
+      <div className="w-full h-full flex flex-col overflow-hidden">
+        {/* Barre supérieure pleine page */}
+        <div className="px-5 py-3 border-b border-[var(--bs-border)] bs-win-header flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-xs font-medium flex items-center gap-1.5 text-[var(--bs-text)] shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Retour à l’éditeur</span>
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>Concept &amp; Bibliothèque éditoriale</span>
+              </h2>
+              <p className="text-[11px] text-[var(--bs-muted)] mt-0.5 truncate">
+                Choisissez vos blocs affichés dehors dans le panneau d’insertion et personnalisez-les librement · {bookProfile.calloutSectionTitle || 'Édition universelle'}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -828,8 +892,167 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
           </div>
         </div>
 
-        {/* Barre de recherche & accès rapides */}
-        <div className="px-4 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 flex flex-wrap items-center gap-2 shrink-0">
+        {/* Zone dédiée : Sélection affichée dehors (personnalisable & remplaçable à volonté) */}
+        <section
+          aria-label="Sélection affichée dehors"
+          className="px-5 py-2.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/55 shrink-0 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Pin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="text-xs font-bold text-[var(--bs-text)]">
+                Blocs présents dehors (accès rapide)
+              </span>
+              <span className="text-[11px] text-[var(--bs-muted)] hidden md:inline">
+                Sélectionnez un emplacement pour le personnaliser ou le remplacer ci-dessous.
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const reset = resetPinnedSlotsForCategory(doc.category);
+                  setPinnedSlots(reset);
+                  setSelectedSlotIdx(0);
+                  showToast('Sélection rapide réinitialisée');
+                }}
+                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[10.5px] font-medium flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Réinitialiser</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDockExpanded((v) => !v)}
+                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10.5px] font-medium"
+              >
+                {dockExpanded ? 'Réduire' : 'Personnaliser la sélection'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5">
+            {pinnedSlots.map((slot, idx) => {
+              const isSelectedSlot = idx === selectedSlotIdx;
+              return (
+                <button
+                  key={`${slot.id}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSlotIdx(idx);
+                    if (!slot.customComponentId) {
+                      const comp = EDITORIAL_COMPONENTS_100.find((c) => c.id === slot.componentId);
+                      if (comp) handleSelectComponent(comp);
+                    }
+                  }}
+                  aria-label={`Emplacement externe ${slot.label}`}
+                  className={`px-2 py-1.5 rounded-xl border text-left transition flex items-center gap-1.5 min-w-0 ${
+                    isSelectedSlot
+                      ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 ring-1 ring-blue-500/40 font-semibold'
+                      : 'border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-400'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: slot.accentColor }}
+                  />
+                  <span className="text-[11px] truncate text-[var(--bs-text)]">{slot.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {dockExpanded && activeSlot && (
+            <div className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="text-[10.5px] font-semibold text-blue-600 shrink-0">
+                Emplacement actif :
+              </span>
+              <input
+                type="text"
+                aria-label="Nom affiché dehors"
+                value={activeSlot.label}
+                onChange={(e) =>
+                  setPinnedSlots(updatePinnedSlot(doc.category, selectedSlotIdx, { label: e.target.value }))
+                }
+                placeholder="Nom du raccourci…"
+                className="w-40 px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] font-medium outline-none"
+              />
+              <label className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                <span className="text-[var(--bs-muted)]">Couleur</span>
+                <input
+                  type="color"
+                  aria-label="Couleur du raccourci externe"
+                  value={activeSlot.accentColor}
+                  onChange={(e) =>
+                    setPinnedSlots(
+                      updatePinnedSlot(doc.category, selectedSlotIdx, { accentColor: e.target.value })
+                    )
+                  }
+                  className="w-5 h-4 border-0 bg-transparent cursor-pointer"
+                />
+              </label>
+              <select
+                aria-label="Style du raccourci externe"
+                value={activeSlot.stylePreset}
+                onChange={(e) =>
+                  setPinnedSlots(
+                    updatePinnedSlot(doc.category, selectedSlotIdx, {
+                      stylePreset: e.target.value as CalloutStylePreset,
+                    })
+                  )
+                }
+                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+              >
+                {CALLOUT_STYLE_PRESETS.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.label}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--bs-border)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!activeSlot.borderless}
+                  onChange={(e) =>
+                    setPinnedSlots(
+                      updatePinnedSlot(doc.category, selectedSlotIdx, { borderless: !e.target.checked })
+                    )
+                  }
+                />
+                <span>Contour</span>
+              </label>
+              <div className="flex items-center gap-1 ml-auto">
+                <button
+                  type="button"
+                  disabled={selectedSlotIdx === 0}
+                  onClick={() => {
+                    setPinnedSlots(movePinnedSlot(doc.category, selectedSlotIdx, 'left'));
+                    setSelectedSlotIdx((i) => Math.max(0, i - 1));
+                  }}
+                  title="Déplacer vers la gauche"
+                  className="p-1 rounded-lg border border-[var(--bs-border)] disabled:opacity-35"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedSlotIdx >= pinnedSlots.length - 1}
+                  onClick={() => {
+                    setPinnedSlots(movePinnedSlot(doc.category, selectedSlotIdx, 'right'));
+                    setSelectedSlotIdx((i) => Math.min(pinnedSlots.length - 1, i + 1));
+                  }}
+                  title="Déplacer vers la droite"
+                  className="p-1 rounded-lg border border-[var(--bs-border)] disabled:opacity-35"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Barre de recherche & filtres */}
+        <div className="px-5 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 flex flex-wrap items-center gap-2 shrink-0">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-[var(--bs-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -849,7 +1072,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               onChange={(e) => setGenreFilter(e.target.value as BookGenreKey | 'all')}
               className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
-              <option value="all">Tous genres (23)</option>
+              <option value="all">Tous les genres</option>
               {BOOK_GENRE_OPTIONS.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.label} {g.id === detectedGenre ? '★' : ''}
@@ -865,7 +1088,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               }
               className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
-              <option value="all">Tous styles</option>
+              <option value="all">Tous les styles</option>
               <option value="minimaliste">Minimaliste</option>
               <option value="academique">Académique</option>
               <option value="professionnel">Professionnel</option>
@@ -911,7 +1134,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         </div>
 
         {importFeedback && (
-          <div className="px-4 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+          <div className="px-5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
             <span>{importFeedback}</span>
             <button type="button" onClick={() => setImportFeedback(null)} className="font-bold px-1">
               ✕
@@ -920,7 +1143,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         )}
 
         {/* Corps principal : Sidebar gauche + Zone centrale */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[276px_1fr] overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[268px_1fr] overflow-hidden">
           {/* Colonne gauche */}
           <div className="border-b md:border-b-0 md:border-r border-[var(--bs-border)] flex flex-col min-h-0 bg-[var(--bs-surface-alt)]/30">
             {/* Sections de navigation */}
@@ -939,21 +1162,12 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     }`}
                   >
                     <span className="truncate">{item.label}</span>
-                    {item.badge !== undefined && (
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-[var(--bs-surface-alt)] text-[var(--bs-muted)]'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Liste des 10 familles & 100 composants */}
+            {/* Filtre familles */}
             <div className="p-2 border-b border-[var(--bs-border)] shrink-0">
               <select
                 aria-label="Filtrer par famille de blocs"
@@ -967,10 +1181,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 }}
                 className="w-full text-[11px] px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[var(--bs-text)] outline-none"
               >
-                <option value="all">Toutes les familles (100 composants)</option>
+                <option value="all">Toutes les familles</option>
                 {EDITORIAL_FAMILIES.map((fam) => (
                   <option key={fam.id} value={fam.id}>
-                    {fam.number}. {fam.shortName}
+                    {fam.shortName}
                   </option>
                 ))}
               </select>
@@ -991,19 +1205,14 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         key={comp.id}
                         type="button"
                         onClick={() => handleSelectComponent(comp)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] flex items-center justify-between gap-2 transition ${
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] flex items-center gap-2 transition ${
                           isActive
                             ? 'bg-blue-600 text-white font-semibold'
                             : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
                         }`}
                       >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <IconC className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? '#FFFFFF' : comp.accentColor }} />
-                          <span className="truncate">{comp.name}</span>
-                        </span>
-                        <span className={`text-[10px] tabular-nums shrink-0 ${isActive ? 'text-blue-100' : 'text-[var(--bs-muted)]'}`}>
-                          10 mod.
-                        </span>
+                        <IconC className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? '#FFFFFF' : comp.accentColor }} />
+                        <span className="truncate">{comp.name}</span>
                       </button>
                     );
                   })}
@@ -1022,14 +1231,11 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       <button
                         type="button"
                         onClick={() => toggleFamilyExpand(fam.id)}
-                        className="w-full px-1.5 py-1 rounded-lg hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center justify-between gap-1"
+                        className="w-full px-1.5 py-1 rounded-lg hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center gap-1.5"
                       >
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: fam.color }} />
-                          <span className="truncate">{fam.shortName}</span>
-                        </span>
-                        <span className="tabular-nums opacity-75 shrink-0">{famComps.length}</span>
+                        {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: fam.color }} />
+                        <span className="truncate">{fam.shortName}</span>
                       </button>
 
                       {isOpen && (
@@ -1042,26 +1248,17 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 key={comp.id}
                                 type="button"
                                 onClick={() => handleSelectComponent(comp)}
-                                className={`w-full text-left px-2 py-1.5 rounded-xl text-[11.5px] flex items-center justify-between gap-1.5 transition ${
+                                className={`w-full text-left px-2 py-1.5 rounded-xl text-[11.5px] flex items-center gap-1.5 transition ${
                                   isActive
                                     ? 'bg-blue-600 text-white shadow-2xs font-semibold'
                                     : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)] border border-transparent hover:border-[var(--bs-border)]'
                                 }`}
                               >
-                                <span className="flex items-center gap-1.5 min-w-0">
-                                  <IconC
-                                    className="w-3.5 h-3.5 shrink-0"
-                                    style={{ color: isActive ? '#FFFFFF' : comp.accentColor }}
-                                  />
-                                  <span className="truncate">{comp.name}</span>
-                                </span>
-                                <span
-                                  className={`text-[10px] tabular-nums shrink-0 ${
-                                    isActive ? 'text-blue-100' : 'text-[var(--bs-muted)]'
-                                  }`}
-                                >
-                                  10 mod.
-                                </span>
+                                <IconC
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  style={{ color: isActive ? '#FFFFFF' : comp.accentColor }}
+                                />
+                                <span className="truncate">{comp.name}</span>
                               </button>
                             );
                           })}
@@ -1140,20 +1337,29 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         className="w-5 h-5 border-0 bg-transparent cursor-pointer"
                       />
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setPreCustomizeOpen((v) => !v)}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 transition ${
-                        preCustomizeOpen
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'border-[var(--bs-border)] hover:border-blue-500'
-                      }`}
-                    >
-                      <Sliders className="w-3.5 h-3.5" />
-                      <span>Personnaliser</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePinComponentToSelectedSlot(selectedComponent)}
+                        aria-label="Afficher ce bloc dehors"
+                        className="px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold flex items-center gap-1 transition"
+                      >
+                        <Pin className="w-3.5 h-3.5" />
+                        <span>Afficher dehors</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreCustomizeOpen((v) => !v)}
+                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 transition ${
+                          preCustomizeOpen
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'border-[var(--bs-border)] hover:border-blue-500'
+                        }`}
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>Personnaliser</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
                   {preCustomizeOpen && highlightedModel && (
@@ -1202,7 +1408,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-[var(--bs-text)] truncate">
-                                {model.modelIndex}. {model.name}
+                                {model.name}
                               </div>
                               <div className="text-[10.5px] text-[var(--bs-muted)] truncate">
                                 {model.styleLabel}
@@ -1283,6 +1489,18 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                handlePinModelToSelectedSlot(model, isHighlighted);
+                              }}
+                              title="Épingler ce style dehors"
+                              aria-label={`Épingler ${model.name} dehors`}
+                              className="p-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setSelectedModelId(model.id);
                                 setPreCustomizeOpen(true);
                               }}
@@ -1358,7 +1576,15 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             onClick={() => handleSelectComponent(component)}
                             className="flex-1 py-1.5 px-2.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-semibold"
                           >
-                            Voir les 10 modèles
+                            Voir les modèles
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePinComponentToSelectedSlot(component)}
+                            title="Afficher dehors"
+                            className="py-1.5 px-2 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-[11px]"
+                          >
+                            <Pin className="w-3.5 h-3.5" />
                           </button>
                           {firstModel && (
                             <button
@@ -1453,7 +1679,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       {navView === 'imported' ? 'Modèles et créations importés' : 'Mes modèles enregistrés'}
                     </h3>
                     <p className="text-[11px] text-[var(--bs-muted)]">
-                      Vos modèles personnalisés sont sauvegardés sans modifier les 1 000 modèles officiels.
+                      Vos modèles personnalisés sont sauvegardés sans modifier les modèles de référence.
                     </p>
                   </div>
                 </div>
@@ -1604,7 +1830,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   <div>
                     <h3 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-2">
                       <Bookmark className="w-4 h-4 text-indigo-600" />
-                      Mes créations personnalisées ({libState.customComponents.length})
+                      Mes créations personnalisées
                     </h3>
                     <p className="text-[11px] text-[var(--bs-muted)]">
                       Composants conçus dans l’Atelier de création éditoriale, réutilisables et dotés de champs libres.
@@ -1672,8 +1898,8 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               <div className="min-w-0">
                                 <div className="text-xs font-bold truncate">{comp.name}</div>
                                 <div className="text-[10.5px] text-[var(--bs-muted)] truncate">
-                                  {fam?.name || 'Mes créations'} · {comp.elements.length} élém.
-                                  {dynCount > 0 ? ` · ${dynCount} champ(s)` : ''}
+                                  {fam?.name || 'Mes créations'}
+                                  {dynCount > 0 ? ' · Avec champs libres' : ''}
                                 </div>
                               </div>
                               <div className="flex items-center gap-0.5 shrink-0">
@@ -1746,14 +1972,24 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               />
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => handleRequestInsertCustomComponent(comp)}
-                              className="w-full py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Insérer sur la page</span>
-                            </button>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleRequestInsertCustomComponent(comp)}
+                                className="flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Insérer sur la page</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePinCustomCompToSelectedSlot(comp)}
+                                title="Afficher cette création dehors"
+                                className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
+                              >
+                                <Pin className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -1858,7 +2094,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-[var(--bs-text)]">
-                      Éléments graphiques éditoriaux ({filteredGraphicAssets.length})
+                      Éléments graphiques éditoriaux
                     </h3>
                     <p className="text-[11px] text-[var(--bs-muted)]">
                       Formes, séparateurs, titrage, repères d’information et ornements à insérer librement.
@@ -1885,7 +2121,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
                     }`}
                   >
-                    Tous ({GRAPHIC_SUB_LIBRARY.length})
+                    Tous
                   </button>
                   {GRAPHIC_SUB_COLLECTIONS.map((col) => (
                     <button
@@ -1898,7 +2134,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                           : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
                       }`}
                     >
-                      {col.label} ({col.countLabel})
+                      {col.label}
                     </button>
                   ))}
                 </div>

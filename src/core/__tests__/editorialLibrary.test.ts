@@ -17,12 +17,17 @@ import {
   exportEditorialPackJson,
   importEditorialPackJson,
   loadEditorialLibraryState,
+  loadPinnedSlotsForCategory,
+  movePinnedSlot,
   recordModelUsageInLibrary,
   renameUserModelPreset,
   reorderCustomFamily,
+  replacePinnedSlotWithComponent,
+  resetPinnedSlotsForCategory,
   saveCustomComponentDef,
   saveUserModelPreset,
   toggleFavoriteInLibrary,
+  updatePinnedSlot,
   upsertCustomFamily,
 } from '../storage/editorialLibraryStorage';
 
@@ -152,5 +157,38 @@ describe('Universal Editorial Library Catalog & Storage', () => {
     expect(imported.importedModelsCount).toBe(1);
     expect(imported.importedComponentsCount).toBe(1);
     expect(loadEditorialLibraryState().savedModels[0].isImported).toBe(true);
+  });
+
+  it('manages the 10 customizable external slots per book category with replacement, reordering, and reset', () => {
+    const manualSlots = loadPinnedSlotsForCategory('manuels-pedagogiques');
+    expect(manualSlots).toHaveLength(10);
+    expect(manualSlots.some((s) => s.label === 'Théorème / Propriété')).toBe(true);
+    expect(manualSlots.some((s) => s.label === 'Activité / Atelier')).toBe(true);
+
+    const litSlots = loadPinnedSlotsForCategory('litterature');
+    expect(litSlots).toHaveLength(10);
+    expect(litSlots.some((s) => s.label === 'À retenir')).toBe(false);
+    expect(litSlots.some((s) => s.label === 'Citation simple')).toBe(true);
+
+    updatePinnedSlot('manuels-pedagogiques', 0, {
+      label: 'Cap sur l’objectif',
+      accentColor: '#059669',
+      borderless: false,
+    });
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[0].label).toBe('Cap sur l’objectif');
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[0].accentColor).toBe('#059669');
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[0].borderless).toBe(false);
+
+    const chronoComp = EDITORIAL_COMPONENTS_100.find((c) => c.id === 'C069')!;
+    replacePinnedSlotWithComponent('manuels-pedagogiques', 1, chronoComp);
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[1].componentId).toBe('C069');
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[1].label).toBe(chronoComp.name);
+
+    movePinnedSlot('manuels-pedagogiques', 0, 'right');
+    expect(loadPinnedSlotsForCategory('manuels-pedagogiques')[1].label).toBe('Cap sur l’objectif');
+
+    const reset = resetPinnedSlotsForCategory('manuels-pedagogiques');
+    expect(reset).toHaveLength(10);
+    expect(reset[0].label).toBe('Objectif pédagogique');
   });
 });

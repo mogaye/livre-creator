@@ -588,6 +588,20 @@ export interface SavedUserModelPreset {
   isImported?: boolean;
 }
 
+export interface PinnedExternalSlot {
+  id: string;
+  componentId: string;
+  variant: CalloutVariant;
+  label: string;
+  familyLabel: string;
+  accentColor: string;
+  stylePreset: CalloutStylePreset;
+  borderless: boolean;
+  defaultBody?: string;
+  styleOverrides?: EditorialStyleOverrides;
+  customComponentId?: string;
+}
+
 export interface CustomComponentInstanceData {
   definitionId: string;
   name: string;

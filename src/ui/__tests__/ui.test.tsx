@@ -1629,19 +1629,53 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     const gallery = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
     expect(gallery).not.toBeNull();
-    expect(gallery!.textContent).toContain('100 composants');
-    expect(gallery!.textContent).toContain('1 000 modèles');
+    expect(gallery!.className).toContain('fixed inset-0');
+    expect(gallery!.textContent).toContain('Blocs présents dehors (accès rapide)');
+    expect(gallery!.textContent).not.toContain('100 composants');
+    expect(gallery!.textContent).not.toContain('1 000 modèles');
+    expect(gallery!.textContent).not.toContain('10 mod.');
 
+    // Personnaliser un des 10 emplacements affichés dehors et vérifier sa mise à jour immédiate dans le panneau Insertion
+    const slotLabelInput = gallery!.querySelector('input[aria-label="Nom affiché dehors"]') as HTMLInputElement | null;
+    expect(slotLabelInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(slotLabelInput!, 'Cap Programme Perso');
+    });
+    await flush();
+
+    // Revenir à l'éditeur puis vérifier le raccourci personnalisé dehors, avant de rouvrir la page Concept
+    const backBtn = Array.from(gallery!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Retour à l’éditeur')
+    );
+    expect(backBtn).toBeDefined();
+    await act(async () => {
+      backBtn!.click();
+    });
+    await flush();
+
+    expect(container.querySelector('aside')?.textContent).toContain('Cap Programme Perso');
+    expect(container.querySelector('aside')?.textContent).not.toContain('1 000 modèles');
+
+    const reopenLibBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Bibliothèque universelle')
+    );
+    expect(reopenLibBtn).toBeDefined();
+    await act(async () => {
+      reopenLibBtn!.click();
+    });
+    await flush();
+
+    const galleryReopened = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
     // Pré-personnaliser et enregistrer comme nouveau modèle sans écraser les modèles officiels
-    const customizeBtn = gallery!.querySelector<HTMLButtonElement>('button[aria-label^="Personnaliser "]');
+    const customizeBtn = galleryReopened.querySelector<HTMLButtonElement>('button[aria-label^="Personnaliser "]');
     expect(customizeBtn).not.toBeNull();
     await act(async () => {
       customizeBtn!.click();
     });
     await flush();
-    expect(gallery!.textContent).toContain('Personnaliser avant insertion');
+    expect(galleryReopened.textContent).toContain('Personnaliser avant insertion');
 
-    const saveAsModelBtn = Array.from(gallery!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    const saveAsModelBtn = Array.from(galleryReopened.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Enregistrer comme nouveau modèle')
     );
     expect(saveAsModelBtn).toBeDefined();
@@ -1651,7 +1685,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
 
     // Vérifier Prévisualiser
-    const previewBtn = gallery!.querySelector<HTMLButtonElement>('button[aria-label^="Prévisualiser "]');
+    const previewBtn = galleryReopened.querySelector<HTMLButtonElement>('button[aria-label^="Prévisualiser "]');
     expect(previewBtn).not.toBeNull();
     await act(async () => {
       previewBtn!.click();
@@ -1668,7 +1702,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
 
     // Aller dans l'Atelier de création éditoriale depuis la bibliothèque
-    const workshopLaunchBtn = Array.from(gallery!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    const workshopLaunchBtn = Array.from(galleryReopened.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Créer un bloc personnalisé')
     );
     expect(workshopLaunchBtn).toBeDefined();

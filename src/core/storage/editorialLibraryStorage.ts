@@ -1,9 +1,18 @@
 import type {
+  CalloutStylePreset,
   CustomEditorialComponentDef,
   CustomEditorialFamily,
   EditorialStyleOverrides,
+  PinnedExternalSlot,
+  ProjectCategory,
   SavedUserModelPreset,
 } from '../model/types';
+import { CALLOUT_PRESETS } from '../model/defaults';
+import {
+  EDITORIAL_COMPONENTS_100,
+  EDITORIAL_FAMILIES,
+  type EditorialComponentDef,
+} from '../editorial/editorialLibraryCatalog';
 
 export interface UserPalettePreset {
   id: string;
@@ -35,6 +44,7 @@ export interface EditorialLibraryState {
   usageCounts: Record<string, number>;
   userPalettes: UserPalettePreset[];
   userTextStyles: UserTextStylePreset[];
+  pinnedByCategory?: Record<string, PinnedExternalSlot[]>;
 }
 
 const STORAGE_KEY = 'bookstudio_editorial_library_v1';
@@ -57,6 +67,94 @@ export const DEFAULT_EDITORIAL_PALETTES: UserPalettePreset[] = [
   { id: 'pal-indigo', name: 'Indigo Éditorial', primary: '#4338CA', secondary: '#818CF8', bgColor: '#EEF2FF', textColor: '#1E1B4B', accentColor: '#EC4899' },
 ];
 
+function buildSlotFromComponent(
+  comp: EditorialComponentDef,
+  idx: number,
+  overrides?: Partial<PinnedExternalSlot>
+): PinnedExternalSlot {
+  const fam = EDITORIAL_FAMILIES.find((f) => f.id === comp.familyId);
+  return {
+    id: `slot_${comp.id}_${idx}`,
+    componentId: comp.id,
+    variant: comp.variant,
+    label: overrides?.label || comp.name,
+    familyLabel: overrides?.familyLabel || fam?.shortName || 'Édition',
+    accentColor: overrides?.accentColor || comp.accentColor || CALLOUT_PRESETS[comp.variant]?.defaultColor || '#2563EB',
+    stylePreset: overrides?.stylePreset || 'classic',
+    borderless: overrides?.borderless ?? true,
+    defaultBody: overrides?.defaultBody || comp.sampleBody,
+    styleOverrides: overrides?.styleOverrides,
+  };
+}
+
+export function getDefaultPinnedSlotsForCategory(category: ProjectCategory): PinnedExternalSlot[] {
+  const specs: { compId: string; label?: string; stylePreset?: CalloutStylePreset }[] = (() => {
+    if (category === 'litterature') {
+      return [
+        { compId: 'C051', label: 'Citation simple' },
+        { compId: 'C052', label: 'Citation d’auteur' },
+        { compId: 'C053', label: 'Extrait littéraire' },
+        { compId: 'C054', label: 'Champ lexical' },
+        { compId: 'C055', label: 'Figure de style' },
+        { compId: 'C056', label: 'Portrait de personnage' },
+        { compId: 'C081', label: 'Ouverture de chapitre' },
+        { compId: 'C082', label: 'Dialogue mis en forme' },
+        { compId: 'C084', label: 'Journal intime' },
+        { compId: 'C085', label: 'Lettre' },
+      ];
+    }
+    if (category === 'guides-pratiques' || category === 'livres-professionnels' || category === 'catalogues') {
+      return [
+        { compId: 'C071', label: 'Check-list pratique' },
+        { compId: 'C072', label: 'Procédure étape par étape' },
+        { compId: 'C073', label: 'Fiche outil / technique' },
+        { compId: 'C025', label: 'Étude de cas' },
+        { compId: 'C044', label: 'Astuce' },
+        { compId: 'C041', label: 'Attention' },
+        { compId: 'C012', label: 'À retenir' },
+        { compId: 'C075', label: 'Indicateur / KPI' },
+        { compId: 'C046', label: 'Remarque importante' },
+        { compId: 'C020', label: 'Synthèse' },
+      ];
+    }
+    if (category === 'magazines' || category === 'presentations-visuelles') {
+      return [
+        { compId: 'C051', label: 'Citation en exergue' },
+        { compId: 'C091', label: 'Galerie visuelle' },
+        { compId: 'C025', label: 'Dossier / Étude de cas' },
+        { compId: 'C069', label: 'Chronologie' },
+        { compId: 'C056', label: 'Portrait' },
+        { compId: 'C093', label: 'Infographie clé' },
+        { compId: 'C049', label: 'Encart info' },
+        { compId: 'C027', label: 'Comparaison' },
+        { compId: 'C050', label: 'Note de la rédaction' },
+        { compId: 'C100', label: 'Conclusion d’article' },
+      ];
+    }
+    // Scolaire, Manuels pédagogiques, Cahiers d'exercices, Formation, Rapports
+    return [
+      { compId: 'C001', label: 'Objectif pédagogique' },
+      { compId: 'C011', label: 'Définition' },
+      { compId: 'C012', label: 'À retenir' },
+      { compId: 'C014', label: 'Théorème / Propriété' },
+      { compId: 'C015', label: 'Formule clé' },
+      { compId: 'C021', label: 'Méthode & Exemple' },
+      { compId: 'C024', label: 'Activité / Atelier' },
+      { compId: 'C031', label: 'Exercice simple' },
+      { compId: 'C033', label: 'QCM / Quiz rapide' },
+      { compId: 'C041', label: 'Attention' },
+    ];
+  })();
+
+  return specs.map((spec, idx) => {
+    const comp = EDITORIAL_COMPONENTS_100.find((c) => c.id === spec.compId) ?? EDITORIAL_COMPONENTS_100[idx];
+    return buildSlotFromComponent(comp, idx, {
+      label: spec.label || comp.name,
+      stylePreset: spec.stylePreset,
+    });
+  });
+}
+
 export function createDefaultEditorialLibraryState(): EditorialLibraryState {
   return {
     customFamilies: DEFAULT_CUSTOM_FAMILIES,
@@ -67,6 +165,7 @@ export function createDefaultEditorialLibraryState(): EditorialLibraryState {
     usageCounts: {},
     userPalettes: DEFAULT_EDITORIAL_PALETTES,
     userTextStyles: [],
+    pinnedByCategory: {},
   };
 }
 
@@ -84,6 +183,7 @@ function safeParseState(raw: string | null): EditorialLibraryState {
       usageCounts: parsed.usageCounts && typeof parsed.usageCounts === 'object' ? parsed.usageCounts : {},
       userPalettes: Array.isArray(parsed.userPalettes) && parsed.userPalettes.length > 0 ? parsed.userPalettes : base.userPalettes,
       userTextStyles: Array.isArray(parsed.userTextStyles) ? parsed.userTextStyles : [],
+      pinnedByCategory: parsed.pinnedByCategory && typeof parsed.pinnedByCategory === 'object' ? parsed.pinnedByCategory : {},
     };
   } catch {
     return createDefaultEditorialLibraryState();
@@ -105,10 +205,100 @@ export function saveEditorialLibraryState(state: EditorialLibraryState): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.dispatchEvent(new CustomEvent('bs-editorial-library-changed'));
     }
   } catch {
     // ignore quota errors gracefully
   }
+}
+
+export function loadPinnedSlotsForCategory(category: ProjectCategory): PinnedExternalSlot[] {
+  const state = loadEditorialLibraryState();
+  const stored = state.pinnedByCategory?.[category];
+  if (Array.isArray(stored) && stored.length === 10) {
+    return stored;
+  }
+  return getDefaultPinnedSlotsForCategory(category);
+}
+
+export function savePinnedSlotsForCategory(category: ProjectCategory, slots: PinnedExternalSlot[]): PinnedExternalSlot[] {
+  const normalized = slots.slice(0, 10);
+  const state = loadEditorialLibraryState();
+  const next: EditorialLibraryState = {
+    ...state,
+    pinnedByCategory: {
+      ...(state.pinnedByCategory ?? {}),
+      [category]: normalized,
+    },
+  };
+  saveEditorialLibraryState(next);
+  return normalized;
+}
+
+export function updatePinnedSlot(
+  category: ProjectCategory,
+  slotIndex: number,
+  patch: Partial<PinnedExternalSlot>
+): PinnedExternalSlot[] {
+  const slots = loadPinnedSlotsForCategory(category);
+  const next = slots.map((s, idx) => (idx === slotIndex ? { ...s, ...patch } : s));
+  return savePinnedSlotsForCategory(category, next);
+}
+
+export function replacePinnedSlotWithComponent(
+  category: ProjectCategory,
+  slotIndex: number,
+  comp: EditorialComponentDef,
+  overrides?: Partial<PinnedExternalSlot>
+): PinnedExternalSlot[] {
+  const slots = loadPinnedSlotsForCategory(category);
+  const safeIdx = Math.max(0, Math.min(slots.length - 1, slotIndex));
+  const replacement = buildSlotFromComponent(comp, safeIdx, overrides);
+  const next = slots.map((s, idx) => (idx === safeIdx ? replacement : s));
+  return savePinnedSlotsForCategory(category, next);
+}
+
+export function replacePinnedSlotWithCustomComponent(
+  category: ProjectCategory,
+  slotIndex: number,
+  customComp: CustomEditorialComponentDef
+): PinnedExternalSlot[] {
+  const slots = loadPinnedSlotsForCategory(category);
+  const safeIdx = Math.max(0, Math.min(slots.length - 1, slotIndex));
+  const replacement: PinnedExternalSlot = {
+    id: `slot_${customComp.id}_${safeIdx}`,
+    componentId: customComp.id,
+    variant: 'memo',
+    label: customComp.name,
+    familyLabel: 'Mes créations',
+    accentColor: customComp.accentColor || '#4F46E5',
+    stylePreset: 'classic',
+    borderless: customComp.borderWidthPx === 0,
+    customComponentId: customComp.id,
+  };
+  const next = slots.map((s, idx) => (idx === safeIdx ? replacement : s));
+  return savePinnedSlotsForCategory(category, next);
+}
+
+export function movePinnedSlot(
+  category: ProjectCategory,
+  slotIndex: number,
+  direction: 'left' | 'right'
+): PinnedExternalSlot[] {
+  const slots = [...loadPinnedSlotsForCategory(category)];
+  const target = direction === 'left' ? slotIndex - 1 : slotIndex + 1;
+  if (slotIndex < 0 || slotIndex >= slots.length || target < 0 || target >= slots.length) {
+    return slots;
+  }
+  const tmp = slots[slotIndex];
+  slots[slotIndex] = slots[target];
+  slots[target] = tmp;
+  return savePinnedSlotsForCategory(category, slots);
+}
+
+export function resetPinnedSlotsForCategory(category: ProjectCategory): PinnedExternalSlot[] {
+  const defaults = getDefaultPinnedSlotsForCategory(category);
+  return savePinnedSlotsForCategory(category, defaults);
 }
 
 export function toggleFavoriteInLibrary(id: string): EditorialLibraryState {
