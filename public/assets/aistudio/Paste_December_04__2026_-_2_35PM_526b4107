@@ -1,0 +1,1304 @@
+# MÉGA-PROMPT — CRÉATION D'UNE BIBLIOTHÈQUE UNIVERSELLE DE 100 TYPES DE BLOCS ÉDITORIAUX ET DE MILLIERS DE MODÈLES GRAPHIQUES POUR UN LOGICIEL PROFESSIONNEL DE CRÉATION DE LIVRES
+
+## 1. VISION GÉNÉRALE DU PROJET
+
+Je souhaite développer dans mon logiciel de création de livres, manuels, magazines, documents pédagogiques et ouvrages professionnels une fonctionnalité extrêmement complète appelée :
+
+**BIBLIOTHÈQUE UNIVERSELLE DE BLOCS ÉDITORIAUX**
+
+Cette fonctionnalité doit permettre à l'utilisateur d'insérer dans ses pages des éléments éditoriaux et graphiques préconçus, entièrement personnalisables.
+
+L'objectif est de proposer une bibliothèque de 100 types de composants éditoriaux, répartis en familles, avec au minimum 10 modèles graphiques différents pour chaque type.
+
+Cela représente une bibliothèque initiale de 1 000 modèles visuels, qui pourra ensuite être enrichie.
+
+Il ne faut surtout pas créer une simple collection d'encadrés rectangulaires.
+
+Chaque composant doit avoir une fonction éditoriale précise, une structure adaptée à son contenu, un style graphique propre et plusieurs possibilités de présentation.
+
+La bibliothèque doit prendre en compte les différents genres de livres et les différentes traditions de mise en page éditoriale.
+
+Elle doit être aussi utile pour un auteur de roman que pour un enseignant, un éditeur scolaire, un chercheur, un formateur, un journaliste ou un créateur de livres illustrés.
+
+---
+
+# 2. STRUCTURE GÉNÉRALE DE L'INTERFACE
+
+Créer une fenêtre de bibliothèque professionnelle, inspirée de l'interface de référence fournie.
+
+La fenêtre doit être élégante, moderne, claire, responsive et parfaitement intégrée à l'éditeur de pages.
+
+## 2.1. Barre supérieure
+
+Afficher :
+
+- Titre : Bibliothèque de blocs éditoriaux.
+- Nombre total de composants disponibles.
+- Nombre de familles.
+- Nombre de modèles graphiques.
+- Barre de recherche.
+- Bouton Favoris.
+- Bouton Mes modèles.
+- Bouton Mes créations.
+- Bouton Importer un modèle.
+- Bouton Créer un bloc personnalisé.
+- Bouton Fermer.
+
+Afficher également deux modes d'insertion :
+
+1. Libre et déplaçable.
+2. Intégré dans le flux du document.
+
+## 2.2. Barre latérale gauche
+
+Créer une navigation verticale présentant les 100 types de composants, organisés par familles.
+
+Chaque famille doit pouvoir être développée et réduite.
+
+Chaque type doit afficher :
+
+- Son nom.
+- Une petite icône représentative.
+- Le nombre de modèles disponibles.
+- Une couleur de catégorie.
+- Un indicateur de favoris si nécessaire.
+
+Ajouter les fonctions suivantes :
+
+- Toutes les familles.
+- Tous les composants.
+- Récemment utilisés.
+- Favoris.
+- Mes composants personnalisés.
+- Composants importés.
+- Nouveautés.
+
+## 2.3. Zone centrale
+
+Lorsque l'utilisateur sélectionne un composant, afficher ses modèles graphiques sous forme de cartes.
+
+Chaque carte doit contenir :
+
+- Numéro du modèle.
+- Nom du modèle.
+- Aperçu graphique réel.
+- Description courte.
+- Indication du style.
+- Bouton Insérer ce modèle.
+- Bouton Prévisualiser.
+- Bouton Ajouter aux favoris.
+- Bouton Personnaliser avant insertion.
+
+Ne jamais afficher uniquement des rectangles génériques avec du texte.
+
+Chaque modèle doit présenter une véritable composition éditoriale.
+
+Exemple pour le composant « Objectif pédagogique » :
+
+- Bandeau programme.
+- Barre latérale de compétences.
+- Carte à étiquette.
+- Cadre académique.
+- Onglet marque-page.
+- Fiche feuille de route.
+- Carte minimaliste.
+- Bloc numéroté.
+- Composition à deux colonnes.
+- Encadré éditorial asymétrique.
+
+## 2.4. Barre inférieure
+
+Afficher :
+
+- Mode d'insertion sélectionné.
+- Informations sur le comportement du composant.
+- Possibilité de personnalisation après insertion.
+- Bouton d'annulation.
+- Bouton d'insertion.
+
+---
+
+# 3. LES 100 TYPES DE COMPOSANTS À CRÉER
+
+Créer exactement les 100 types de composants suivants dans la bibliothèque initiale.
+
+Chaque type doit disposer d'au moins 10 modèles graphiques réellement différents.
+
+## FAMILLE 01 — OBJECTIFS ET STRUCTURATION PÉDAGOGIQUE
+
+1. Objectif pédagogique : présenter les objectifs d'un chapitre, d'une leçon ou d'une séance.
+2. Compétence : présenter les compétences que le lecteur doit acquérir.
+3. Prérequis : indiquer les connaissances nécessaires avant d'aborder un sujet.
+4. Plan du cours : présenter les différentes parties d'une leçon.
+5. Pour aller plus loin : proposer des approfondissements et des pistes de recherche.
+6. Introduction de chapitre : présenter le sujet et préparer le lecteur.
+7. Résultats attendus : présenter les acquis attendus après une lecture.
+8. Parcours d'apprentissage : représenter les étapes d'un apprentissage.
+9. Question directrice : mettre en évidence la problématique principale.
+10. Bilan des objectifs : présenter les objectifs atteints à la fin d'une section.
+
+## FAMILLE 02 — SAVOIRS, DÉFINITIONS ET COURS
+
+11. Définition : présenter une définition importante.
+12. À retenir : mettre en évidence une information essentielle.
+13. Règle fondamentale : présenter une règle ou un principe.
+14. Théorème / Propriété : présenter une propriété mathématique ou scientifique.
+15. Formule clé : mettre en valeur une formule.
+16. Démonstration : organiser les étapes d'une démonstration.
+17. Explication approfondie : développer une notion complexe.
+18. Notion essentielle : présenter un concept central.
+19. Vocabulaire spécialisé : expliquer plusieurs termes techniques.
+20. Synthèse de cours : résumer les connaissances d'une leçon.
+
+## FAMILLE 03 — EXEMPLES ET APPLICATIONS
+
+21. Exemple expliqué : présenter un exemple accompagné d'une explication.
+22. Exemple résolu : présenter un exercice avec toutes ses étapes de résolution.
+23. Contre-exemple : illustrer une situation qui contredit une règle.
+24. Application pratique : montrer comment utiliser une connaissance.
+25. Étude de cas : présenter un cas concret avec son analyse.
+26. Situation-problème : proposer une situation nécessitant une réflexion.
+27. Comparaison : présenter deux ou plusieurs éléments en parallèle.
+28. Avant / Après : montrer une évolution ou une transformation.
+29. Cas particulier : attirer l'attention sur une exception.
+30. Analyse commentée : présenter un contenu accompagné d'observations détaillées.
+
+## FAMILLE 04 — EXERCICES ET ÉVALUATIONS
+
+31. Exercice simple : présenter un exercice classique.
+32. Exercice progressif : proposer plusieurs niveaux de difficulté.
+33. QCM : présenter une question avec plusieurs réponses.
+34. Vrai ou faux : proposer des affirmations à vérifier.
+35. Question ouverte : proposer une question nécessitant une réponse développée.
+36. Problème complexe : organiser un problème en plusieurs étapes.
+37. Sujet d'examen : présenter un sujet complet avec consignes.
+38. Corrigé détaillé : présenter les réponses et leurs explications.
+39. Barème de notation : présenter les critères et les points attribués.
+40. Autoévaluation : permettre au lecteur de vérifier sa compréhension.
+
+## FAMILLE 05 — ALERTES, CONSEILS ET REMARQUES
+
+41. Attention : attirer l'attention sur un point important.
+42. Erreur fréquente : présenter une erreur courante et sa correction.
+43. Conseil pratique : proposer une recommandation.
+44. Astuce : présenter une méthode permettant de gagner du temps.
+45. Piège à éviter : signaler un raisonnement ou comportement trompeur.
+46. Remarque importante : ajouter une précision.
+47. Exception : signaler une exception à une règle.
+48. Avertissement : présenter une mise en garde.
+49. Information complémentaire : ajouter une information secondaire.
+50. Note de l'auteur : présenter un commentaire personnel de l'auteur.
+
+## FAMILLE 06 — CITATIONS, LITTÉRATURE ET ANALYSE
+
+51. Citation simple : mettre en valeur une citation.
+52. Citation d'auteur : présenter une citation avec son auteur et sa référence.
+53. Extrait littéraire : présenter un passage d'une œuvre.
+54. Analyse de texte : organiser une analyse littéraire.
+55. Procédé stylistique : présenter une figure de style ou un procédé littéraire.
+56. Portrait de personnage : présenter les caractéristiques d'un personnage.
+57. Portrait d'auteur : présenter la biographie et le parcours d'un écrivain.
+58. Analyse de personnage : présenter la psychologie, les motivations et l'évolution d'un personnage.
+59. Champ lexical : présenter un ensemble de mots et leur relation.
+60. Commentaire littéraire : présenter une interprétation structurée d'un texte.
+
+## FAMILLE 07 — SCIENCES, MATHÉMATIQUES ET TECHNIQUES
+
+61. Équation : présenter une équation avec ses éléments.
+62. Formule scientifique : présenter une formule avec ses variables.
+63. Calcul détaillé : organiser un calcul étape par étape.
+64. Tableau de données : afficher des données structurées.
+65. Graphique : afficher des représentations statistiques ou scientifiques.
+66. Schéma explicatif : représenter visuellement un mécanisme.
+67. Protocole expérimental : présenter les étapes d'une expérience.
+68. Observation scientifique : organiser les observations et résultats.
+69. Classification : présenter des catégories et leurs caractéristiques.
+70. Chronologie scientifique : représenter une succession d'événements ou de découvertes.
+
+## FAMILLE 08 — LIVRES PRATIQUES ET PROFESSIONNELS
+
+71. Liste de contrôle : proposer une checklist.
+72. Procédure étape par étape : présenter une méthode.
+73. Tutoriel : organiser une explication pratique illustrée.
+74. Plan d'action : organiser des actions à accomplir.
+75. Fiche pratique : résumer les informations nécessaires pour effectuer une tâche.
+76. Modèle à remplir : proposer un document réutilisable.
+77. Tableau comparatif : comparer des produits, méthodes ou solutions.
+78. Fiche technique : présenter des caractéristiques techniques.
+79. Étude de rentabilité : organiser des données économiques et financières.
+80. Planification : présenter un calendrier ou un programme d'action.
+
+## FAMILLE 09 — HISTOIRES, ROMANS ET NARRATION
+
+81. Ouverture de chapitre : créer une introduction visuelle à un chapitre de roman.
+82. Extrait narratif : mettre en valeur un passage important.
+83. Dialogue : présenter une conversation entre personnages.
+84. Monologue intérieur : représenter les pensées d'un personnage.
+85. Lettre ou journal intime : présenter une lettre ou une page de journal.
+86. Flashback : signaler un retour dans le passé.
+87. Changement de scène : créer une transition narrative.
+88. Présentation de personnage : présenter un personnage et ses caractéristiques.
+89. Chronologie narrative : représenter les événements d'une histoire.
+90. Arbre généalogique : représenter les relations familiales entre personnages.
+
+## FAMILLE 10 — LIVRES ILLUSTRÉS, RELIGIEUX ET ÉDITORIAUX
+
+91. Galerie d'images : organiser plusieurs images avec légendes.
+92. Image commentée : présenter une image accompagnée d'explications.
+93. Planche illustrée : organiser plusieurs illustrations dans une composition.
+94. Carte géographique : intégrer une carte avec ses indications.
+95. Verset ou passage sacré : présenter un texte religieux avec sa référence.
+96. Explication religieuse : organiser un commentaire ou une explication.
+97. Prière ou invocation : présenter un texte de prière dans une composition adaptée.
+98. Recette : organiser ingrédients, préparation, durée et illustration.
+99. Fiche biographique : présenter la vie et les réalisations d'une personne.
+100. Conclusion éditoriale : présenter une conclusion, une synthèse ou un message final.
+
+---
+
+# 4. CRÉER 10 MODÈLES GRAPHIQUES POUR CHAQUE COMPOSANT
+
+Chaque composant doit disposer d'au moins 10 modèles visuels.
+
+Il est interdit de simplement changer la couleur d'un même encadré et de considérer qu'il s'agit d'un nouveau modèle.
+
+Les 10 modèles doivent avoir des structures, compositions, dispositions et hiérarchies graphiques différentes.
+
+Créer une bibliothèque de styles réutilisables :
+
+1. Bandeau coloré : titre intégré dans une bande horizontale.
+2. Barre latérale : accent graphique vertical sur le côté.
+3. Carte flottante : composition sous forme de carte indépendante.
+4. Cadre académique : présentation classique et institutionnelle.
+5. Onglet marque-page : étiquette positionnée sur un bord.
+6. Fiche éditoriale : présentation structurée avec plusieurs zones.
+7. Composition asymétrique : éléments disposés de manière décalée.
+8. Style minimaliste : bordures discrètes et typographie dominante.
+9. Style magazine : composition éditoriale plus expressive.
+10. Style illustré : intégration d'icônes, illustrations et éléments décoratifs.
+
+Ces dix styles constituent une base commune, mais ils ne doivent pas être appliqués aveuglément à tous les composants.
+
+Certains composants nécessitent des structures spécialisées.
+
+Par exemple :
+- Un arbre généalogique doit réellement présenter des relations hiérarchiques.
+- Une équation doit permettre une mise en forme mathématique.
+- Une recette doit distinguer les ingrédients et la préparation.
+- Un dialogue doit différencier les interlocuteurs.
+- Une chronologie doit afficher une ligne temporelle.
+- Un QCM doit présenter des choix de réponses.
+- Une citation doit donner une place importante au texte.
+- Une galerie doit réellement organiser des images.
+
+Le système doit donc adapter les modèles à la fonction de chaque composant.
+
+---
+
+# 5. ADAPTATION AUTOMATIQUE AUX GENRES DE LIVRES
+
+L'un des éléments les plus importants est la capacité de la bibliothèque à comprendre le genre du document.
+
+Lors de la création d'un projet, l'utilisateur peut sélectionner un genre de livre.
+
+La bibliothèque doit ensuite mettre en avant les composants les plus adaptés.
+
+## 5.1. Manuels scolaires
+
+Prioriser :
+- Objectifs pédagogiques.
+- Compétences.
+- Prérequis.
+- Définitions.
+- Formules.
+- Théorèmes.
+- Démonstrations.
+- Exemples résolus.
+- Exercices.
+- QCM.
+- Corrigés.
+- À retenir.
+- Erreurs fréquentes.
+- Synthèses.
+- Bilans.
+
+Design : académique, structuré, coloré avec modération, très lisible.
+
+## 5.2. Romans et nouvelles
+
+Prioriser :
+- Ouverture de chapitre.
+- Extraits narratifs.
+- Dialogues.
+- Monologues.
+- Lettres.
+- Journaux intimes.
+- Présentation de personnages.
+- Flashbacks.
+- Transitions.
+- Chronologies.
+- Arbres généalogiques.
+
+Design : littéraire, élégant, minimaliste, immersif.
+
+Les composants ne doivent pas transformer les pages d'un roman en fiches pédagogiques.
+
+## 5.3. Livres de poésie
+
+Prioriser :
+- Poèmes.
+- Strophes.
+- Citations.
+- Dédicaces.
+- Épigraphe.
+- Notes de l'auteur.
+- Présentation de poète.
+- Extraits.
+- Illustrations.
+- Pages contemplatives.
+
+Design : typographique, aéré, artistique et expressif.
+
+## 5.4. Livres scientifiques
+
+Prioriser :
+- Définitions.
+- Formules.
+- Théorèmes.
+- Équations.
+- Démonstrations.
+- Graphiques.
+- Tableaux.
+- Protocoles.
+- Observations.
+- Études de cas.
+
+Design : rigoureux, technique et précis.
+
+## 5.5. Livres religieux
+
+Prioriser :
+- Versets.
+- Citations.
+- Passages sacrés.
+- Invocations.
+- Explications.
+- Commentaires.
+- Références.
+- Enseignements.
+- Chronologies historiques.
+- Biographies.
+
+Design : sobre, respectueux, harmonieux et typographiquement soigné.
+
+## 5.6. Livres de cuisine
+
+Prioriser :
+- Recettes.
+- Ingrédients.
+- Temps de préparation.
+- Difficulté.
+- Étapes.
+- Conseils.
+- Astuces.
+- Substitutions.
+- Présentation du plat.
+- Informations nutritionnelles.
+
+Design : illustré, chaleureux, pratique et visuel.
+
+## 5.7. Livres pour enfants
+
+Prioriser :
+- Personnages.
+- Illustrations.
+- Dialogues.
+- Histoires.
+- Jeux.
+- Questions.
+- Petites activités.
+- Vocabulaire.
+- Découvertes.
+- Leçons de vie.
+
+Design : ludique, coloré, illustré et adapté à l'âge.
+
+## 5.8. Guides pratiques
+
+Prioriser :
+- Tutoriels.
+- Étapes.
+- Checklists.
+- Procédures.
+- Conseils.
+- Erreurs à éviter.
+- Fiches pratiques.
+- Tableaux.
+- Plans d'action.
+- Modèles à remplir.
+
+Design : fonctionnel, clair et immédiatement exploitable.
+
+## 5.9. Livres historiques et biographies
+
+Prioriser :
+- Chronologies.
+- Dates clés.
+- Portraits.
+- Biographies.
+- Cartes.
+- Événements.
+- Documents historiques.
+- Citations.
+- Arbres généalogiques.
+- Comparaisons historiques.
+
+Design : documentaire, éditorial et chronologique.
+
+## 5.10. Magazines et ouvrages illustrés
+
+Prioriser :
+- Galeries.
+- Images.
+- Citations.
+- Portraits.
+- Interviews.
+- Statistiques.
+- Comparaisons.
+- Encadrés.
+- Infographies.
+- Chronologies.
+
+Design : magazine, moderne, dynamique et visuellement riche.
+
+L'application doit également proposer les genres supplémentaires : essais, philosophie, psychologie, économie, gestion, développement personnel, voyage, atlas, dictionnaires, encyclopédies, bandes dessinées, livres de formation, catalogues et ouvrages techniques.
+
+---
+
+# 6. PERSONNALISATION DE CHAQUE MODÈLE
+
+Avant d'insérer un composant, l'utilisateur doit pouvoir personnaliser son apparence.
+
+Créer une barre de personnalisation comprenant les options suivantes.
+
+## 6.1. Personnalisation des couleurs
+
+- Couleur principale.
+- Couleur secondaire.
+- Couleur de fond.
+- Couleur du titre.
+- Couleur du texte.
+- Couleur de la bordure.
+- Couleur de l'accent.
+- Couleur des icônes.
+- Transparence.
+- Dégradés.
+- Palettes prédéfinies.
+
+Ajouter un sélecteur de couleurs avancé avec codes HEX, RGB et HSL.
+
+## 6.2. Personnalisation des formes
+
+- Rectangle.
+- Rectangle arrondi.
+- Carte.
+- Cercle.
+- Ellipse.
+- Forme asymétrique.
+- Bandeau.
+- Ruban.
+- Étiquette.
+- Onglet.
+- Barre latérale.
+- Formes personnalisées.
+
+## 6.3. Personnalisation des bordures
+
+- Sans bordure.
+- Bordure fine.
+- Bordure épaisse.
+- Bordure double.
+- Bordure pointillée.
+- Bordure en tirets.
+- Bordure uniquement à gauche.
+- Bordure uniquement à droite.
+- Bordure supérieure.
+- Bordure inférieure.
+- Bordures personnalisées.
+
+## 6.4. Personnalisation des ombres
+
+- Sans ombre.
+- Ombre légère.
+- Ombre moyenne.
+- Ombre prononcée.
+- Ombre intérieure.
+- Ombre personnalisée.
+
+## 6.5. Personnalisation de la typographie
+
+- Police du titre.
+- Police du corps.
+- Taille.
+- Graisse.
+- Italique.
+- Soulignement.
+- Couleur.
+- Interlignage.
+- Espacement des lettres.
+- Alignement.
+- Retraits.
+- Capitales.
+- Petites capitales.
+
+## 6.6. Personnalisation des espacements
+
+- Marges internes.
+- Marges externes.
+- Espacement entre éléments.
+- Espacement avant.
+- Espacement après.
+- Alignement vertical.
+- Alignement horizontal.
+- Largeur.
+- Hauteur.
+- Position.
+
+## 6.7. Personnalisation des éléments décoratifs
+
+- Icônes.
+- Numérotation.
+- Pictogrammes.
+- Lignes.
+- Motifs.
+- Séparateurs.
+- Petites illustrations.
+- Pastilles.
+- Étiquettes.
+- Badges.
+
+Tous les éléments doivent être modifiables indépendamment lorsque cela est pertinent.
+
+---
+
+# 7. INSPECTION ET MODIFICATION APRÈS INSERTION
+
+Une fois le modèle inséré dans la page, il doit rester entièrement modifiable.
+
+Créer un inspecteur latéral droit qui apparaît lorsque l'utilisateur sélectionne le composant.
+
+Cet inspecteur doit comprendre plusieurs onglets.
+
+### Onglet 1 — Contenu
+
+Permettre de modifier :
+- Le titre.
+- Le texte.
+- Les paragraphes.
+- Les listes.
+- Les numéros.
+- Les images.
+- Les références.
+- Les icônes.
+- Les différentes zones de contenu.
+
+### Onglet 2 — Apparence
+
+Permettre de modifier :
+- Couleurs.
+- Bordures.
+- Formes.
+- Ombres.
+- Fonds.
+- Dégradés.
+- Décorations.
+- Transparence.
+
+### Onglet 3 — Typographie
+
+Permettre de modifier toutes les propriétés des textes.
+
+### Onglet 4 — Disposition
+
+Permettre de modifier :
+- Largeur.
+- Hauteur.
+- Position.
+- Alignement.
+- Espacement.
+- Orientation.
+- Colonnes.
+- Marges.
+
+### Onglet 5 — Structure
+
+Permettre de :
+- Ajouter une zone.
+- Supprimer une zone.
+- Ajouter une colonne.
+- Ajouter une ligne.
+- Réorganiser les éléments.
+- Dupliquer une partie.
+- Modifier l'ordre.
+- Regrouper des éléments.
+
+### Onglet 6 — Comportement
+
+Permettre de définir :
+- Objet libre.
+- Objet intégré au texte.
+- Objet ancré au paragraphe.
+- Objet ancré à la page.
+- Objet répétitif.
+- Objet réutilisable.
+- Objet verrouillé.
+
+---
+
+# 8. DEUX MODES D'INSERTION
+
+## MODE A — OBJET LIBRE ET DÉPLAÇABLE
+
+Le composant est inséré comme un objet indépendant.
+
+L'utilisateur peut :
+- Le déplacer librement.
+- Le redimensionner.
+- Le faire pivoter lorsque cela est pertinent.
+- Le positionner sur la page.
+- Le placer devant ou derrière le texte.
+- Le superposer à d'autres éléments.
+- Le verrouiller.
+- Le grouper.
+- Le dupliquer.
+
+## MODE B — OBJET INTÉGRÉ DANS LE FLUX
+
+Le composant est inséré dans le corps du document.
+
+Il se comporte comme un élément éditorial intégré au texte.
+
+Lorsque le contenu situé avant lui change, le composant se déplace naturellement avec le texte.
+
+Il doit respecter :
+- Les marges.
+- Les colonnes.
+- Les sauts de page.
+- Les paragraphes.
+- Les règles de pagination.
+- Les limites de page.
+
+L'utilisateur peut choisir si un composant doit rester indivisible ou peut se poursuivre sur plusieurs pages.
+
+---
+
+# 9. SYSTÈME DE CRÉATION DE COMPOSANTS PERSONNALISÉS
+
+Il ne faut surtout pas limiter les utilisateurs aux 100 composants préconçus.
+
+Créer une fonctionnalité majeure :
+
+**CRÉER MON PROPRE COMPOSANT**
+
+Cette fonctionnalité doit permettre à chaque utilisateur de construire ses propres blocs éditoriaux sans programmation.
+
+## 9.1. Éditeur de composants
+
+Créer un éditeur visuel avec une zone de travail.
+
+L'utilisateur peut y ajouter :
+- Texte.
+- Titre.
+- Sous-titre.
+- Paragraphe.
+- Image.
+- Forme.
+- Ligne.
+- Icône.
+- Tableau.
+- Graphique.
+- Formule mathématique.
+- Liste.
+- Numérotation.
+- Badge.
+- Étiquette.
+- Zone de couleur.
+- Illustration.
+- Champ personnalisable.
+
+Il doit pouvoir déplacer chaque élément à la souris.
+
+## 9.2. Création de zones dynamiques
+
+Permettre de créer des zones qui peuvent recevoir du contenu différent à chaque insertion.
+
+Exemple :
+
+L'utilisateur crée un composant « Définition personnalisée ».
+
+Sa structure comprend :
+
+- Une petite icône.
+- Un titre.
+- Une zone de définition.
+- Une zone d'exemple.
+- Une référence.
+
+Lorsqu'il utilise ce modèle, il peut remplir chacune des zones sans reconstruire le design.
+
+## 9.3. Gestion des zones
+
+Permettre de :
+- Ajouter une zone.
+- Supprimer une zone.
+- Déplacer une zone.
+- Redimensionner une zone.
+- Verrouiller une zone.
+- Modifier son apparence.
+- Définir une zone obligatoire.
+- Définir une zone facultative.
+- Définir une zone répétable.
+
+## 9.4. Enregistrement des créations
+
+L'utilisateur peut enregistrer son composant sous un nom personnalisé.
+
+Exemples :
+- Ma définition.
+- Mon encadré de cours.
+- Ma citation.
+- Mon modèle d'exercice.
+- Mon encadré religieux.
+
+Le composant doit ensuite apparaître dans une catégorie :
+
+**MES COMPOSANTS PERSONNALISÉS**
+
+Il doit être réutilisable dans tous les documents de l'utilisateur.
+
+---
+
+# 10. SYSTÈME DE PERSONNALISATION AVANCÉE
+
+Créer également un système permettant de modifier les composants préexistants et d'enregistrer les modifications comme nouveaux modèles.
+
+Exemple :
+
+L'utilisateur sélectionne :
+Objectif pédagogique → Bandeau programme.
+
+Il change :
+- Le fond.
+- La couleur.
+- La police.
+- Le titre.
+- La disposition.
+- La bordure.
+- L'icône.
+
+Il clique sur :
+
+**Enregistrer comme nouveau modèle.**
+
+Le système crée une nouvelle version sans écraser le modèle original.
+
+Chaque utilisateur peut ainsi constituer sa propre bibliothèque de styles.
+
+Ajouter :
+- Mes modèles.
+- Mes palettes.
+- Mes composants.
+- Mes collections.
+- Mes styles de texte.
+- Mes compositions.
+- Mes éléments décoratifs.
+
+---
+
+# 11. SYSTÈME DE THÈMES GRAPHIQUES
+
+Créer des thèmes visuels complets.
+
+Un thème doit pouvoir harmoniser automatiquement les composants d'un même livre.
+
+Prévoir les thèmes suivants :
+
+1. Académique classique.
+2. Académique moderne.
+3. Minimaliste.
+4. Élégant littéraire.
+5. Éditorial premium.
+6. Magazine contemporain.
+7. Scientifique.
+8. Technique.
+9. Scolaire coloré.
+10. Scolaire sobre.
+11. Enfantin illustré.
+12. Ludique.
+13. Religieux classique.
+14. Religieux contemporain.
+15. Historique.
+16. Vintage.
+17. Corporate.
+18. Luxe.
+19. Naturel.
+20. Artistique.
+
+Chaque thème comprend :
+- Une palette de couleurs.
+- Des polices recommandées.
+- Des règles de hiérarchie.
+- Des styles de titres.
+- Des styles de sous-titres.
+- Des styles de paragraphes.
+- Des styles de tableaux.
+- Des styles de composants.
+- Des règles d'espacement.
+
+L'utilisateur doit pouvoir appliquer un thème à un seul composant, à une page, à un chapitre ou à tout le livre.
+
+---
+
+# 12. SYSTÈME INTELLIGENT DE RECOMMANDATION
+
+Créer un système capable de recommander des composants en fonction du contenu sélectionné.
+
+Exemples :
+
+Si l'utilisateur écrit « Définition », proposer les composants :
+- Définition.
+- Notion essentielle.
+- Vocabulaire spécialisé.
+- À retenir.
+
+S'il insère une équation, proposer :
+- Formule clé.
+- Démonstration.
+- Calcul détaillé.
+- Exemple résolu.
+
+S'il crée un chapitre de roman, proposer :
+- Ouverture de chapitre.
+- Citation.
+- Extrait narratif.
+- Présentation de personnage.
+
+S'il prépare une recette, proposer :
+- Ingrédients.
+- Préparation.
+- Temps de cuisson.
+- Astuces.
+
+Le système doit également proposer des composants complémentaires sans imposer leur insertion.
+
+Prévoir une fonctionnalité :
+
+**SUGGESTIONS INTELLIGENTES**
+
+Les recommandations doivent être pertinentes par rapport au genre du livre et au contenu réel de la page.
+
+---
+
+# 13. SYSTÈME DE RECHERCHE AVANCÉE
+
+La recherche doit fonctionner sur :
+- Le nom du composant.
+- La famille.
+- Le genre de livre.
+- Le style graphique.
+- La fonction.
+- Les mots-clés.
+- Les caractéristiques visuelles.
+
+Ajouter des filtres :
+
+- Genre de livre.
+- Famille.
+- Couleur.
+- Style.
+- Forme.
+- Complexité.
+- Type d'insertion.
+- Avec image.
+- Sans image.
+- Minimaliste.
+- Illustré.
+- Professionnel.
+- Académique.
+
+Ajouter un tri par :
+- Plus utilisés.
+- Plus récents.
+- Favoris.
+- Alphabétique.
+- Recommandés.
+- Personnalisés.
+
+---
+
+# 14. COMPOSANTS ET ÉLÉMENTS SUPPLÉMENTAIRES
+
+La bibliothèque doit également proposer une sous-bibliothèque d'éléments graphiques indépendants.
+
+Il ne s'agit pas de composants éditoriaux complets, mais de pièces graphiques utilisables pour construire des compositions personnalisées.
+
+Créer les collections suivantes :
+
+### Formes
+- Rectangles.
+- Cercles.
+- Ellipses.
+- Triangles.
+- Polygones.
+- Hexagones.
+- Rubans.
+- Étoiles.
+- Bulles.
+- Flèches.
+- Crochets.
+- Accolades.
+- Étiquettes.
+- Pastilles.
+- Formes organiques.
+
+### Séparateurs
+- Lignes simples.
+- Lignes doubles.
+- Lignes pointillées.
+- Lignes décoratives.
+- Séparateurs floraux.
+- Séparateurs géométriques.
+- Séparateurs typographiques.
+- Séparateurs asymétriques.
+
+### Éléments de titrage
+- Numéros de chapitre.
+- Badges de section.
+- Rubriques.
+- Onglets.
+- Bandeaux.
+- En-têtes.
+- Pieds de page.
+- Lettrines.
+- Initiales décoratives.
+
+### Éléments d'information
+- Icônes.
+- Pictogrammes.
+- Badges.
+- Indicateurs.
+- Pastilles de couleur.
+- Étiquettes.
+- Repères.
+- Légendes.
+
+### Éléments décoratifs
+- Motifs.
+- Textures.
+- Filets.
+- Coins décoratifs.
+- Ornements.
+- Cadres.
+- Arrière-plans.
+- Illustrations vectorielles.
+
+Chaque élément doit être redimensionnable, recolorable et modifiable.
+
+---
+
+# 15. QUALITÉ GRAPHIQUE EXIGÉE
+
+La qualité visuelle est fondamentale.
+
+Il faut éviter les modèles qui semblent générés automatiquement à partir d'un simple rectangle avec un titre.
+
+Chaque modèle doit être conçu comme une véritable proposition de mise en page éditoriale.
+
+Respecter les principes suivants :
+
+- Hiérarchie visuelle évidente.
+- Typographie professionnelle.
+- Alignements précis.
+- Espacements cohérents.
+- Contrastes suffisants.
+- Utilisation raisonnable des couleurs.
+- Bonne lisibilité à l'impression.
+- Adaptation au format de page.
+- Cohérence entre les éléments.
+- Respect du genre éditorial.
+
+Les modèles doivent être utilisables dans des livres A4, A5, A6, B5, formats personnalisés et autres formats pris en charge.
+
+Prévoir des adaptations automatiques pour les pages simples, les pages doubles et les mises en page à plusieurs colonnes.
+
+---
+
+# 16. FONCTIONNALITÉS DE GESTION
+
+Prévoir :
+
+- Favoris.
+- Historique d'utilisation.
+- Derniers modèles utilisés.
+- Duplication.
+- Suppression.
+- Renommage.
+- Importation.
+- Exportation.
+- Enregistrement.
+- Restauration.
+- Collections personnelles.
+- Classement.
+- Recherche.
+- Filtres.
+- Aperçu.
+- Prévisualisation avant insertion.
+
+Les modèles officiels ne doivent jamais être modifiés directement par une personnalisation individuelle.
+
+La modification d'un modèle officiel doit créer une nouvelle version personnelle.
+
+---
+
+# 17. FONCTIONNALITÉS DE MISE EN PAGE ET D'IMPRESSION
+
+Tous les composants doivent être conçus pour la production de livres imprimés et numériques.
+
+Prendre en charge :
+
+- PDF impression.
+- PDF numérique.
+- DOCX si le logiciel le permet.
+- Export avec polices intégrées.
+- Gestion des marges.
+- Gestion du fond perdu lorsque nécessaire.
+- Gestion des couleurs adaptées à l'impression.
+- Résolution des images.
+- Gestion des transparences.
+- Pagination automatique.
+- Conservation des proportions.
+- Gestion des sauts de page.
+
+Aucun composant ne doit être coupé accidentellement lors de l'exportation.
+
+Les composants longs doivent avoir des règles de continuation sur la page suivante.
+
+Les objets libres doivent respecter les limites d'impression.
+
+---
+
+# 18. ARCHITECTURE TECHNIQUE RECOMMANDÉE
+
+Construire le système autour d'une architecture modulaire.
+
+Chaque composant doit posséder :
+
+- Un identifiant unique.
+- Un nom.
+- Une famille.
+- Une description.
+- Des mots-clés.
+- Les genres compatibles.
+- Une fonction éditoriale.
+- Une structure de contenu.
+- Des paramètres visuels.
+- Des règles de disposition.
+- Des modèles associés.
+- Des règles d'insertion.
+- Des règles de pagination.
+- Une version.
+- Un statut.
+
+Séparer les données du composant, son apparence et son comportement.
+
+Utiliser un système de composants réutilisables plutôt que de créer manuellement chaque modèle indépendamment.
+
+Créer un moteur de rendu commun capable de générer des présentations différentes à partir de structures adaptées.
+
+Prévoir une architecture extensible permettant d'ajouter de nouvelles familles et de nouveaux composants sans reconstruire toute la bibliothèque.
+
+Ne pas créer de faux boutons ni de fonctionnalités uniquement décoratives.
+
+Toutes les actions affichées doivent fonctionner.
+
+---
+
+# 19. EXPÉRIENCE UTILISATEUR
+
+L'interface doit être simple à comprendre malgré la richesse des fonctionnalités.
+
+Un utilisateur débutant doit pouvoir :
+
+1. Ouvrir la bibliothèque.
+2. Choisir une famille.
+3. Sélectionner un composant.
+4. Voir ses modèles.
+5. Choisir un modèle.
+6. Personnaliser son apparence.
+7. L'insérer dans la page.
+8. Modifier son contenu.
+9. Enregistrer ses modifications.
+10. Réutiliser son modèle plus tard.
+
+Les utilisateurs avancés doivent pouvoir accéder aux options de construction et de personnalisation approfondies.
+
+Prévoir des infobulles, des descriptions et une aide contextuelle.
+
+---
+
+# 20. RÉSULTAT FINAL ATTENDU
+
+Je veux obtenir une bibliothèque éditoriale professionnelle, extrêmement riche et évolutive.
+
+Le résultat doit comprendre :
+
+- 100 types de composants éditoriaux.
+- Au moins 10 modèles graphiques par composant.
+- Au moins 1 000 modèles visuels initiaux.
+- 10 familles principales.
+- Des styles adaptés aux différents genres de livres.
+- Une bibliothèque de formes et d'éléments graphiques.
+- Un système de personnalisation avancée.
+- Un éditeur de composants personnels.
+- Un système de thèmes.
+- Un système de favoris.
+- Une recherche avancée.
+- Un système de recommandations intelligentes.
+- Deux modes d'insertion.
+- Un inspecteur après insertion.
+- Une gestion complète de l'impression et de l'exportation.
+
+IMPORTANT :
+
+Ne développe pas seulement l'apparence de cette bibliothèque.
+
+Développe réellement son fonctionnement.
+
+Chaque composant doit être insérable, modifiable, personnalisable et réutilisable.
+
+Chaque modèle doit avoir une identité graphique propre.
+
+Ne crée pas 1 000 cartes identiques avec seulement des couleurs différentes.
+
+Les modèles doivent être réellement conçus selon leur fonction éditoriale.
+
+---
+
+# 21. EXTENSION : MODE CRÉATEUR UNIVERSEL DE COMPOSANTS
+
+Je souhaite enfin une fonctionnalité encore plus puissante.
+
+Créer un espace indépendant nommé :
+
+**ATELIER DE CRÉATION ÉDITORIALE**
+
+Cet atelier doit permettre de concevoir absolument n'importe quel composant imaginable, même s'il n'existe pas dans les 100 catégories initiales.
+
+L'utilisateur ne doit jamais être limité par les composants prédéfinis.
+
+Il doit pouvoir partir de zéro ou modifier un modèle existant.
+
+## A. Création libre
+
+Ouvrir un espace de travail avec :
+- Une toile.
+- Des règles.
+- Des repères.
+- Une grille.
+- Des guides d'alignement.
+- Des calques.
+- Une barre d'outils.
+- Un inspecteur.
+- Une bibliothèque d'éléments.
+- Un système de zoom.
+
+## B. Construction par glisser-déposer
+
+L'utilisateur doit pouvoir prendre n'importe quel élément de la bibliothèque et le déposer sur la toile.
+
+Chaque élément peut être déplacé, redimensionné, modifié, supprimé ou dupliqué.
+
+## C. Création de structures complexes
+
+Permettre de combiner plusieurs éléments dans un même composant.
+
+Exemple : créer un bloc pédagogique comprenant :
+- Un numéro.
+- Un titre.
+- Une icône.
+- Une définition.
+- Un exemple.
+- Une image.
+- Une remarque.
+- Un pied de bloc.
+
+L'utilisateur doit pouvoir organiser librement tous ces éléments.
+
+## D. Paramètres de contenu
+
+Permettre de transformer certains éléments en champs personnalisables.
+
+Exemple :
+
+Titre : [Texte modifiable]
+
+Définition : [Zone de texte]
+
+Exemple : [Zone de texte]
+
+Illustration : [Image remplaçable]
+
+Référence : [Champ modifiable]
+
+Ainsi, le design reste identique tandis que le contenu change à chaque utilisation.
+
+## E. Création de modèles intelligents
+
+L'utilisateur doit pouvoir enregistrer une composition comme un modèle réutilisable.
+
+Lors de son insertion ultérieure, le système doit lui demander de remplir les champs prévus.
+
+## F. Organisation personnelle
+
+Permettre de créer ses propres familles :
+
+- Mes blocs pédagogiques.
+- Mes modèles littéraires.
+- Mes fiches scientifiques.
+- Mes encadrés religieux.
+- Mes modèles de roman.
+- Mes compositions personnelles.
+
+L'utilisateur peut renommer, réorganiser et supprimer ses propres familles.
+
+## G. Importation et exportation
+
+Prévoir la possibilité d'importer et d'exporter des composants personnalisés dans un format de bibliothèque propre au logiciel.
+
+Préserver la structure, les styles, les polices, les images, les champs et les paramètres.
+
+## H. Liberté totale
+
+L'atelier doit permettre de créer un composant qui ne ressemble à aucun des modèles existants.
+
+Il ne faut pas imposer une structure prédéfinie.
+
+La seule limite doit être celle des possibilités réelles de l'éditeur.
+
+---
+
+# INSTRUCTION FINALE AU DÉVELOPPEUR
+
+Construis cette fonctionnalité comme un véritable produit éditorial professionnel et non comme une simple fenêtre de sélection de modèles.
+
+Commence par concevoir l'architecture des données, les familles, les structures de composants et le moteur de rendu.
+
+Développe ensuite l'interface de la bibliothèque, les modèles graphiques, les fonctionnalités d'insertion et l'inspecteur.
+
+Termine par l'atelier de création libre.
+
+Respecte le design de l'image de référence pour l'organisation générale de la bibliothèque, mais améliore l'ergonomie, la qualité graphique et les possibilités de personnalisation.
+
+L'ensemble doit être cohérent avec un logiciel spécialisé dans la création de livres professionnels, de manuels scolaires, de romans, d'ouvrages illustrés et de documents éditoriaux.
+
+**La priorité absolue : offrir une liberté de création presque illimitée, sans sacrifier la qualité des mises en page, la cohérence graphique et la facilité d'utilisation.**

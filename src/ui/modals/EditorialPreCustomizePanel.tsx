@@ -214,20 +214,20 @@ export const EditorialPreCustomizePanel: React.FC<{
     const finalName = newPresetName.trim() || `${model.name} (Perso)`;
     saveUserModelPreset({
       id: `usr_mod_${Date.now()}`,
-      name: finalName,
-      baseComponentId: model.componentId,
-      baseModelId: model.id,
+      componentId: model.componentId,
       variant: model.variant,
+      name: finalName,
+      description: model.description || `Modèle personnalisé basé sur ${model.name}`,
       stylePreset: model.stylePreset,
       layoutVariant: model.layoutVariant,
-      title: customTitle.trim() || model.defaultTitle,
+      defaultTitle: customTitle.trim() || model.defaultTitle,
       starterText: customBody.trim() || model.starterText,
       zones: model.zones,
       columns: model.columns,
-      accentColor: overrides.primaryColor || model.accentColor,
-      styleOverrides: overrides,
-      footerNote: model.footerNote,
-      referenceText: model.referenceText,
+      styleOverrides: {
+        ...overrides,
+        primaryColor: overrides.primaryColor || model.accentColor,
+      },
       createdAt: new Date().toISOString(),
     });
     setSavedNotice(true);

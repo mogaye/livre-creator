@@ -1564,6 +1564,164 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 15000);
+
+  it('opens Universal Library (1000 models), pre-customizes a model, builds a custom block in Editorial Workshop, and inspects 6 tabs + theme scopes', async () => {
+    window.localStorage.clear();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    // 1) Vérifier l'onglet Conception : 20 thèmes + sélecteur de portée (Livre/Chapitre/Page/Composant)
+    const conceptionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Conception'
+    );
+    expect(conceptionTab).toBeDefined();
+    await act(async () => {
+      conceptionTab!.click();
+    });
+    await flush();
+    const scopeGroup = container.querySelector('[aria-label="Portée d\'application du thème"]');
+    expect(scopeGroup).not.toBeNull();
+    expect(scopeGroup!.textContent).toContain('Livre');
+    expect(scopeGroup!.textContent).toContain('Chapitre');
+    expect(scopeGroup!.textContent).toContain('Page');
+    expect(scopeGroup!.textContent).toContain('Composant');
+
+    // 2) Ouvrir la Bibliothèque universelle depuis Insertion
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const libBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Bibliothèque universelle')
+    );
+    expect(libBtn).toBeDefined();
+    await act(async () => {
+      libBtn!.click();
+    });
+    await flush();
+
+    const gallery = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
+    expect(gallery).not.toBeNull();
+    expect(gallery!.textContent).toContain('100 composants');
+    expect(gallery!.textContent).toContain('1 000 modèles');
+
+    // Pré-personnaliser et enregistrer comme nouveau modèle sans écraser les modèles officiels
+    const customizeBtn = gallery!.querySelector<HTMLButtonElement>('button[aria-label^="Personnaliser "]');
+    expect(customizeBtn).not.toBeNull();
+    await act(async () => {
+      customizeBtn!.click();
+    });
+    await flush();
+    expect(gallery!.textContent).toContain('Personnaliser avant insertion');
+
+    const saveAsModelBtn = Array.from(gallery!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Enregistrer comme nouveau modèle')
+    );
+    expect(saveAsModelBtn).toBeDefined();
+    await act(async () => {
+      saveAsModelBtn!.click();
+    });
+    await flush();
+
+    // Vérifier Prévisualiser
+    const previewBtn = gallery!.querySelector<HTMLButtonElement>('button[aria-label^="Prévisualiser "]');
+    expect(previewBtn).not.toBeNull();
+    await act(async () => {
+      previewBtn!.click();
+    });
+    await flush();
+    const previewDialog = container.querySelector('[role="dialog"][aria-label^="Aperçu détaillé :"]');
+    expect(previewDialog).not.toBeNull();
+
+    const closePreviewBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer l’aperçu"]');
+    expect(closePreviewBtn).not.toBeNull();
+    await act(async () => {
+      closePreviewBtn!.click();
+    });
+    await flush();
+
+    // Aller dans l'Atelier de création éditoriale depuis la bibliothèque
+    const workshopLaunchBtn = Array.from(gallery!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Créer un bloc personnalisé')
+    );
+    expect(workshopLaunchBtn).toBeDefined();
+    await act(async () => {
+      workshopLaunchBtn!.click();
+    });
+    await flush();
+
+    const workshop = container.querySelector('[role="dialog"][aria-label="Atelier de création éditoriale"]');
+    expect(workshop).not.toBeNull();
+
+    // Ajouter un champ dynamique et enregistrer le composant
+    const dynFieldBtn = Array.from(workshop!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Champ dynamique')
+    );
+    expect(dynFieldBtn).toBeDefined();
+    await act(async () => {
+      dynFieldBtn!.click();
+    });
+    await flush();
+
+    const nameInput = workshop!.querySelector('input[aria-label="Nom du composant personnalisé"]') as HTMLInputElement | null;
+    if (nameInput) {
+      await act(async () => {
+        setInputVal(nameInput, 'Fiche Mémo Test');
+      });
+      await flush();
+    }
+
+    const insertWorkshopBtn = Array.from(workshop!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer sur la page')
+    );
+    expect(insertWorkshopBtn).toBeDefined();
+    await act(async () => {
+      insertWorkshopBtn!.click();
+    });
+    await flush();
+
+    // L'inspecteur éditorial 6 onglets doit être visible sur le composant sélectionné
+    const inspectorTabs = container.querySelector('[role="tablist"][aria-label="Onglets de l’inspecteur éditorial"]');
+    expect(inspectorTabs).not.toBeNull();
+    expect(inspectorTabs!.textContent).toContain('Contenu');
+    expect(inspectorTabs!.textContent).toContain('Apparence');
+    expect(inspectorTabs!.textContent).toContain('Typo');
+    expect(inspectorTabs!.textContent).toContain('Dispos.');
+    expect(inspectorTabs!.textContent).toContain('Struct.');
+    expect(inspectorTabs!.textContent).toContain('Comport.');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
 });
 
 

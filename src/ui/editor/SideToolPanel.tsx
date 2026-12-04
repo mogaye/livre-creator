@@ -57,6 +57,7 @@ import {
   Type,
   Underline,
   Ungroup,
+  Wrench,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -95,7 +96,7 @@ import {
   QUICK_PAGE_FORMATS,
 } from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
-import { addChapterToDocument, applyThemeToDocument } from '../../core/editorial/editorialTools';
+import { addChapterToDocument } from '../../core/editorial/editorialTools';
 import {
   applyParagraphPatchToElement,
   applyRunPatchToElement,
@@ -238,6 +239,8 @@ export const SideToolPanel: React.FC = () => {
     reorderElementZ,
     setActiveModal,
     openDidacticModal,
+    openWorkshopModal,
+    applyThemeWithScope,
     createManualSnapshot,
     showToast,
   } = useBookStudio();
@@ -260,6 +263,7 @@ export const SideToolPanel: React.FC = () => {
   const [iconColor, setIconColor] = useState('#2E6F40');
   const [iconSizeMm, setIconSizeMm] = useState(10);
   const [iconPage, setIconPage] = useState(0);
+  const [themeScope, setThemeScope] = useState<'book' | 'chapter' | 'page' | 'component'>('book');
 
   const ICONS_PER_PAGE = 48;
   const filteredIcons = useMemo(() => filterIcons(iconSearch, iconCategory), [iconSearch, iconCategory]);
@@ -1531,7 +1535,15 @@ export const SideToolPanel: React.FC = () => {
                   className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>Galerie complète (10 modèles / bloc)</span>
+                  <span>Bibliothèque universelle (1 000 modèles)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openWorkshopModal(null)}
+                  className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
+                >
+                  <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>Atelier de création éditoriale</span>
                 </button>
 
                 <div className="space-y-1.5">
@@ -1624,6 +1636,29 @@ export const SideToolPanel: React.FC = () => {
                     );
                   })}
                 </div>
+              </div>
+            </SideSection>
+          )}
+
+          {visibleCallouts.length === 0 && (
+            <SideSection title="Bibliothèque universelle & Atelier">
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => openDidacticModal('citation', insertCalloutInline)}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>Bibliothèque universelle (1 000 modèles)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openWorkshopModal(null)}
+                  className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
+                >
+                  <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>Atelier de création éditoriale</span>
+                </button>
               </div>
             </SideSection>
           )}
@@ -1840,15 +1875,39 @@ export const SideToolPanel: React.FC = () => {
       {/* 4. CONCEPTION */}
       {activeRibbonTab === 'conception' && (
         <>
-          <SideSection title="15 Thèmes graphiques globaux">
+          <SideSection title="20 Thèmes graphiques">
+            <div
+              role="group"
+              aria-label="Portée d'application du thème"
+              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] mb-2"
+            >
+              {(
+                [
+                  ['book', 'Livre'],
+                  ['chapter', 'Chapitre'],
+                  ['page', 'Page'],
+                  ['component', 'Composant'],
+                ] as const
+              ).map(([sc, lbl]) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => setThemeScope(sc)}
+                  className={`py-1 px-1 rounded-lg text-[10px] font-semibold transition ${
+                    themeScope === sc
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
             <div className="space-y-1.5">
               {THEMES.map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => {
-                    mutateDoc((prev) => applyThemeToDocument(prev, t.id), `Thème ${t.name}`);
-                    showToast(`Thème « ${t.name} » appliqué à tout le document`);
-                  }}
+                  onClick={() => applyThemeWithScope(t.id, themeScope)}
                   title={t.description}
                   className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
                     doc.themeId === t.id

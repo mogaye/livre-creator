@@ -59,6 +59,7 @@ import {
   getLucideIconComponent,
   ICON_COLOR_SWATCHES,
 } from '../../core/editorial/iconLibrary';
+import { EditorialInspectorTabs } from './EditorialInspectorTabs';
 
 function tintHexWithWhite(hex: string, whiteRatio = 0.86): string {
   const clean = hex.replace('#', '').trim();
@@ -158,6 +159,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     saveToPersonalLibrary,
     setActiveModal,
     openDidacticModal,
+    openWorkshopModal,
   } = useBookStudio();
 
   const [editingStyleId, setEditingStyleId] = useState<string>('body');
@@ -926,6 +928,25 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       <option value="right">Texte à droite</option>
                       <option value="justify">Texte justifié</option>
                     </select>
+                    <EditorialInspectorTabs mode="element" element={selectedElement} />
+                  </div>
+                )}
+
+                {selectedElement.type === 'custom-component' && selectedElement.customComponentData && (
+                  <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                        Composant personnalisé
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openWorkshopModal(selectedElement.customComponentData!.definitionId)}
+                        className="px-2 py-0.5 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-semibold text-blue-600 bg-[var(--bs-surface)]"
+                      >
+                        Atelier
+                      </button>
+                    </div>
+                    <EditorialInspectorTabs mode="element" element={selectedElement} />
                   </div>
                 )}
 
@@ -2055,6 +2076,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         }
                       />
                     </label>
+                    <EditorialInspectorTabs mode="block" block={selectedBlock} />
                   </div>
                 )}
 

@@ -9,6 +9,7 @@ import { CollapsedRightRail, RightInspector } from './ui/editor/RightInspector';
 import { CoverStudio } from './ui/editor/CoverStudio';
 import { AIAssistantModal } from './ui/modals/AIAssistantModal';
 import { DidacticBlocksModal } from './ui/modals/DidacticBlocksModal';
+import { EditorialWorkshopModal } from './ui/modals/EditorialWorkshopModal';
 import { PasteBookModal } from './ui/modals/PasteBookModal';
 import { PresentationModal } from './ui/modals/PresentationModal';
 import {
@@ -149,6 +150,7 @@ const BookStudioShell: React.FC = () => {
           {activeModal === 'preferences' && <PreferencesModal onClose={closeModal} />}
           {activeModal === 'paste-book' && <PasteBookModal onClose={closeModal} />}
           {activeModal === 'didactic-blocks' && <DidacticBlocksModal onClose={closeModal} />}
+          {activeModal === 'editorial-workshop' && <EditorialWorkshopModal onClose={closeModal} />}
         </div>
       )}
 
