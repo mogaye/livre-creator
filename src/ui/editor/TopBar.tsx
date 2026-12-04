@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPaste,
   Clock,
   Download,
@@ -43,12 +45,32 @@ export const TopBar: React.FC = () => {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(doc.title);
   const { isFullscreen, toggleFullscreen } = useFullscreen(showToast);
+  const ribbonScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   useEffect(() => {
     if (!editingTitle) {
       setTitleDraft(doc.title);
     }
   }, [doc.title, editingTitle]);
+
+  const syncRibbonOverflow = () => {
+    const el = ribbonScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
+
+  useEffect(() => {
+    syncRibbonOverflow();
+    window.addEventListener('resize', syncRibbonOverflow);
+    return () => window.removeEventListener('resize', syncRibbonOverflow);
+  }, [doc.category]);
+
+  const nudgeRibbon = (dir: -1 | 1) => {
+    ribbonScrollRef.current?.scrollBy({ left: dir * 160, behavior: 'smooth' });
+  };
 
   const commitTitle = () => {
     setEditingTitle(false);
@@ -61,20 +83,20 @@ export const TopBar: React.FC = () => {
   const unresolvedComments = doc.comments.filter((c) => !c.resolved).length;
 
   return (
-    <header className="no-print h-9 border-b bs-edit-bar px-1 flex items-center gap-1 select-none shrink-0">
+    <header className="no-print h-9 sm:h-10 border-b bs-edit-bar px-2 flex items-center gap-1.5 select-none shrink-0">
       {/* Bord gauche : Retour + Logo + Titre + statut discret */}
-      <div className="flex items-center gap-0.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
           onClick={() => void returnToDashboard()}
           title="Retour au tableau de bord (sauvegarde automatique conservée)"
           aria-label="Retour au tableau de bord"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-5 h-5 rounded bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
+        <div className="w-6 h-6 rounded-lg bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
           B
         </div>
 
@@ -91,7 +113,7 @@ export const TopBar: React.FC = () => {
                 setEditingTitle(false);
               }
             }}
-            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bs-edit-inset border-blue-500 outline-none min-w-[80px] max-w-[140px]"
+            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bs-edit-inset border-blue-500 outline-none min-w-[80px] max-w-[145px]"
           />
         ) : (
           <button
@@ -101,7 +123,7 @@ export const TopBar: React.FC = () => {
               setEditingTitle(true);
             }}
             title={`${doc.title} — Cliquer pour renommer`}
-            className="text-[11px] font-semibold whitespace-nowrap max-w-[125px] truncate hover:text-blue-600 px-1 py-0.5 rounded hover:bg-white/60 dark:hover:bg-white/10 transition shrink-0"
+            className="text-[11px] font-semibold whitespace-nowrap max-w-[125px] truncate hover:text-blue-600 px-1.5 py-0.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 transition shrink-0"
           >
             {doc.title}
           </button>
@@ -120,30 +142,44 @@ export const TopBar: React.FC = () => {
               : 'Enregistré — cliquer pour sauvegarder'
           }
           aria-label="État de la sauvegarde"
-          className="w-4 h-4 rounded flex items-center justify-center hover:bg-white/60 dark:hover:bg-white/10 shrink-0 transition"
+          className="w-6 h-6 rounded-lg flex items-center justify-center hover:bg-white/60 dark:hover:bg-white/10 shrink-0 transition"
         >
           {autoSaveStatus === 'saving' ? (
-            <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--bs-muted)]" />
           ) : autoSaveStatus === 'dirty' ? (
-            <Clock className="w-3 h-3 text-amber-500" />
+            <Clock className="w-3.5 h-3.5 text-amber-500" />
           ) : (
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--bs-muted)]" />
           )}
         </button>
       </div>
 
       {/* Une seule ligne : Onglets du ruban + Couverture collé à Exportation + Coller texte */}
-      <div className="min-w-0 flex-1 flex items-center">
-        <div className="max-w-full flex items-center gap-0.5 overflow-x-auto bs-no-scrollbar">
+      <div className="min-w-0 flex-1 flex items-center gap-0.5">
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => nudgeRibbon(-1)}
+            aria-label="Faire défiler les onglets à gauche"
+            className="w-5 h-6 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] flex items-center justify-center shrink-0"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <div
+          ref={ribbonScrollRef}
+          onScroll={syncRibbonOverflow}
+          className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto bs-no-scrollbar py-0.5"
+        >
           <Ribbon />
 
           <button
             type="button"
             onClick={() => setActiveModal('cover-studio')}
             title="Studio de couverture (1re, dos, 4e, ISBN)"
-            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-semibold leading-tight bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold leading-tight bs-edit-btn text-[var(--bs-text)] whitespace-nowrap shrink-0"
           >
-            <LayoutTemplate className="w-3 h-3 shrink-0" />
+            <LayoutTemplate className="w-3 h-3 shrink-0 text-[var(--bs-muted)]" />
             <span>Couverture</span>
           </button>
 
@@ -156,22 +192,32 @@ export const TopBar: React.FC = () => {
                 : 'Coller un texte directement dans le livre (gras, italique, souligné, retours à la ligne)'
             }
             aria-label="Coller un texte dans le livre"
-            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-semibold leading-tight bs-edit-btn text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold leading-tight bs-edit-btn text-[var(--bs-text)] whitespace-nowrap shrink-0"
           >
-            <ClipboardPaste className="w-3 h-3 shrink-0" />
+            <ClipboardPaste className="w-3 h-3 shrink-0 text-[var(--bs-muted)]" />
             <span>{doc.category === 'litterature' ? 'Coller roman' : 'Coller texte'}</span>
           </button>
         </div>
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => nudgeRibbon(1)}
+            aria-label="Faire défiler les onglets à droite"
+            className="w-5 h-6 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] flex items-center justify-center shrink-0"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {/* Bord droit : Petites icônes visibles collées au bord */}
+      {/* Bord droit : Actions compactes hiérarchisées */}
       <div className="flex items-center gap-0.5 shrink-0">
         <button
           type="button"
           onClick={() => void saveNow()}
           title="Enregistrer maintenant (Ctrl+S)"
           aria-label="Enregistrer maintenant"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Save className="w-3.5 h-3.5" />
         </button>
@@ -181,7 +227,7 @@ export const TopBar: React.FC = () => {
           disabled={!canUndo}
           title={undoLabel ? `Annuler : ${undoLabel} (Ctrl+Z)` : 'Annuler (Ctrl+Z)'}
           aria-label="Annuler"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
         >
           <Undo2 className="w-3.5 h-3.5" />
         </button>
@@ -191,7 +237,7 @@ export const TopBar: React.FC = () => {
           disabled={!canRedo}
           title={redoLabel ? `Rétablir : ${redoLabel} (Ctrl+Y)` : 'Rétablir (Ctrl+Y)'}
           aria-label="Rétablir"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
         >
           <Redo2 className="w-3.5 h-3.5" />
         </button>
@@ -200,7 +246,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('history')}
           title="Historique des modifications et versions"
           aria-label="Historique des modifications"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <History className="w-3.5 h-3.5" />
         </button>
@@ -213,10 +259,10 @@ export const TopBar: React.FC = () => {
               : 'Plein écran navigateur (sans barre de recherche / d’adresse)'
           }
           aria-label={isFullscreen ? 'Quitter le mode plein écran' : 'Plein écran sans barre de recherche'}
-          className={`w-5 h-5 rounded flex items-center justify-center shrink-0 transition ${
+          className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 transition ${
             isFullscreen
               ? 'bs-edit-primary'
-              : 'hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)]'
+              : 'hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
           }`}
         >
           {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
@@ -224,9 +270,9 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveModal('presentation')}
-          title="Mode présentation plein écran"
+          title="Mode présentation plein écran & lecture 3D"
           aria-label="Mode présentation"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-blue-600 flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Play className="w-3.5 h-3.5" />
         </button>
@@ -235,11 +281,11 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('notes-biblio')}
           title="Commentaires, notes & bibliographie"
           aria-label="Commentaires, notes et bibliographie"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] relative flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] relative flex items-center justify-center shrink-0 transition"
         >
           <MessageSquare className="w-3.5 h-3.5" />
           {unresolvedComments > 0 && (
-            <span className="absolute -top-1 -right-1 text-[9px] font-bold px-1 leading-tight rounded-full bg-amber-500 text-white">
+            <span className="absolute -top-0.5 -right-0.5 text-[9px] font-bold px-1 leading-tight rounded-full bg-amber-500 text-white">
               {unresolvedComments}
             </span>
           )}
@@ -249,7 +295,7 @@ export const TopBar: React.FC = () => {
           onClick={() => window.print()}
           title="Imprimer (Ctrl+P)"
           aria-label="Imprimer"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Printer className="w-3.5 h-3.5" />
         </button>
@@ -258,7 +304,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('export')}
           title="Exporter le document"
           aria-label="Exporter"
-          className="w-5 h-5 rounded bs-edit-primary flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bs-edit-primary flex items-center justify-center shrink-0 transition"
         >
           <Download className="w-3.5 h-3.5" />
         </button>
@@ -267,7 +313,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('preferences')}
           title="Paramètres et préférences"
           aria-label="Paramètres et préférences"
-          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Settings className="w-3.5 h-3.5" />
         </button>

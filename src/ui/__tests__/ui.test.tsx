@@ -2282,6 +2282,285 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 15000);
+
+  it('supports vertical/horizontal rulers with guides, collapsible sections, master pages, font pairings, book palette, 3D presentation, print profiles, EPUB export and margin footnotes', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    // 1. Règles horizontale & verticale + création et suppression de repères
+    const hRuler = container.querySelector('[data-testid="bs-ruler"]');
+    const vRuler = container.querySelector('[data-testid="bs-vertical-ruler"]');
+    expect(hRuler).not.toBeNull();
+    expect(vRuler).not.toBeNull();
+
+    const hClickZone = hRuler!.querySelector<HTMLElement>('[title="Cliquer sur la règle pour placer un repère vertical"]');
+    const vClickZone = vRuler!.querySelector<HTMLElement>('[title="Cliquer sur la règle pour placer un repère horizontal"]');
+    expect(hClickZone).not.toBeNull();
+    expect(vClickZone).not.toBeNull();
+
+    await act(async () => {
+      hClickZone!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-guide-x-0"]')).not.toBeNull();
+
+    await act(async () => {
+      vClickZone!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-guide-y-0"]')).not.toBeNull();
+
+    const clearGuidesBtn = hRuler!.querySelector<HTMLButtonElement>('button[aria-label="Effacer tous les repères"]');
+    expect(clearGuidesBtn).not.toBeNull();
+    await act(async () => {
+      clearGuidesBtn!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-guide-x-0"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bs-guide-y-0"]')).toBeNull();
+
+    // 2. Accordéon SideSection dans SideToolPanel (ouvrir d'abord les outils via l'onglet Insertion)
+    const insertionRibbonBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionRibbonBtn).toBeDefined();
+    await act(async () => {
+      insertionRibbonBtn!.click();
+    });
+    await flush();
+
+    const leftAside = container.querySelector('aside')!;
+    const sectionToggleBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))[0];
+    expect(sectionToggleBtn).toBeDefined();
+    expect(sectionToggleBtn.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      sectionToggleBtn.click();
+    });
+    await flush();
+    expect(sectionToggleBtn.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => {
+      sectionToggleBtn.click();
+    });
+    await flush();
+    expect(sectionToggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+    // 3. Gabarits de page (Master Pages) et réordonnancement de chapitres dans LeftSidebar
+    const navModeBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Navigation'
+    );
+    expect(navModeBtn).toBeDefined();
+    await act(async () => {
+      navModeBtn!.click();
+    });
+    await flush();
+
+    const masterInput = leftAside.querySelector<HTMLInputElement>('input[aria-label="Nom du gabarit de page"]');
+    expect(masterInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(masterInput!, 'Gabarit Chapitre');
+    });
+    await flush();
+    await act(async () => {
+      masterInput!.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(leftAside.textContent).toContain('Gabarit Chapitre');
+
+    const chapTabBtn = leftAside.querySelector<HTMLButtonElement>('button[title="Chapitres"]');
+    expect(chapTabBtn).not.toBeNull();
+    await act(async () => {
+      chapTabBtn!.click();
+    });
+    await flush();
+    if (!leftAside.querySelector('button[aria-label*="Monter"]')) {
+      const addChapBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Ajouter')
+      );
+      expect(addChapBtn).toBeDefined();
+      await act(async () => {
+        addChapBtn!.click();
+      });
+      await flush();
+      const createChapBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === 'Créer'
+      );
+      expect(createChapBtn).toBeDefined();
+      await act(async () => {
+        createChapBtn!.click();
+      });
+      await flush();
+    }
+    expect(leftAside.querySelector('button[aria-label*="Monter"]')).not.toBeNull();
+    expect(leftAside.querySelector('button[aria-label*="Descendre"]')).not.toBeNull();
+
+    // 4. RightInspector : Duos (Titre + Corps) dans Typo et Palette du livre dans Styles
+    const asides = Array.from(container.querySelectorAll('aside'));
+    const rightInspector = asides[asides.length - 1];
+    const typoTabBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.title === 'Typo' || b.textContent?.trim() === 'Typo'
+    );
+    expect(typoTabBtn).toBeDefined();
+    await act(async () => {
+      typoTabBtn!.click();
+    });
+    await flush();
+    expect(rightInspector.textContent).toContain('Duos (Titre + Corps)');
+
+    const pairingBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Presse & Magazine')
+    );
+    expect(pairingBtn).toBeDefined();
+    await act(async () => {
+      pairingBtn!.click();
+    });
+    await flush();
+
+    const stylesTabBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.title === 'Styles' || b.textContent?.trim() === 'Styles'
+    );
+    expect(stylesTabBtn).toBeDefined();
+    await act(async () => {
+      stylesTabBtn!.click();
+    });
+    await flush();
+    expect(rightInspector.textContent).toContain('Palette du livre');
+
+    // 5. Mode Présentation -> Livre ouvert 3D
+    const presBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Mode présentation"]');
+    expect(presBtn).not.toBeNull();
+    await act(async () => {
+      presBtn!.click();
+    });
+    await flush();
+
+    const book3dBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Livre ouvert 3D')
+    );
+    expect(book3dBtn).toBeDefined();
+    await act(async () => {
+      book3dBtn!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-book3d-spread"]')).not.toBeNull();
+
+    const closePresBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la présentation"]');
+    expect(closePresBtn).not.toBeNull();
+    await act(async () => {
+      closePresBtn!.click();
+    });
+    await flush();
+
+    // 6. Modale Exportation : Gabarits d'impression (KDP) + E-book EPUB
+    const exportTopBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Exporter"]');
+    expect(exportTopBtn).not.toBeNull();
+    await act(async () => {
+      exportTopBtn!.click();
+    });
+    await flush();
+    expect(container.textContent).toContain('Gabarits d’impression (KDP, Lulu, Imprimeur)');
+    expect(container.textContent).toContain('E-book EPUB (.epub)');
+
+    const kdpBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Amazon KDP 6 × 9 po')
+    );
+    expect(kdpBtn).toBeDefined();
+    await act(async () => {
+      kdpBtn!.click();
+    });
+    await flush();
+    expect(container.textContent).toContain('TRADE_6X9');
+
+    const closeModalBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]');
+    await act(async () => {
+      closeModalBtn!.click();
+    });
+    await flush();
+
+    // 7. Modale Prépresse : Superposition visuelle sur la page
+    const revisionRibbonBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Révision'
+    );
+    expect(revisionRibbonBtn).toBeDefined();
+    await act(async () => {
+      revisionRibbonBtn!.click();
+    });
+    await flush();
+
+    const preflightBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Lancer le contrôle prépresse')
+    );
+    expect(preflightBtn).toBeDefined();
+    await act(async () => {
+      preflightBtn!.click();
+    });
+    await flush();
+    expect(container.textContent).toContain('Superposition visuelle sur la page');
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]')!.click();
+    });
+    await flush();
+
+    // 8. Notes en bas de page / en marge via l'onglet Références
+    const refsRibbonBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Références'
+    );
+    expect(refsRibbonBtn).toBeDefined();
+    await act(async () => {
+      refsRibbonBtn!.click();
+    });
+    await flush();
+
+    const fnInput = leftAside.querySelector<HTMLInputElement>('input[aria-label="Texte rapide de note de bas de page"]');
+    expect(fnInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(fnInput!, 'Note éditoriale marginale');
+    });
+    await flush();
+    await act(async () => {
+      fnInput!.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-footnotes-bottom"]')).not.toBeNull();
+
+    const marginBtn = Array.from(leftAside.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'En marge'
+    );
+    expect(marginBtn).toBeDefined();
+    await act(async () => {
+      marginBtn!.click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="bs-footnotes-margin"]')).not.toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });
 
 

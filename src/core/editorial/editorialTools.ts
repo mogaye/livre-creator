@@ -1,5 +1,6 @@
 import type {
   BookDocument,
+  BookPalette,
   Chapter,
   DocumentSnapshot,
   FlowBlock,
@@ -9,7 +10,7 @@ import type {
 import { createId } from '../model/defaults';
 import { getPlainTextFromRuns, paginateDocument, type DocumentLayoutResult } from '../layout/paginator';
 import { formatNumber } from '../layout/units';
-import { buildStylesForTheme, getThemeById } from '../themes/themes';
+import { buildStylesForTheme, getThemeById, type FontPairingPreset } from '../themes/themes';
 
 export function computeListMarkersMap(flow: FlowBlock[]): Record<string, string> {
   const markers: Record<string, string> = {};
@@ -90,6 +91,16 @@ export function resolveHeaderFooterText(
     .replaceAll('{chapter}', vars.chapterNumber ?? '1');
 }
 
+export function paletteFromTheme(themeId: string): BookPalette {
+  const theme = getThemeById(themeId);
+  return {
+    primary: theme.palette.primary,
+    secondary: theme.palette.secondary,
+    accent: theme.palette.accent,
+    softSurface: theme.palette.mutedSurface,
+  };
+}
+
 export function applyThemeToDocument(doc: BookDocument, themeId: string): BookDocument {
   const theme = getThemeById(themeId);
   const newStyles = buildStylesForTheme(theme);
@@ -103,6 +114,7 @@ export function applyThemeToDocument(doc: BookDocument, themeId: string): BookDo
   return {
     ...doc,
     themeId: theme.id,
+    bookPalette: paletteFromTheme(theme.id),
     styles: mergedStyles,
     chapters: doc.chapters.map((c, idx) => ({
       ...c,
@@ -114,6 +126,117 @@ export function applyThemeToDocument(doc: BookDocument, themeId: string): BookDo
       accentColor: theme.palette.accent,
       bgColor: theme.palette.primary,
     },
+  };
+}
+
+export function applyFontPairingToDocument(doc: BookDocument, pairing: FontPairingPreset): BookDocument {
+  const nextStyles: Record<string, StyleDefinition> = { ...doc.styles };
+  const headingKeys = ['heading-1', 'heading-2', 'heading-3', 'heading-4', 'subtitle', 'title', 'h1', 'h2', 'h3'];
+  const bodyKeys = ['body', 'quote', 'note', 'caption', 'callout', 'secondary', 'bibliography'];
+
+  for (const key of headingKeys) {
+    if (nextStyles[key]) {
+      nextStyles[key] = { ...nextStyles[key], fontFamily: pairing.headingCssFamily };
+    }
+  }
+  for (const key of bodyKeys) {
+    if (nextStyles[key]) {
+      nextStyles[key] = { ...nextStyles[key], fontFamily: pairing.bodyCssFamily };
+    }
+  }
+
+  return {
+    ...doc,
+    styles: nextStyles,
+    cover: {
+      ...doc.cover,
+      fontFamily: pairing.headingCssFamily,
+    },
+  };
+}
+
+export function updateBookPaletteAndPropagate(doc: BookDocument, nextPalette: BookPalette): BookDocument {
+  const prevPalette = doc.bookPalette ?? paletteFromTheme(doc.themeId);
+  const norm = (v?: string) => (v ?? '').trim().toLowerCase();
+
+  const remapColor = (val?: string): string | undefined => {
+    if (!val) return val;
+    const lower = norm(val);
+    if (lower === norm(prevPalette.primary)) return nextPalette.primary;
+    if (lower === norm(prevPalette.secondary)) return nextPalette.secondary;
+    if (lower === norm(prevPalette.accent)) return nextPalette.accent;
+    if (lower === norm(prevPalette.softSurface)) return nextPalette.softSurface;
+    return val;
+  };
+
+  const nextStyles: Record<string, StyleDefinition> = {};
+  for (const [key, st] of Object.entries(doc.styles)) {
+    nextStyles[key] = {
+      ...st,
+      color: remapColor(st.color) ?? st.color,
+      borderLeftColor: remapColor(st.borderLeftColor),
+      bgColor: remapColor(st.bgColor),
+    };
+  }
+  if (nextStyles['heading-1']) nextStyles['heading-1'] = { ...nextStyles['heading-1'], color: nextPalette.primary };
+  if (nextStyles['heading-2']) nextStyles['heading-2'] = { ...nextStyles['heading-2'], color: nextPalette.secondary };
+  if (nextStyles.quote) nextStyles.quote = { ...nextStyles.quote, borderLeftColor: nextPalette.accent, bgColor: nextPalette.softSurface };
+
+  const nextSections = doc.sections.map((sec) => ({
+    ...sec,
+    pageDesign: sec.pageDesign
+      ? {
+          ...sec.pageDesign,
+          primaryColor: nextPalette.primary,
+          secondaryColor: nextPalette.secondary,
+          accentColor: nextPalette.accent,
+        }
+      : sec.pageDesign,
+  }));
+
+  const nextPageMetas = doc.pageMetas.map((meta) =>
+    meta.pageDesignOverride
+      ? {
+          ...meta,
+          pageDesignOverride: {
+            ...meta.pageDesignOverride,
+            ...(meta.pageDesignOverride.primaryColor ? { primaryColor: nextPalette.primary } : {}),
+            ...(meta.pageDesignOverride.secondaryColor ? { secondaryColor: nextPalette.secondary } : {}),
+            ...(meta.pageDesignOverride.accentColor ? { accentColor: nextPalette.accent } : {}),
+          },
+        }
+      : meta
+  );
+
+  const nextElements = doc.elements.map((el) => ({
+    ...el,
+    fillColor: remapColor(el.fillColor),
+    strokeColor: remapColor(el.strokeColor),
+    iconData: el.iconData
+      ? { ...el.iconData, color: remapColor(el.iconData.color) ?? el.iconData.color }
+      : el.iconData,
+    calloutData: el.calloutData
+      ? { ...el.calloutData, color: remapColor(el.calloutData.color) }
+      : el.calloutData,
+  }));
+
+  return {
+    ...doc,
+    bookPalette: nextPalette,
+    styles: nextStyles,
+    sections: nextSections,
+    pageMetas: nextPageMetas,
+    chapters: doc.chapters.map((c, idx) => ({
+      ...c,
+      color: idx % 2 === 0 ? nextPalette.primary : nextPalette.secondary,
+    })),
+    cover: {
+      ...doc.cover,
+      primaryColor: nextPalette.primary,
+      accentColor: nextPalette.accent,
+      bgColor: norm(doc.cover.bgColor) === norm(prevPalette.primary) ? nextPalette.primary : doc.cover.bgColor,
+    },
+    elements: nextElements,
   };
 }
 

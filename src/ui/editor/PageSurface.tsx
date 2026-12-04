@@ -52,6 +52,7 @@ import {
 } from '../components/ElementRenderers';
 import { PageDesignOverlay } from '../components/PageDesignOverlay';
 import { resolveEffectivePageDesign } from '../../core/editorial/pageDesigns';
+import { runPreflightCheck } from '../../core/preflight/preflightEngine';
 import { useBookStudio } from '../../state/useBookStudio';
 
 function focusFlowBlockElement(blockId: string, caretOffset?: number, preferLast = false) {
@@ -86,6 +87,7 @@ export const PageSurface: React.FC<{
     doc,
     layout,
     preferences,
+    updatePreferences,
     activePageIndex,
     setActivePageIndex,
     selectedBlockId,
@@ -114,6 +116,14 @@ export const PageSurface: React.FC<{
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [dragHud, setDragHud] = useState<{
+    xMm: number;
+    yMm: number;
+    leftGapMm: number;
+    rightGapMm: number;
+    topGapMm: number;
+    bottomGapMm: number;
+  } | null>(null);
   const [editingCalloutPart, setEditingCalloutPart] = useState<'title' | 'body' | 'zone'>('body');
   const [editingZoneTarget, setEditingZoneTarget] = useState<{
     zoneId: string;
@@ -166,6 +176,12 @@ export const PageSurface: React.FC<{
     const blockIds = new Set(page.flowSlices.map((s) => s.block.id));
     return doc.footnotes.filter((fn) => blockIds.has(fn.blockId));
   }, [doc.footnotes, page.flowSlices]);
+
+  // Alertes prépresse sur cette page (si superposition activée)
+  const pagePreflightIssues = useMemo(() => {
+    if (!interactive || !preferences.showPreflightOverlay) return [];
+    return runPreflightCheck(doc, layout).filter((issue) => issue.pageIndex === page.pageIndex);
+  }, [interactive, preferences.showPreflightOverlay, doc, layout, page.pageIndex]);
 
   const alphaIndex = useMemo(() => {
     const hasIndex = page.flowSlices.some((s) => s.block.type === 'index');
@@ -228,11 +244,13 @@ export const PageSurface: React.FC<{
       page.leftMarginMm,
       page.widthMm / 2,
       page.widthMm - page.rightMarginMm,
+      ...(preferences.guides?.xMm ?? []),
     ];
     const otherY: number[] = [
       page.topMarginMm,
       page.heightMm / 2,
       page.heightMm - page.bottomMarginMm,
+      ...(preferences.guides?.yMm ?? []),
     ];
     for (const o of page.elements) {
       if (groupSet.has(o.id)) continue;
@@ -266,6 +284,15 @@ export const PageSurface: React.FC<{
       else if (syCenter.snappedTo !== undefined) guides.push({ axis: 'y', posMm: syCenter.snappedTo });
       setSnapGuides(guides);
 
+      setDragHud({
+        xMm: Number(finalX.toFixed(1)),
+        yMm: Number(finalY.toFixed(1)),
+        leftGapMm: Number((finalX - page.leftMarginMm).toFixed(1)),
+        rightGapMm: Number((page.widthMm - page.rightMarginMm - (finalX + el.widthMm)).toFixed(1)),
+        topGapMm: Number((finalY - page.topMarginMm).toFixed(1)),
+        bottomGapMm: Number((page.heightMm - page.bottomMarginMm - (finalY + el.heightMm)).toFixed(1)),
+      });
+
       mutateDoc(
         (prev) => ({
           ...prev,
@@ -286,6 +313,7 @@ export const PageSurface: React.FC<{
 
     const onUp = () => {
       setSnapGuides([]);
+      setDragHud(null);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (moved) {
@@ -1235,23 +1263,44 @@ export const PageSurface: React.FC<{
           </div>
         )}
 
-        {/* Notes de bas de page de la page */}
+        {/* Notes de bas de page (pied ou marge extérieure) */}
         {pageFootnotes.length > 0 && (
-          <div
-            style={{
-              left: mmToPx(page.leftMarginMm, zoom),
-              right: mmToPx(page.rightMarginMm, zoom),
-              bottom: mmToPx(page.bottomMarginMm + 7, zoom),
-              fontSize: `${8.5 * zoom}pt`,
-            }}
-            className="absolute border-t border-slate-300 pt-1 text-slate-600 space-y-0.5"
-          >
-            {pageFootnotes.map((fn) => (
-              <div key={fn.id}>
-                <sup>{fn.number}</sup> {fn.text}
-              </div>
-            ))}
-          </div>
+          doc.footnotePlacement === 'margin' ? (
+            <div
+              data-testid="bs-footnotes-margin"
+              style={{
+                ...(page.isEven && section.mirrorMargins
+                  ? { left: mmToPx(2, zoom), width: mmToPx(Math.max(15, page.leftMarginMm - 3), zoom) }
+                  : { right: mmToPx(2, zoom), width: mmToPx(Math.max(15, page.rightMarginMm - 3), zoom) }),
+                bottom: mmToPx(page.bottomMarginMm + (effectivePageDesign ? 13 : 8), zoom),
+                fontSize: `${7.2 * zoom}pt`,
+              }}
+              className="absolute border-l-2 border-slate-300 pl-1.5 text-slate-600 space-y-1 leading-snug bg-white/85"
+            >
+              {pageFootnotes.map((fn) => (
+                <div key={fn.id}>
+                  <sup>{fn.number}</sup> {fn.text}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              data-testid="bs-footnotes-bottom"
+              style={{
+                left: mmToPx(page.leftMarginMm, zoom),
+                right: mmToPx(page.rightMarginMm, zoom),
+                bottom: mmToPx(page.bottomMarginMm + (effectivePageDesign ? 13 : 7), zoom),
+                fontSize: `${8.5 * zoom}pt`,
+              }}
+              className="absolute border-t border-slate-300 pt-1 text-slate-600 space-y-0.5 bg-white/85"
+            >
+              {pageFootnotes.map((fn) => (
+                <div key={fn.id}>
+                  <sup>{fn.number}</sup> {fn.text}
+                </div>
+              ))}
+            </div>
+          )
         )}
 
         {/* Calques libres (PowerPoint / InDesign) */}
@@ -1311,6 +1360,91 @@ export const PageSurface: React.FC<{
           </svg>
         )}
 
+        {/* Guides utilisateur persistants et déplaçables */}
+        {interactive && preferences.showRulers && (preferences.guides?.xMm ?? []).map((gx, i) => (
+          <div
+            key={`ux-${i}`}
+            data-testid={`bs-guide-x-${i}`}
+            style={{ left: mmToPx(gx, zoom) }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              const startX = e.clientX;
+              const orig = gx;
+              const onMove = (ev: PointerEvent) => {
+                const nextVal = Math.max(0, Math.min(page.widthMm, Number((orig + pxToMm(ev.clientX - startX, zoom)).toFixed(1))));
+                const cur = preferences.guides ?? { xMm: [], yMm: [] };
+                updatePreferences({
+                  guides: { ...cur, xMm: cur.xMm.map((v, idx) => (idx === i ? nextVal : v)) },
+                });
+              };
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            }}
+            title={`Repère vertical (${gx} mm) — glisser ou cliquer × pour retirer`}
+            className="no-print group absolute top-0 bottom-0 w-1 -ml-0.5 cursor-ew-resize z-40 flex flex-col items-center"
+          >
+            <div className="w-px h-full bg-cyan-500/80" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const cur = preferences.guides ?? { xMm: [], yMm: [] };
+                updatePreferences({ guides: { ...cur, xMm: cur.xMm.filter((_, idx) => idx !== i) } });
+              }}
+              aria-label={`Supprimer repère vertical ${gx} mm`}
+              className="opacity-0 group-hover:opacity-100 absolute top-1 px-1 rounded bg-cyan-600 text-white text-[8px] font-bold leading-tight shadow"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+
+        {interactive && preferences.showRulers && (preferences.guides?.yMm ?? []).map((gy, i) => (
+          <div
+            key={`uy-${i}`}
+            data-testid={`bs-guide-y-${i}`}
+            style={{ top: mmToPx(gy, zoom) }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              const startY = e.clientY;
+              const orig = gy;
+              const onMove = (ev: PointerEvent) => {
+                const nextVal = Math.max(0, Math.min(page.heightMm, Number((orig + pxToMm(ev.clientY - startY, zoom)).toFixed(1))));
+                const cur = preferences.guides ?? { xMm: [], yMm: [] };
+                updatePreferences({
+                  guides: { ...cur, yMm: cur.yMm.map((v, idx) => (idx === i ? nextVal : v)) },
+                });
+              };
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            }}
+            title={`Repère horizontal (${gy} mm) — glisser ou cliquer × pour retirer`}
+            className="no-print group absolute left-0 right-0 h-1 -mt-0.5 cursor-ns-resize z-40 flex items-center"
+          >
+            <div className="h-px w-full bg-cyan-500/80" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const cur = preferences.guides ?? { xMm: [], yMm: [] };
+                updatePreferences({ guides: { ...cur, yMm: cur.yMm.filter((_, idx) => idx !== i) } });
+              }}
+              aria-label={`Supprimer repère horizontal ${gy} mm`}
+              className="opacity-0 group-hover:opacity-100 absolute left-1 px-1 rounded bg-cyan-600 text-white text-[8px] font-bold leading-tight shadow"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+
         {/* Guides d'alignement dynamiques */}
         {snapGuides.map((g, i) =>
           g.axis === 'x' ? (
@@ -1326,6 +1460,55 @@ export const PageSurface: React.FC<{
               className="no-print absolute left-0 right-0 h-px bg-fuchsia-500 z-50 pointer-events-none"
             />
           )
+        )}
+
+        {/* HUD distances & coordonnées pendant le glisser-déposer */}
+        {dragHud && (
+          <div
+            data-testid="bs-drag-hud"
+            className="no-print absolute top-2 left-2 z-50 px-2 py-1 rounded-md bg-slate-900/90 text-white text-[9.5px] font-mono pointer-events-none shadow-md tabular-nums"
+          >
+            X {dragHud.xMm} · Y {dragHud.yMm} mm | Marge G:{dragHud.leftGapMm} D:{dragHud.rightGapMm} H:{dragHud.topGapMm}
+          </div>
+        )}
+
+        {/* Superposition visuelle Prépresse (Preflight Overlay) */}
+        {pagePreflightIssues.length > 0 && (
+          <>
+            <button
+              type="button"
+              data-testid={`bs-preflight-badge-${page.pageIndex}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveModal('preflight');
+              }}
+              title={pagePreflightIssues.map((i) => i.title).join(' · ')}
+              className="no-print absolute top-1.5 left-1.5 z-50 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[9.5px] font-bold shadow cursor-pointer hover:bg-amber-600"
+            >
+              {pagePreflightIssues.length} alerte{pagePreflightIssues.length > 1 ? 's' : ''} prépresse
+            </button>
+            {pagePreflightIssues
+              .filter((issue) => issue.targetType === 'element' && issue.targetId)
+              .map((issue) => {
+                const targetEl = page.elements.find((el) => el.id === issue.targetId);
+                if (!targetEl) return null;
+                return (
+                  <div
+                    key={issue.id}
+                    style={{
+                      left: mmToPx(targetEl.xMm, zoom),
+                      top: mmToPx(targetEl.yMm, zoom),
+                      width: mmToPx(targetEl.widthMm, zoom),
+                      height: mmToPx(targetEl.heightMm, zoom),
+                    }}
+                    title={`${issue.title} : ${issue.description}`}
+                    className={`no-print absolute z-45 pointer-events-none border-2 border-dashed ${
+                      issue.severity === 'error' ? 'border-rose-500 bg-rose-500/10' : 'border-amber-500 bg-amber-500/10'
+                    }`}
+                  />
+                );
+              })}
+          </>
         )}
       </div>
     </div>

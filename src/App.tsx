@@ -98,6 +98,13 @@ const BookStudioShell: React.FC = () => {
           </div>
 
           <div className="flex-1 flex min-h-0 overflow-hidden relative">
+            {(leftOpen || rightOpen) && (
+              <div
+                onClick={() => updatePreferences({ leftPanelOpen: false, rightPanelOpen: false })}
+                aria-hidden="true"
+                className="no-print md:hidden fixed inset-0 bg-slate-950/35 backdrop-blur-[2px] z-25"
+              />
+            )}
             {/* Panneau gauche ou barre d'icônes quand replié */}
             {leftOpen ? (
               <>

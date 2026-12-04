@@ -15,6 +15,7 @@ import {
   RotateCcw,
   ScrollText,
   Trash2,
+  Type,
   X,
 } from 'lucide-react';
 import type {
@@ -47,6 +48,7 @@ import {
   FrontCoverPreview,
 } from '../components/CoverRenderer';
 import { FontSelect } from '../components/FontSelect';
+import { GoogleFontBrowser } from '../components/GoogleFontBrowser';
 
 type StudioTab = 'cover' | 'toc' | 'foreword' | 'howToUse' | 'index';
 type CoverPreviewView = 'spread' | 'front' | 'back';
@@ -61,6 +63,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [coverView, setCoverView] = useState<CoverPreviewView>('spread');
   const [previewZoom, setPreviewZoom] = useState(1);
   const [busyExport, setBusyExport] = useState(false);
+  const [showCoverFontBrowser, setShowCoverFontBrowser] = useState(false);
 
   const struct = useMemo(() => normalizeBookStructure(doc), [doc]);
   const theme = getThemeById(doc.themeId);
@@ -702,17 +705,36 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   </label>
                 </div>
 
-                <label className="block">
-                  <span className="font-semibold">Police de couverture (Google Fonts gratuits)</span>
-                  <FontSelect
-                    ariaLabel="Police de couverture"
-                    value={doc.cover.fontFamily ?? ''}
-                    includeDefaultOption
-                    defaultOptionLabel="Par défaut (thème)"
-                    onChange={(nextFont) => updateCover({ fontFamily: nextFont || undefined })}
-                    className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
-                  />
-                </label>
+                <div className="space-y-1.5">
+                  <label className="block">
+                    <span className="font-semibold">Police de couverture</span>
+                    <FontSelect
+                      ariaLabel="Police de couverture"
+                      value={doc.cover.fontFamily ?? ''}
+                      includeDefaultOption
+                      defaultOptionLabel="Par défaut (thème)"
+                      onChange={(nextFont) => updateCover({ fontFamily: nextFont || undefined })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowCoverFontBrowser((v) => !v)}
+                    className="w-full py-1 px-2 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+                  >
+                    <Type className="w-3 h-3" />
+                    {showCoverFontBrowser
+                      ? 'Masquer le navigateur Google Fonts'
+                      : 'Parcourir & prévisualiser Google Fonts'}
+                  </button>
+                  {showCoverFontBrowser && (
+                    <GoogleFontBrowser
+                      compact
+                      value={doc.cover.fontFamily ?? ''}
+                      onSelect={(nextFont) => updateCover({ fontFamily: nextFont })}
+                    />
+                  )}
+                </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <label className="flex flex-col items-center p-1.5 rounded-lg border border-[var(--bs-border)]">

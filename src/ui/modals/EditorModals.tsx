@@ -28,6 +28,8 @@ import { applyPreflightFix, runPreflightCheck } from '../../core/preflight/prefl
 import { exportDocumentToPdfBytes, pdfBytesToBlob, type PdfExportPreset } from '../../core/export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
 import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
+import { exportDocumentToEpubBlob } from '../../core/export/epubExporter';
+import { PRINT_PROFILES, applyPrintProfileToDocument } from '../../core/export/printProfiles';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { ChartSvgRenderer, EquationRenderer, TableRenderer } from '../components/ElementRenderers';
 import { useBookStudio } from '../../state/useBookStudio';
@@ -618,7 +620,18 @@ export const ChartEditorModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
 /* 5. CONTRÔLE QUALITÉ & PRÉPRESSE */
 export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, mutateDoc, setActivePageIndex, setSelectedBlockId, setSelectedElementIds, setActiveModal, showToast } = useBookStudio();
+  const {
+    doc,
+    layout,
+    preferences,
+    updatePreferences,
+    mutateDoc,
+    setActivePageIndex,
+    setSelectedBlockId,
+    setSelectedElementIds,
+    setActiveModal,
+    showToast,
+  } = useBookStudio();
   const issues = useMemo(() => runPreflightCheck(doc, layout), [doc, layout]);
 
   return (
@@ -628,6 +641,19 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
       onClose={onClose}
     >
       <div className="space-y-3">
+        <label className="p-3 rounded-2xl bs-win-card flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div className="font-bold">Superposition visuelle sur la page</div>
+            <div className="text-[11px] text-[var(--bs-muted)]">
+              Surligner les zones et objets signalés directement dans l’éditeur.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={Boolean(preferences.showPreflightOverlay)}
+            onChange={(e) => updatePreferences({ showPreflightOverlay: e.target.checked })}
+          />
+        </label>
         {issues.length === 0 ? (
           <div className="p-8 text-center space-y-2 rounded-2xl bs-win-card">
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
@@ -697,7 +723,7 @@ export const PreflightModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
 
 /* 6. EXPORTATION & IMPRESSION */
 export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, showToast, setActiveModal } = useBookStudio();
+  const { doc, layout, mutateDoc, showToast, setActiveModal } = useBookStudio();
   const [preset, setPreset] = useState<PdfExportPreset>('print');
   const [includeCover, setIncludeCover] = useState(true);
   const [includeBackCover, setIncludeBackCover] = useState(true);
@@ -746,6 +772,39 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <ModalShell title="Exportation & Impression Professionnelle" subtitle={`${layout.pages.length} pages prêtes à exporter`} onClose={onClose}>
       <div className="space-y-5">
+        <div className="p-4 rounded-2xl bs-win-card space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-bold text-sm">Gabarits d’impression (KDP, Lulu, Imprimeur)</div>
+            <span className="text-[10.5px] text-[var(--bs-muted)]">
+              Actuel : {doc.sections[0]?.format} · fond perdu {doc.sections[0]?.bleedMm ?? 3} mm
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            {PRINT_PROFILES.map((prof) => (
+              <button
+                key={prof.id}
+                type="button"
+                title={prof.description}
+                onClick={() => {
+                  mutateDoc(
+                    (prev) => applyPrintProfileToDocument(prev, prof.id),
+                    `Gabarit ${prof.name}`
+                  );
+                  showToast(`Gabarit « ${prof.name} » appliqué`);
+                }}
+                className={`p-2 rounded-xl text-left transition ${
+                  doc.sections[0]?.format === prof.format ? 'bs-win-primary' : 'bs-win-btn'
+                }`}
+              >
+                <div className="font-bold text-[11px] truncate">{prof.name}</div>
+                <div className={`text-[9.5px] truncate ${doc.sections[0]?.format === prof.format ? 'text-white/80' : 'text-[var(--bs-muted)]'}`}>
+                  {prof.dimensionsLabel}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="p-4 rounded-2xl bs-win-card space-y-4">
           <div className="font-bold text-sm">Exportation PDF Vectoriel</div>
           <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-4 gap-[1px] p-[1px] overflow-visible">
@@ -851,7 +910,27 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </div>
         </div>
 
-        <div className="bs-win-matrix grid grid-cols-1 sm:grid-cols-3 gap-[1px] p-[1px] overflow-hidden">
+        <div className="bs-win-matrix grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[1px] p-[1px] overflow-hidden">
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const blob = await exportDocumentToEpubBlob(doc);
+                download(blob, `${doc.title}.epub`);
+                showToast('E-book EPUB (.epub) téléchargé');
+              } catch {
+                showToast('Erreur lors de l’export EPUB (.epub)');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="p-4 bs-win-tile text-left space-y-1 disabled:opacity-50"
+          >
+            <div className="font-bold">E-book EPUB (.epub)</div>
+            <div className="text-[var(--bs-muted)]">Format liseuse compatible Kindle, Kobo, Apple Books et tablettes.</div>
+          </button>
+
           <button
             disabled={busy}
             onClick={async () => {
@@ -1178,6 +1257,29 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
         {tab === 'footnotes' && (
           <div className="space-y-3">
+            <div className="p-3 rounded-2xl bs-win-card flex items-center justify-between gap-2">
+              <span className="font-semibold text-[11px]">Emplacement des notes :</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => mutateDoc((prev) => ({ ...prev, footnotePlacement: 'bottom' }), 'Notes en bas de page')}
+                  className={`px-3 py-1 rounded-xl text-[11px] font-semibold ${
+                    (doc.footnotePlacement ?? 'bottom') === 'bottom' ? 'bs-win-primary' : 'bs-win-btn'
+                  }`}
+                >
+                  Bas de page
+                </button>
+                <button
+                  type="button"
+                  onClick={() => mutateDoc((prev) => ({ ...prev, footnotePlacement: 'margin' }), 'Notes en marge')}
+                  className={`px-3 py-1 rounded-xl text-[11px] font-semibold ${
+                    doc.footnotePlacement === 'margin' ? 'bs-win-primary' : 'bs-win-btn'
+                  }`}
+                >
+                  Marge extérieure
+                </button>
+              </div>
+            </div>
             <div className="flex gap-2">
               <input
                 value={fnText}

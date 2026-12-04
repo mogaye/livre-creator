@@ -111,7 +111,7 @@ export const Ribbon: React.FC = () => {
                 ? `Replier les composants « ${tab.label} »`
                 : `Ouvrir les composants « ${tab.label} » sur le côté`
             }
-            className={`px-[3px] py-0.5 text-[10.5px] font-semibold leading-tight whitespace-nowrap rounded transition shrink-0 ${
+            className={`px-2 py-1 text-[11px] font-semibold leading-tight whitespace-nowrap rounded-md transition shrink-0 ${
               active
                 ? 'bs-edit-primary'
                 : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-white/65 dark:hover:bg-white/10'

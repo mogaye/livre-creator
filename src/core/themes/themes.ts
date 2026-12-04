@@ -152,6 +152,91 @@ export function getGoogleFontsStylesheetUrls(chunkSize = 16): string[] {
   return urls;
 }
 
+export interface FontPairingPreset {
+  id: string;
+  name: string;
+  vibe: string;
+  headingFontName: string;
+  headingCssFamily: string;
+  bodyFontName: string;
+  bodyCssFamily: string;
+}
+
+export const FONT_PAIRINGS: FontPairingPreset[] = [
+  {
+    id: 'roman-classique',
+    name: 'Classique Littéraire',
+    vibe: 'Élégance éditoriale & roman',
+    headingFontName: 'Playfair Display',
+    headingCssFamily: '"Playfair Display", Georgia, serif',
+    bodyFontName: 'EB Garamond',
+    bodyCssFamily: '"EB Garamond", Garamond, serif',
+  },
+  {
+    id: 'manuel-moderne',
+    name: 'Manuel Moderne',
+    vibe: 'Pédagogie claire & structurée',
+    headingFontName: 'Montserrat',
+    headingCssFamily: '"Montserrat", sans-serif',
+    bodyFontName: 'Inter',
+    bodyCssFamily: '"Inter", system-ui, sans-serif',
+  },
+  {
+    id: 'essai-universitaire',
+    name: 'Essai Académique',
+    vibe: 'Rigueur & confort de lecture',
+    headingFontName: 'Libre Baskerville',
+    headingCssFamily: '"Libre Baskerville", Baskerville, serif',
+    bodyFontName: 'Source Serif 4',
+    bodyCssFamily: '"Source Serif 4", Georgia, serif',
+  },
+  {
+    id: 'guide-pratique',
+    name: 'Guide & Atelier',
+    vibe: 'Dynamique & accessible',
+    headingFontName: 'Poppins',
+    headingCssFamily: '"Poppins", sans-serif',
+    bodyFontName: 'Open Sans',
+    bodyCssFamily: '"Open Sans", sans-serif',
+  },
+  {
+    id: 'poesie-beaux-arts',
+    name: 'Beaux-Arts & Poésie',
+    vibe: 'Raffiné & littéraire',
+    headingFontName: 'Cormorant Garamond',
+    headingCssFamily: '"Cormorant Garamond", Garamond, serif',
+    bodyFontName: 'Lora',
+    bodyCssFamily: '"Lora", Georgia, serif',
+  },
+  {
+    id: 'presse-magazine',
+    name: 'Presse & Magazine',
+    vibe: 'Contraste fort & éditorial',
+    headingFontName: 'Fraunces',
+    headingCssFamily: '"Fraunces", Georgia, serif',
+    bodyFontName: 'Plus Jakarta Sans',
+    bodyCssFamily: '"Plus Jakarta Sans", sans-serif',
+  },
+  {
+    id: 'manuel-tech',
+    name: 'Technique & Sciences',
+    vibe: 'Lisible & géométrique',
+    headingFontName: 'DM Sans',
+    headingCssFamily: '"DM Sans", sans-serif',
+    bodyFontName: 'Source Sans 3',
+    bodyCssFamily: '"Source Sans 3", sans-serif',
+  },
+  {
+    id: 'cahier-jeunesse',
+    name: 'Cahier Jeunesse',
+    vibe: 'Doux & très lisible',
+    headingFontName: 'Quicksand',
+    headingCssFamily: '"Quicksand", sans-serif',
+    bodyFontName: 'Lexend',
+    bodyCssFamily: '"Lexend", sans-serif',
+  },
+];
+
 export const THEMES: ThemeDefinition[] = [
   {
     id: 'academique',

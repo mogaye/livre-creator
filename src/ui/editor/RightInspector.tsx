@@ -50,14 +50,19 @@ import {
   ZOOM_PRESETS,
 } from '../../core/layout/units';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
-import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
+import {
+  applyFontPairingToDocument,
+  paletteFromTheme,
+  updateBookPaletteAndPropagate,
+  updateStyleAndPropagate,
+} from '../../core/editorial/editorialTools';
 import {
   applyRunPatchToElement,
   getFormattingSnapshot,
   replaceRunsPreservingFirstStyle,
   resolveActiveTextTarget,
 } from '../../core/editorial/formatting';
-import { findFontOptionByFamily } from '../../core/themes/themes';
+import { findFontOptionByFamily, FONT_PAIRINGS } from '../../core/themes/themes';
 import { useBookStudio } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
 import { GoogleFontBrowser } from '../components/GoogleFontBrowser';
@@ -202,7 +207,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     effectiveTypoScope === 'selection'
       ? fmt.fontFamily
       : effectiveTypoScope === 'headings'
-      ? doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily ?? doc.styles.body.fontFamily
+      ? doc.styles['heading-1']?.fontFamily ??
+        doc.styles.h1?.fontFamily ??
+        doc.styles.title?.fontFamily ??
+        doc.styles.body.fontFamily
       : doc.styles.body?.fontFamily ?? fmt.fontFamily;
 
   const activeTypoFontName =
@@ -229,7 +237,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     if (effectiveTypoScope === 'headings') {
       mutateDoc((prev) => {
         let next = prev;
-        for (const id of ['title', 'subtitle', 'h1', 'h2', 'h3']) {
+        for (const id of ['heading-1', 'heading-2', 'heading-3', 'heading-4', 'subtitle', 'title', 'h1', 'h2', 'h3']) {
           if (next.styles[id]) {
             next = updateStyleAndPropagate(next, id, { fontFamily: nextFont });
           }
@@ -272,9 +280,13 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
           <button
             onClick={onCollapse}
             title="Replier le panneau droit"
-            className="p-1 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
+            aria-label="Replier le panneau droit"
+            className="p-1.5 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="hidden md:block w-3.5 h-3.5" />
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="md:hidden w-3.5 h-3.5" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         )}
         <span className="text-[11px] font-semibold text-[var(--bs-text)]">Inspecteur</span>
@@ -2718,11 +2730,19 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--bs-muted)]">Titres :</span>
                       <span
-                        style={{ fontFamily: doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily }}
+                        style={{
+                          fontFamily:
+                            doc.styles['heading-1']?.fontFamily ??
+                            doc.styles.h1?.fontFamily ??
+                            doc.styles.title?.fontFamily,
+                        }}
                         className="font-medium truncate text-[var(--bs-text)]"
                       >
-                        {findFontOptionByFamily(doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily)?.name ??
-                          'Libre Baskerville'}
+                        {findFontOptionByFamily(
+                          doc.styles['heading-1']?.fontFamily ??
+                            doc.styles.h1?.fontFamily ??
+                            doc.styles.title?.fontFamily
+                        )?.name ?? 'Libre Baskerville'}
                       </span>
                     </div>
                   </div>
@@ -2802,12 +2822,103 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             </div>
 
             <GoogleFontBrowser value={activeTypoFont} onSelect={applyTypographyFont} />
+
+            {/* Duos éditoriaux (Titre + Corps) */}
+            <div className="pt-2 border-t border-[var(--bs-border)] space-y-1.5">
+              <div className="text-[10.5px] font-bold uppercase text-[var(--bs-muted)]">
+                Duos (Titre + Corps)
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {FONT_PAIRINGS.map((pair) => (
+                  <button
+                    key={pair.id}
+                    type="button"
+                    onClick={() => {
+                      mutateDoc(
+                        (prev) => applyFontPairingToDocument(prev, pair),
+                        `Duo typo ${pair.name}`
+                      );
+                      showToast(`Duo « ${pair.name} » appliqué aux titres et au corps`);
+                    }}
+                    className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/55 hover:border-blue-500 text-left transition"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        style={{ fontFamily: pair.headingCssFamily }}
+                        className="text-xs font-bold text-[var(--bs-text)] truncate"
+                      >
+                        {pair.name}
+                      </span>
+                      <span className="text-[9.5px] text-[var(--bs-muted)] shrink-0">Appliquer</span>
+                    </div>
+                    <div
+                      style={{ fontFamily: pair.bodyCssFamily }}
+                      className="text-[10.5px] text-[var(--bs-muted)] truncate mt-0.5"
+                    >
+                      {pair.headingFontName} + {pair.bodyFontName} · {pair.vibe}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
         {/* 3. ONGLET STYLES RÉUTILISABLES */}
         {rightTab === 'styles' && (
           <div className="space-y-3">
+            {/* Palette globale du livre */}
+            {(() => {
+              const pal = doc.bookPalette ?? paletteFromTheme(doc.themeId);
+              return (
+                <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold uppercase text-[var(--bs-muted)]">
+                      Palette du livre
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mutateDoc(
+                          (prev) => updateBookPaletteAndPropagate(prev, paletteFromTheme(prev.themeId)),
+                          'Réinitialiser palette'
+                        )
+                      }
+                      className="text-[10px] text-blue-600 hover:underline font-medium"
+                    >
+                      Thème
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] text-center">
+                    {(
+                      [
+                        ['primary', 'Princ.'],
+                        ['secondary', 'Second.'],
+                        ['accent', 'Accent'],
+                        ['softSurface', 'Fond'],
+                      ] as const
+                    ).map(([key, lbl]) => (
+                      <label key={key} className="flex flex-col items-center gap-1 cursor-pointer">
+                        <input
+                          type="color"
+                          aria-label={`Palette ${lbl}`}
+                          value={pal[key]}
+                          onChange={(e) => {
+                            const next = { ...pal, [key]: e.target.value };
+                            mutateDoc(
+                              (prev) => updateBookPaletteAndPropagate(prev, next),
+                              `Palette ${lbl}`
+                            );
+                          }}
+                          className="w-8 h-6 bs-color-swatch"
+                        />
+                        <span className="text-[var(--bs-muted)]">{lbl}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between">
               <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Styles du livre</span>
               <button

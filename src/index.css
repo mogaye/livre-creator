@@ -98,11 +98,84 @@ body,
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
 }
+@keyframes bsPageFlip {
+  0% { opacity: 0.72; transform: perspective(1600px) rotateY(-8deg) scale(0.99); }
+  100% { opacity: 1; transform: perspective(1600px) rotateY(0deg) scale(1); }
+}
 
 .bs-anim-fade { animation: bsFadeIn 0.45s ease-out both; }
 .bs-anim-slide-up { animation: bsSlideUp 0.45s ease-out both; }
 .bs-anim-slide-left { animation: bsSlideLeft 0.45s ease-out both; }
 .bs-anim-zoom { animation: bsZoomIn 0.4s ease-out both; }
+.bs-anim-page-flip { animation: bsPageFlip 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Contrôles internes unifiés */
+.bs-input,
+.bs-select {
+  background-color: var(--bs-surface-alt);
+  border: 1px solid var(--bs-border);
+  border-radius: 0.5rem;
+  color: var(--bs-text);
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.bs-input:focus,
+.bs-select:focus {
+  border-color: var(--bs-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-accent) 18%, transparent);
+}
+.bs-color-swatch {
+  border-radius: 0.5rem;
+  border: 1px solid var(--bs-border);
+  cursor: pointer;
+  background: transparent;
+}
+
+/* Aperçu livre ouvert 3D (Mode Présentation) */
+.bs-book3d-stage {
+  perspective: 1800px;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(30, 41, 59, 0.65) 0%, rgba(2, 6, 23, 0.96) 72%);
+}
+.bs-book3d-spread {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  box-shadow:
+    0 32px 70px -12px rgba(0, 0, 0, 0.78),
+    0 10px 24px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.bs-book3d-stack-left {
+  box-shadow:
+    -4px 0 0 #e2e8f0,
+    -7px 1px 0 #cbd5e1,
+    -10px 2px 6px rgba(0, 0, 0, 0.35);
+}
+.bs-book3d-stack-right {
+  box-shadow:
+    4px 0 0 #e2e8f0,
+    7px 1px 0 #cbd5e1,
+    10px 2px 6px rgba(0, 0, 0, 0.35);
+}
+.bs-book3d-spine {
+  position: relative;
+  width: 18px;
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.04) 0%,
+    rgba(15, 23, 42, 0.28) 46%,
+    rgba(15, 23, 42, 0.42) 50%,
+    rgba(15, 23, 42, 0.25) 54%,
+    rgba(15, 23, 42, 0.04) 100%
+  );
+  pointer-events: none;
+}
 
 /* Mode d'effets tactile 3D / verre dépoli exclusivement pour la page d'accueil */
 .bs-home-canvas {

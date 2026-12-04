@@ -12,6 +12,7 @@ import {
   EyeOff,
   FilePlus,
   FolderKanban,
+  GripVertical,
   Heading,
   Image as ImageIcon,
   Layers,
@@ -26,6 +27,7 @@ import {
 import type {
   CanvasElement,
   HeaderFooterSlot,
+  MasterPageTemplate,
   NumberingFormat,
   PageFormatKey,
   PageOrientation,
@@ -167,6 +169,8 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
   const [selectedPageSet, setSelectedPageSet] = useState<number[]>([]);
   const [dragPageIdx, setDragPageIdx] = useState<number | null>(null);
   const [dragChapterIdx, setDragChapterIdx] = useState<number | null>(null);
+  const [dragOverChapterIdx, setDragOverChapterIdx] = useState<number | null>(null);
+  const [masterPageName, setMasterPageName] = useState('Gabarit 1');
   const [showAddChapterForm, setShowAddChapterForm] = useState(false);
   const [chapterTitleDraft, setChapterTitleDraft] = useState('Nouveau Chapitre');
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
@@ -362,9 +366,13 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
           <button
             onClick={onCollapse}
             title="Replier ce panneau pour élargir la page"
-            className="p-1 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
+            aria-label="Replier le panneau gauche"
+            className="p-1.5 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="hidden md:block w-3.5 h-3.5" />
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="md:hidden w-3.5 h-3.5" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         )}
       </div>
@@ -561,6 +569,144 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                 );
               })}
             </div>
+
+            {/* Gabarits de page réutilisables (Master Pages) */}
+            <div className="mt-3 pt-3 border-t border-[var(--bs-border)] space-y-2">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)]">
+                  Gabarits de page
+                </span>
+                <span className="text-[10px] text-[var(--bs-muted)] tabular-nums">
+                  {(doc.masterPages ?? []).length}
+                </span>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
+                  if (!activePage) return;
+                  const tplName = masterPageName.trim() || `Gabarit ${(doc.masterPages?.length ?? 0) + 1}`;
+                  const newMaster: MasterPageTemplate = {
+                    id: createId('mp'),
+                    name: tplName,
+                    createdAt: new Date().toISOString(),
+                    hideHeader: activePage.meta?.hideHeader,
+                    hideFooter: activePage.meta?.hideFooter,
+                    customBackground: activePage.meta?.customBackground,
+                    pageDesignOverride: activePage.meta?.pageDesignOverride
+                      ? structuredClone(activePage.meta.pageDesignOverride)
+                      : undefined,
+                    elements: activePage.elements.map((el) => structuredClone(el)),
+                  };
+                  mutateDoc(
+                    (prev) => ({
+                      ...prev,
+                      masterPages: [...(prev.masterPages ?? []), newMaster],
+                    }),
+                    `Enregistrer gabarit ${tplName}`
+                  );
+                  setMasterPageName(`Gabarit ${(doc.masterPages?.length ?? 0) + 2}`);
+                  showToast(`Gabarit « ${tplName} » enregistré depuis la page ${activePage.pageNumber}`);
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={masterPageName}
+                  onChange={(e) => setMasterPageName(e.target.value)}
+                  aria-label="Nom du gabarit de page"
+                  placeholder="Nom du gabarit…"
+                  className="flex-1 min-w-0 px-2 py-1 text-[11px] bs-input"
+                />
+                <button
+                  type="submit"
+                  className="px-2 py-1 rounded-lg bs-edit-btn text-[10.5px] font-semibold shrink-0"
+                  title="Enregistrer la mise en forme et les objets de la page active comme gabarit"
+                >
+                  Enregistrer
+                </button>
+              </form>
+
+              {(doc.masterPages ?? []).length > 0 && (
+                <div className="space-y-1">
+                  {(doc.masterPages ?? []).map((mp) => (
+                    <div
+                      key={mp.id}
+                      className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/70 flex items-center justify-between gap-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{mp.name}</div>
+                        <div className="text-[10px] text-[var(--bs-muted)] truncate">
+                          {mp.elements.length} objet(s){mp.pageDesignOverride ? ' · Design' : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targets =
+                              selectedPageSet.length > 0 ? selectedPageSet : [activePageIndex];
+                            mutateDoc((prev) => {
+                              const metas = [...prev.pageMetas];
+                              let nextElems = [...prev.elements];
+                              for (const targetIdx of targets) {
+                                const secId =
+                                  layout.pages[targetIdx]?.sectionId ?? prev.sections[0].id;
+                                while (metas.length <= targetIdx) {
+                                  metas.push({ id: `page-${metas.length + 1}`, sectionId: secId });
+                                }
+                                metas[targetIdx] = {
+                                  ...metas[targetIdx],
+                                  hideHeader: mp.hideHeader,
+                                  hideFooter: mp.hideFooter,
+                                  customBackground: mp.customBackground,
+                                  pageDesignOverride: mp.pageDesignOverride
+                                    ? structuredClone(mp.pageDesignOverride)
+                                    : metas[targetIdx].pageDesignOverride,
+                                };
+                                const clonedElems = mp.elements.map((el) => ({
+                                  ...structuredClone(el),
+                                  id: createId('el'),
+                                  pageIndex: targetIdx,
+                                  pageId: `page-${targetIdx + 1}`,
+                                }));
+                                nextElems = [...nextElems, ...clonedElems];
+                              }
+                              return { ...prev, pageMetas: metas, elements: nextElems };
+                            }, `Appliquer gabarit ${mp.name}`);
+                            showToast(
+                              targets.length > 1
+                                ? `Gabarit « ${mp.name} » appliqué à ${targets.length} pages`
+                                : `Gabarit « ${mp.name} » appliqué à la page ${targets[0] + 1}`
+                            );
+                          }}
+                          className="px-2 py-0.5 rounded-md bs-edit-primary text-[10px] font-semibold"
+                        >
+                          Appliquer
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Supprimer gabarit ${mp.name}`}
+                          onClick={() =>
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                masterPages: (prev.masterPages ?? []).filter((m) => m.id !== mp.id),
+                              }),
+                              `Supprimer gabarit ${mp.name}`
+                            )
+                          }
+                          className="p-1 rounded hover:bg-rose-100 text-rose-600"
+                          title="Supprimer ce gabarit"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </>
         )}
 
@@ -632,19 +778,34 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   key={ch.id}
                   draggable={!isEditing}
                   onDragStart={() => setDragChapterIdx(idx)}
-                  onDragOver={(e) => e.preventDefault()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverChapterIdx !== idx) setDragOverChapterIdx(idx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverChapterIdx === idx) setDragOverChapterIdx(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragChapterIdx(null);
+                    setDragOverChapterIdx(null);
+                  }}
                   onDrop={() => {
                     if (dragChapterIdx !== null && dragChapterIdx !== idx) {
                       mutateDoc((prev) => reorderChapters(prev, dragChapterIdx, idx), 'Réorganiser chapitres');
                     }
                     setDragChapterIdx(null);
+                    setDragOverChapterIdx(null);
                   }}
                   onClick={() => {
                     if (isEditing) return;
                     jumpToPage(pIdx);
                     if (ch.startBlockId) setSelectedBlockId(ch.startBlockId);
                   }}
-                  className="group p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 cursor-pointer space-y-1.5"
+                  className={`group p-2.5 rounded-xl border bg-[var(--bs-surface-alt)] cursor-pointer space-y-1.5 transition ${
+                    dragOverChapterIdx === idx && dragChapterIdx !== idx
+                      ? 'border-blue-500 ring-2 ring-blue-500/40'
+                      : 'border-[var(--bs-border)] hover:border-blue-500'
+                  }`}
                 >
                   {isEditing ? (
                     <form
@@ -720,17 +881,42 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     </form>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span className="text-xs font-bold flex items-center gap-1.5 min-w-0 truncate">
+                          <GripVertical className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0 cursor-grab" />
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ch.color }} />
                           <span className="truncate">
                             {ch.number}. {ch.title}
                           </span>
                         </span>
-                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[10px] font-semibold text-[var(--bs-muted)] mr-0.5">
+                        <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <span className="text-[10px] font-semibold text-[var(--bs-muted)] mr-0.5 tabular-nums">
                             p. {pageLabel}
                           </span>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            title="Monter le chapitre"
+                            aria-label={`Monter le chapitre ${ch.title}`}
+                            onClick={() =>
+                              mutateDoc((prev) => reorderChapters(prev, idx, idx - 1), 'Monter chapitre')
+                            }
+                            className="p-0.5 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] disabled:opacity-25"
+                          >
+                            <ChevronUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === doc.chapters.length - 1}
+                            title="Descendre le chapitre"
+                            aria-label={`Descendre le chapitre ${ch.title}`}
+                            onClick={() =>
+                              mutateDoc((prev) => reorderChapters(prev, idx, idx + 1), 'Descendre chapitre')
+                            }
+                            className="p-0.5 rounded hover:bg-[var(--bs-surface)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] disabled:opacity-25"
+                          >
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
                           <button
                             type="button"
                             title="Modifier ce chapitre"

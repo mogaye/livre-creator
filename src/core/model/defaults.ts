@@ -178,6 +178,8 @@ export function createDefaultPreferences(): UIPreferences {
     showMargins: false,
     showSafetyZone: false,
     showBleed: false,
+    showPreflightOverlay: false,
+    guides: { xMm: [], yMm: [] },
     viewMode: 'single',
     zoom: 0.85,
     leftPanelOpen: true,

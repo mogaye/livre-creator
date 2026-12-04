@@ -1158,6 +1158,24 @@ export interface NumberingSettings {
   equationsPrefix: string;
 }
 
+export interface BookPalette {
+  primary: string;
+  secondary: string;
+  accent: string;
+  softSurface: string;
+}
+
+export interface MasterPageTemplate {
+  id: string;
+  name: string;
+  createdAt: string;
+  hideHeader?: boolean;
+  hideFooter?: boolean;
+  customBackground?: string;
+  pageDesignOverride?: Partial<PageDesignConfig>;
+  elements: CanvasElement[];
+}
+
 export interface BookDocument {
   id: string;
   version: number;
@@ -1174,6 +1192,9 @@ export interface BookDocument {
   createdAt: string;
   updatedAt: string;
   themeId: string;
+  bookPalette?: BookPalette;
+  masterPages?: MasterPageTemplate[];
+  footnotePlacement?: 'bottom' | 'margin';
   styles: Record<string, StyleDefinition>;
   sections: Section[];
   chapters: Chapter[];
@@ -1213,6 +1234,11 @@ export interface UIPreferences {
   showMargins: boolean;
   showSafetyZone: boolean;
   showBleed: boolean;
+  showPreflightOverlay?: boolean;
+  guides?: {
+    xMm: number[];
+    yMm: number[];
+  };
   viewMode: 'single' | 'facing' | 'grid' | 'flow';
   zoom: number;
   leftPanelOpen: boolean;

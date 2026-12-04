@@ -1851,6 +1851,47 @@ export async function exportDocumentToPdfBytes(
         });
       }
 
+      // Notes de bas de page ou de marge sur cette page PDF
+      const pageBlockIds = new Set(page.flowSlices.map((s) => s.block.id));
+      const pdfPageFootnotes = doc.footnotes.filter((fn) => pageBlockIds.has(fn.blockId));
+      if (pdfPageFootnotes.length > 0) {
+        const fnSize = 7.5;
+        if (doc.footnotePlacement === 'margin') {
+          const onLeftMargin = page.isEven && section.mirrorMargins;
+          const fnX = onLeftMargin ? 3 : page.widthMm - page.rightMarginMm + 2;
+          const baseBottomMm = page.bottomMarginMm + (effectiveDesign ? 14 : 9);
+          pdfPageFootnotes.forEach((fn, fIdx) => {
+            const lineY = toPdfYTop(page.heightMm - baseBottomMm - (pdfPageFootnotes.length - 1 - fIdx) * 3.8);
+            pdfPage.drawText(toWinAnsiSafe(`${fn.number}. ${fn.text}`).slice(0, 42), {
+              x: toPdfX(fnX),
+              y: lineY,
+              size: 6.8,
+              font: fonts.sans,
+              color: hexToRgb('#475569'),
+            });
+          });
+        } else {
+          const baseBottomMm = page.bottomMarginMm + (effectiveDesign ? 13 : 7);
+          const ruleY = toPdfYTop(page.heightMm - baseBottomMm - pdfPageFootnotes.length * 3.8 - 1.5);
+          pdfPage.drawLine({
+            start: { x: toPdfX(page.leftMarginMm), y: ruleY },
+            end: { x: toPdfX(page.widthMm - page.rightMarginMm), y: ruleY },
+            thickness: 0.5,
+            color: hexToRgb('#CBD5E1'),
+          });
+          pdfPageFootnotes.forEach((fn, fIdx) => {
+            const lineY = toPdfYTop(page.heightMm - baseBottomMm - (pdfPageFootnotes.length - 1 - fIdx) * 3.8);
+            pdfPage.drawText(toWinAnsiSafe(`${fn.number}. ${fn.text}`), {
+              x: toPdfX(page.leftMarginMm),
+              y: lineY,
+              size: fnSize,
+              font: fonts.sans,
+              color: hexToRgb('#475569'),
+            });
+          });
+        }
+      }
+
       for (const el of page.elements.filter((e) => e.visible && e.wrapMode !== 'behind')) {
         await drawCanvasElementToPdf(pdfDoc, pdfPage, el, toPdfX, toPdfYTop, fonts);
       }

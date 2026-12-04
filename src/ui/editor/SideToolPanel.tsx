@@ -11,6 +11,7 @@ import {
   BookMarked,
   BookmarkPlus,
   BookOpenCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns,
@@ -82,7 +83,6 @@ import {
   loadPinnedSlotsForCategory,
 } from '../../core/storage/editorialLibraryStorage';
 import {
-  EDITORIAL_FONTS,
   filterEditorialFonts,
   THEMES,
   type FontCategory,
@@ -97,7 +97,11 @@ import {
   QUICK_PAGE_FORMATS,
 } from '../../core/layout/units';
 import { PAGE_TEMPLATE_PRESETS } from '../../core/templates/templates';
-import { addChapterToDocument } from '../../core/editorial/editorialTools';
+import {
+  addChapterToDocument,
+  paletteFromTheme,
+  updateBookPaletteAndPropagate,
+} from '../../core/editorial/editorialTools';
 import {
   applyParagraphPatchToElement,
   applyRunPatchToElement,
@@ -109,11 +113,13 @@ import { autoFixTypography } from '../../core/preflight/preflightEngine';
 import { exportDocumentToPdfBytes, pdfBytesToBlob } from '../../core/export/pdfExporter';
 import { exportDocumentToDocxBlob } from '../../core/export/docxExporter';
 import { exportDocumentToPptxBlob } from '../../core/export/pptxExporter';
+import { exportDocumentToEpubBlob } from '../../core/export/epubExporter';
 import { parseCsvRows } from '../../core/import/documentImporter';
 import { useBookStudio } from '../../state/useBookStudio';
 import { ShapeSvgRenderer } from '../components/ElementRenderers';
 import { PageDesignThumbnail } from '../components/PageDesignOverlay';
 import { FontSelect } from '../components/FontSelect';
+import { GoogleFontBrowser } from '../components/GoogleFontBrowser';
 import {
   FOOTER_NUMBER_OPTIONS,
   PAGE_DESIGN_CATEGORIES,
@@ -177,12 +183,55 @@ function triggerDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const SideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="space-y-2 pb-3 border-b border-[var(--bs-border)] last:border-b-0">
-    <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)]">{title}</div>
-    {children}
-  </div>
-);
+const COLLAPSED_SIDE_SECTIONS_KEY = 'bs-collapsed-side-sections-v1';
+
+function readCollapsedSections(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_SIDE_SECTIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const SideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const [collapsed, setCollapsed] = useState<boolean>(() => Boolean(readCollapsedSections()[title]));
+
+  const toggle = () => {
+    setCollapsed((prev) => {
+      const nextVal = !prev;
+      try {
+        const cur = readCollapsedSections();
+        cur[title] = nextVal;
+        localStorage.setItem(COLLAPSED_SIDE_SECTIONS_KEY, JSON.stringify(cur));
+      } catch {
+        // ignore storage errors
+      }
+      return nextVal;
+    });
+  };
+
+  return (
+    <div className="space-y-2 pb-3 border-b border-[var(--bs-border)] last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={toggle}
+        className="w-full flex items-center justify-between gap-1.5 text-left text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+      >
+        <span className="truncate">{title}</span>
+        {collapsed ? (
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+        )}
+      </button>
+      {!collapsed && children}
+    </div>
+  );
+};
 
 const SideBtn: React.FC<{
   onClick: () => void;
@@ -277,6 +326,8 @@ export const SideToolPanel: React.FC = () => {
   const [pageDesignPresets, setPageDesignPresets] = useState<PageDesignPreset[]>(() => getAllPageDesignPresets());
   const [pageDesignSearch, setPageDesignSearch] = useState('');
   const [pageDesignCategory, setPageDesignCategory] = useState<string>('all');
+  const [showSideFontBrowser, setShowSideFontBrowser] = useState(false);
+  const [quickFootnoteText, setQuickFootnoteText] = useState('');
 
   useEffect(() => {
     setPinnedSlots(loadPinnedSlotsForCategory(doc.category));
@@ -913,7 +964,7 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title={`Police & Typographie (${EDITORIAL_FONTS.filter((f) => f.source === 'google').length} Google Fonts)`}>
+          <SideSection title="Police & Typographie">
             <div className="space-y-1.5">
               {!fmt.canFormatRuns && (
                 <div className="text-[10.5px] text-[var(--bs-muted)] bg-[var(--bs-surface-alt)]/60 rounded-md px-2 py-1">
@@ -927,15 +978,15 @@ export const SideToolPanel: React.FC = () => {
                   value={fontFilter}
                   onChange={(e) => setFontFilter(e.target.value)}
                   aria-label="Filtrer une police"
-                  className="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] outline-none"
+                  className="flex-1 min-w-0 text-xs px-2.5 py-1.5 bs-input"
                 />
                 <select
                   aria-label="Catégorie de police"
                   value={fontCategory}
                   onChange={(e) => setFontCategory(e.target.value as FontCategory | 'all')}
-                  className="text-[11px] px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                  className="text-[11px] px-1.5 py-1.5 bs-select"
                 >
-                  <option value="all">Toutes ({EDITORIAL_FONTS.length})</option>
+                  <option value="all">Toutes</option>
                   <option value="serif">Serif</option>
                   <option value="sans-serif">Sans-serif</option>
                   <option value="display">Display</option>
@@ -950,14 +1001,14 @@ export const SideToolPanel: React.FC = () => {
                   query={fontFilter}
                   category={fontCategory}
                   onChange={(nextFont) => applyRunPatch({ fontFamily: nextFont }, 'Police')}
-                  className="flex-1 min-w-0 text-xs px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                  className="flex-1 min-w-0 text-xs px-2 py-1.5 bs-select"
                 />
                 <select
                   aria-label="Taille de police"
                   value={fmt.fontSizePt}
                   disabled={!fmt.canFormatRuns}
                   onChange={(e) => applyRunPatch({ fontSizePt: Number(e.target.value) }, 'Taille de police')}
-                  className="w-18 text-xs px-1.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] disabled:opacity-45"
+                  className="w-18 text-xs px-1.5 py-1.5 bs-select disabled:opacity-45"
                 >
                   {sizeOptions.map((s) => (
                     <option key={s} value={s}>
@@ -966,6 +1017,23 @@ export const SideToolPanel: React.FC = () => {
                   ))}
                 </select>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowSideFontBrowser((v) => !v)}
+                className="w-full py-1 px-2 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+              >
+                <Type className="w-3 h-3" />
+                {showSideFontBrowser
+                  ? 'Masquer l’aperçu Google Fonts'
+                  : 'Parcourir & prévisualiser Google Fonts'}
+              </button>
+              {showSideFontBrowser && (
+                <GoogleFontBrowser
+                  compact
+                  value={fmt.fontFamily}
+                  onSelect={(nextFont) => applyRunPatch({ fontFamily: nextFont }, 'Police')}
+                />
+              )}
               {(fontFilter || fontCategory !== 'all') && (
                 <div className="text-[10px] text-[var(--bs-muted)] flex items-center justify-between px-0.5">
                   <span>{filterEditorialFonts(fontFilter, fontCategory).length} police(s) affichée(s)</span>
@@ -2251,6 +2319,55 @@ export const SideToolPanel: React.FC = () => {
               <Palette className="w-3.5 h-3.5" /> Ouvrir Studio Couverture
             </SideBtn>
           </SideSection>
+
+          <SideSection title="Palette globale du livre">
+            {(() => {
+              const pal = doc.bookPalette ?? paletteFromTheme(doc.themeId);
+              return (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] text-center">
+                    {(
+                      [
+                        ['primary', 'Princ.'],
+                        ['secondary', 'Second.'],
+                        ['accent', 'Accent'],
+                        ['softSurface', 'Fond'],
+                      ] as const
+                    ).map(([key, lbl]) => (
+                      <label key={key} className="flex flex-col items-center gap-1 cursor-pointer">
+                        <input
+                          type="color"
+                          aria-label={`Couleur globale ${lbl}`}
+                          value={pal[key]}
+                          onChange={(e) => {
+                            const next = { ...pal, [key]: e.target.value };
+                            mutateDoc(
+                              (prev) => updateBookPaletteAndPropagate(prev, next),
+                              `Palette globale ${lbl}`
+                            );
+                          }}
+                          className="w-8 h-6 bs-color-swatch"
+                        />
+                        <span className="text-[var(--bs-muted)]">{lbl}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      mutateDoc(
+                        (prev) => updateBookPaletteAndPropagate(prev, paletteFromTheme(prev.themeId)),
+                        'Réinitialiser palette globale'
+                      )
+                    }
+                    className="w-full py-1 px-2 rounded-lg border border-[var(--bs-border)] text-[10.5px] font-medium text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                  >
+                    Réinitialiser depuis le thème
+                  </button>
+                </div>
+              );
+            })()}
+          </SideSection>
         </>
       )}
 
@@ -2689,6 +2806,74 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
             </div>
           </SideSection>
+          <SideSection title="Notes de bas de page">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const targetBlock = selectedBlockId ?? doc.flow[0]?.id;
+                const txt = quickFootnoteText.trim();
+                if (!txt || !targetBlock) return;
+                mutateDoc(
+                  (prev) => ({
+                    ...prev,
+                    footnotes: [
+                      ...prev.footnotes,
+                      { id: createId('fn'), number: prev.footnotes.length + 1, text: txt, blockId: targetBlock },
+                    ],
+                  }),
+                  'Insertion note de bas de page'
+                );
+                setQuickFootnoteText('');
+                showToast('Note ajoutée au pied de la page du bloc sélectionné');
+              }}
+              className="space-y-1.5"
+            >
+              <input
+                type="text"
+                value={quickFootnoteText}
+                onChange={(e) => setQuickFootnoteText(e.target.value)}
+                placeholder="Texte de la note…"
+                aria-label="Texte rapide de note de bas de page"
+                className="w-full px-2 py-1 text-[11px] bs-input"
+              />
+              <SideBtn className="w-full justify-center" onClick={() => {
+                const targetBlock = selectedBlockId ?? doc.flow[0]?.id;
+                const txt = quickFootnoteText.trim();
+                if (!txt || !targetBlock) {
+                  setActiveModal('notes-biblio');
+                  return;
+                }
+                mutateDoc(
+                  (prev) => ({
+                    ...prev,
+                    footnotes: [
+                      ...prev.footnotes,
+                      { id: createId('fn'), number: prev.footnotes.length + 1, text: txt, blockId: targetBlock },
+                    ],
+                  }),
+                  'Insertion note de bas de page'
+                );
+                setQuickFootnoteText('');
+                showToast('Note ajoutée au pied de la page');
+              }}>
+                <Plus className="w-3.5 h-3.5" /> Note bas de page ({doc.footnotes.length})
+              </SideBtn>
+            </form>
+            <div className="grid grid-cols-2 gap-1 pt-1">
+              <SideBtn
+                active={(doc.footnotePlacement ?? 'bottom') === 'bottom'}
+                onClick={() => mutateDoc((prev) => ({ ...prev, footnotePlacement: 'bottom' }), 'Notes en bas de page')}
+              >
+                Bas de page
+              </SideBtn>
+              <SideBtn
+                active={doc.footnotePlacement === 'margin'}
+                onClick={() => mutateDoc((prev) => ({ ...prev, footnotePlacement: 'margin' }), 'Notes en marge')}
+              >
+                En marge
+              </SideBtn>
+            </div>
+          </SideSection>
         </>
       )}
 
@@ -2698,10 +2883,10 @@ export const SideToolPanel: React.FC = () => {
           <SideSection title="Qualité & Typographie">
             <div className="space-y-1.5">
               <SideBtn className="w-full justify-start" onClick={() => setActiveModal('preflight')}>
-                <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Lancer le contrôle prépresse
+                <BookOpenCheck className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" /> Lancer le contrôle prépresse
               </SideBtn>
               <SideBtn className="w-full justify-start" onClick={() => setActiveModal('ai-assistant')}>
-                <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" /> Assistant IA éditorial
+                <Sparkles className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" /> Assistant IA éditorial
               </SideBtn>
               <SideBtn
                 className="w-full justify-start"
@@ -2835,6 +3020,20 @@ export const SideToolPanel: React.FC = () => {
               <SideBtn active={preferences.showBleed} onClick={() => updatePreferences({ showBleed: !preferences.showBleed })}>
                 Fonds perdus
               </SideBtn>
+              <SideBtn
+                active={Boolean(preferences.showPreflightOverlay)}
+                onClick={() => updatePreferences({ showPreflightOverlay: !preferences.showPreflightOverlay })}
+              >
+                Alertes prépresse
+              </SideBtn>
+              {((preferences.guides?.xMm.length ?? 0) + (preferences.guides?.yMm.length ?? 0)) > 0 && (
+                <SideBtn
+                  className="col-span-2 justify-center"
+                  onClick={() => updatePreferences({ guides: { xMm: [], yMm: [] } })}
+                >
+                  Effacer repères ({(preferences.guides?.xMm.length ?? 0) + (preferences.guides?.yMm.length ?? 0)})
+                </SideBtn>
+              )}
               <SideBtn className="col-span-2 justify-center" onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}>
                 {preferences.uiTheme === 'dark' ? 'Passer au mode clair' : 'Passer au mode sombre'}
               </SideBtn>
@@ -2921,7 +3120,7 @@ export const SideToolPanel: React.FC = () => {
                   }
                 }}
               >
-                <FileDown className="w-3.5 h-3.5 text-rose-600" /> PDF Standard
+                <FileDown className="w-3.5 h-3.5 text-[var(--bs-muted)]" /> PDF Standard
               </SideBtn>
               <SideBtn
                 className="w-full justify-start"
@@ -2941,12 +3140,26 @@ export const SideToolPanel: React.FC = () => {
                   }
                 }}
               >
-                <Printer className="w-3.5 h-3.5 text-blue-600" /> PDF Imprimeur
+                <Printer className="w-3.5 h-3.5 text-[var(--bs-muted)]" /> PDF Imprimeur
               </SideBtn>
             </div>
           </SideSection>
-          <SideSection title="Bureautique & Projet">
+          <SideSection title="Numérique, Bureautique & Projet">
             <div className="space-y-1.5">
+              <SideBtn
+                className="w-full justify-start"
+                onClick={async () => {
+                  try {
+                    const blob = await exportDocumentToEpubBlob(doc);
+                    triggerDownload(blob, `${doc.title}.epub`);
+                    showToast('E-book EPUB (.epub) exporté');
+                  } catch {
+                    showToast('Erreur lors de l’export EPUB');
+                  }
+                }}
+              >
+                Export E-book (.epub)
+              </SideBtn>
               <SideBtn
                 className="w-full justify-start"
                 onClick={async () => {
@@ -2990,7 +3203,7 @@ export const SideToolPanel: React.FC = () => {
           <SideSection title="Options avancées">
             <div className="space-y-1.5">
               <SideBtn className="w-full justify-center" onClick={() => setActiveModal('preflight')}>
-                <BookOpenCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Contrôle qualité prépresse
+                <BookOpenCheck className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" /> Contrôle qualité prépresse
               </SideBtn>
               <SideBtn className="w-full justify-center" onClick={() => setActiveModal('export')}>
                 Ouvrir la boîte d’export complète
