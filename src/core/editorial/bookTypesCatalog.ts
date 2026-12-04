@@ -1337,3 +1337,29 @@ export const BOOK_TYPES_CATALOG: BookTypeCatalogEntry[] = RAW_BOOK_TYPE_LABELS.m
 });
 
 export const BOOK_TYPE_FAMILIES: string[] = Array.from(new Set(BOOK_TYPES_CATALOG.map((b) => b.family)));
+
+/**
+ * Formate un libellé court pour la bande défilante de l'accueil :
+ * supprime les préfixes répétitifs (« Livre de », « Livre sur », « Roman de », « Récit de », etc.)
+ * sans modifier le catalogue complet utilisé dans la fenêtre de création de projet.
+ */
+export function formatBookTypeTickerLabel(label: string): string {
+  let out = label.trim();
+  if (!out) return label;
+  if (/^Livre dont vous êtes le héros$/i.test(out)) {
+    return 'Vous êtes le héros';
+  }
+  // Supprimer "<Type> de/d'/du/des/sur/pour/en ..."
+  out = out.replace(
+    /^(?:Livre|Roman|Manuel|Guide|Recueil|Cahier|Récit|Carnet|Journal|Pièce|Nouvelle|Anthologie|Biographie)\s+(?:sur\s+(?:les\s+|la\s+|le\s+|l['’])?|pour\s+(?:les\s+|la\s+|le\s+|l['’])?|de\s+(?:la\s+|l['’])?|du\s+|des\s+|d['’]|en\s+)/i,
+    ''
+  );
+  // Supprimer "Livre à ..." / "Roman à ..." (sauf "à remplir")
+  out = out.replace(/^(?:Livre|Roman)\s+à\s+(?!remplir\b)/i, '');
+  // Supprimer "Livre " / "Livre-" / "Roman " restant en tête
+  out = out.replace(/^(?:Livre|Roman)(?:\s+|-)/i, '');
+  out = out.trim();
+  if (!out) return label;
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+

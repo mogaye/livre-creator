@@ -47,10 +47,11 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.textContent).toContain('Types de livres pris en charge');
     expect(container.textContent).not.toContain('800');
     expect(container.textContent).not.toContain('500');
-    expect(container.textContent).toContain('Roman classique');
     expect(container.textContent).toContain('Manuel scolaire');
-    expect(container.textContent).toContain('Livre augmenté avec QR codes');
-    expect(container.textContent).toContain('Roman choral');
+    expect(container.textContent).toContain('Jeux de société');
+    expect(container.textContent).toContain('Marchés financiers');
+    expect(container.textContent).toContain('Augmenté avec QR codes');
+    expect(container.textContent).toContain('Choral');
     expect(container.textContent).toContain('Aucun ouvrage dans cette vue');
     const marqueeCatalog = container.querySelector('[aria-label="Liste défilante horizontale des types de livres"]');
     expect(marqueeCatalog).not.toBeNull();
@@ -67,12 +68,19 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(bookTypeItems[0].className).not.toContain('bs-home-card');
     expect(bookTypeItems[0].querySelector('svg')).not.toBeNull();
     expect(bookTypeItems[799].querySelector('svg')).not.toBeNull();
+    for (const item of Array.from(bookTypeItems)) {
+      const txt = item.textContent?.trim() ?? '';
+      expect(txt.length).toBeGreaterThan(0);
+      expect(txt).not.toMatch(/^(?:Livre|Roman)\b/i);
+      expect(txt).not.toMatch(/^(?:Récit|Recueil|Manuel|Guide|Cahier)\s+(?:de|d['’]|sur)\b/i);
+    }
     const firstThreeLabels = Array.from(bookTypeItems)
       .slice(0, 3)
       .map((el) => el.textContent?.trim());
-    expect(firstThreeLabels).not.toEqual(['Roman classique', 'Roman contemporain', 'Roman historique']);
-    expect(container.textContent).not.toContain('Mathématiques');
-    expect(container.textContent).not.toContain('Les Heures Silencieuses');
+    expect(firstThreeLabels).not.toEqual(['Classique', 'Contemporain', 'Historique']);
+    const mainText = container.querySelector('main')?.textContent ?? '';
+    expect(mainText).not.toContain('Mathématiques');
+    expect(mainText).not.toContain('Les Heures Silencieuses');
     expect(container.querySelector('button[aria-label="Vue liste"]')?.className).toContain('text-blue-600');
     expect(container.querySelector('.bs-home-canvas')).not.toBeNull();
 

@@ -88,6 +88,7 @@ import {
 import type { BookDocument, ProjectCategory, ProjectStatus } from '../../core/model/types';
 import {
   BOOK_TYPES_CATALOG,
+  formatBookTypeTickerLabel,
   type BookTypeCatalogEntry,
   type BookTypeIconKey,
 } from '../../core/editorial/bookTypesCatalog';
@@ -1327,7 +1328,9 @@ export const Dashboard: React.FC = () => {
                     >
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-xs font-bold whitespace-nowrap">{entry.label}</span>
+                    <span className="text-xs font-bold whitespace-nowrap">
+                      {formatBookTypeTickerLabel(entry.label)}
+                    </span>
                   </div>
                 );
               })}
