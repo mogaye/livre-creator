@@ -357,6 +357,249 @@ export type FlowBlockType =
   | 'glossary'
   | 'index';
 
+export type EditorialFamilyId =
+  | 'F01'
+  | 'F02'
+  | 'F03'
+  | 'F04'
+  | 'F05'
+  | 'F06'
+  | 'F07'
+  | 'F08'
+  | 'F09'
+  | 'F10';
+
+export type EditorialLayoutVariant =
+  | 'standard'
+  | 'two-columns'
+  | 'asymmetric'
+  | 'timeline'
+  | 'qcm'
+  | 'recipe'
+  | 'dialogue'
+  | 'family-tree'
+  | 'equation-box'
+  | 'gallery'
+  | 'comparison'
+  | 'checklist'
+  | 'numbered-steps'
+  | 'pull-quote'
+  | 'magazine';
+
+export type EditorialBorderVariant =
+  | 'none'
+  | 'thin'
+  | 'thick'
+  | 'double'
+  | 'dotted'
+  | 'dashed'
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom';
+
+export type EditorialShadowVariant = 'none' | 'light' | 'medium' | 'strong' | 'inner';
+
+export type EditorialShapeVariant =
+  | 'rectangle'
+  | 'rounded-rect'
+  | 'card'
+  | 'pill'
+  | 'ellipse'
+  | 'asymmetric'
+  | 'banner'
+  | 'ribbon'
+  | 'tag'
+  | 'tab'
+  | 'sidebar';
+
+export type EditorialBehavior =
+  | 'free'
+  | 'inline'
+  | 'anchor-paragraph'
+  | 'anchor-page'
+  | 'repeatable'
+  | 'reusable'
+  | 'locked';
+
+export interface EditorialZoneItem {
+  id: string;
+  label?: string;
+  content: string;
+  role?:
+    | 'text'
+    | 'list'
+    | 'meta'
+    | 'step'
+    | 'speaker'
+    | 'option'
+    | 'node'
+    | 'formula'
+    | 'reference'
+    | 'image';
+  color?: string;
+  imageSrc?: string;
+  colSpan?: 1 | 2;
+}
+
+export interface EditorialStyleOverrides {
+  primaryColor?: string;
+  secondaryColor?: string;
+  bgColor?: string;
+  gradientEnabled?: boolean;
+  gradientFrom?: string;
+  gradientTo?: string;
+  gradientAngleDeg?: number;
+  titleColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  accentColor?: string;
+  iconColor?: string;
+  bgOpacity?: number;
+  shapeVariant?: EditorialShapeVariant;
+  borderVariant?: EditorialBorderVariant;
+  shadowVariant?: EditorialShadowVariant;
+  titleFont?: string;
+  bodyFont?: string;
+  fontSizePt?: number;
+  fontWeight?: 'normal' | 'medium' | 'semibold' | 'bold';
+  italic?: boolean;
+  underline?: boolean;
+  lineHeight?: number;
+  letterSpacingPx?: number;
+  align?: TextAlign;
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  indentMm?: number;
+  paddingMm?: number;
+  marginBeforeMm?: number;
+  marginAfterMm?: number;
+  itemGapPx?: number;
+  uppercase?: boolean;
+  smallCaps?: boolean;
+  iconName?: string;
+  numberLabel?: string;
+  badgeText?: string;
+  separatorStyle?: 'none' | 'solid' | 'dashed' | 'dotted' | 'double' | 'ornament';
+  cornerOrnament?: 'none' | 'brackets' | 'dots' | 'flourish';
+  decorationPattern?: 'none' | 'dots' | 'grid' | 'stripes';
+}
+
+export type WorkshopElementKind =
+  | 'title'
+  | 'subtitle'
+  | 'paragraph'
+  | 'text'
+  | 'image'
+  | 'shape'
+  | 'line'
+  | 'icon'
+  | 'table'
+  | 'chart'
+  | 'equation'
+  | 'list'
+  | 'numbering'
+  | 'badge'
+  | 'tag'
+  | 'color-zone'
+  | 'illustration'
+  | 'dynamic-field';
+
+export interface WorkshopDynamicFieldConfig {
+  key: string;
+  label: string;
+  fieldType: 'text' | 'textarea' | 'image' | 'reference';
+  required: boolean;
+  repeatable: boolean;
+  placeholder?: string;
+}
+
+export interface WorkshopElementItem {
+  id: string;
+  kind: WorkshopElementKind;
+  name: string;
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+  text?: string;
+  imageSrc?: string;
+  fontSizePt?: number;
+  fontFamily?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: TextAlign;
+  color?: string;
+  bgColor?: string;
+  borderColor?: string;
+  borderWidthPx?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadiusPx?: number;
+  opacity?: number;
+  rotationDeg?: number;
+  locked?: boolean;
+  visible?: boolean;
+  iconName?: string;
+  shapeKind?: ShapeKind;
+  zIndex: number;
+  fieldConfig?: WorkshopDynamicFieldConfig;
+}
+
+export interface CustomEditorialComponentDef {
+  id: string;
+  name: string;
+  description: string;
+  familyId: string; // 'custom-...' or 'F01'..'F10'
+  widthMm: number;
+  heightMm: number;
+  bgColor: string;
+  borderColor: string;
+  borderWidthPx: number;
+  borderRadiusPx: number;
+  accentColor: string;
+  elements: WorkshopElementItem[];
+  createdAt: string;
+  updatedAt: string;
+  isImported?: boolean;
+}
+
+export interface CustomEditorialFamily {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
+  createdAt: string;
+}
+
+export interface SavedUserModelPreset {
+  id: string;
+  componentId: string;
+  variant: CalloutVariant;
+  name: string;
+  description: string;
+  stylePreset: CalloutStylePreset;
+  layoutVariant: EditorialLayoutVariant;
+  defaultTitle: string;
+  starterText: string;
+  zones?: EditorialZoneItem[];
+  columns?: 1 | 2 | 3;
+  styleOverrides?: EditorialStyleOverrides;
+  createdAt: string;
+  isImported?: boolean;
+}
+
+export interface CustomComponentInstanceData {
+  definitionId: string;
+  name: string;
+  bgColor: string;
+  borderColor: string;
+  borderWidthPx: number;
+  borderRadiusPx: number;
+  accentColor: string;
+  elements: WorkshopElementItem[];
+  fieldValues: Record<string, string>;
+}
+
 export interface FlowBlock {
   id: string;
   sectionId: string;
@@ -392,6 +635,19 @@ export interface FlowBlock {
     align?: TextAlign;
     lineHeight?: number;
     borderless?: boolean;
+    componentId?: string;
+    familyId?: string;
+    modelId?: string;
+    layoutVariant?: EditorialLayoutVariant;
+    zones?: EditorialZoneItem[];
+    columns?: 1 | 2 | 3;
+    styleOverrides?: EditorialStyleOverrides;
+    themeId?: string;
+    behavior?: EditorialBehavior;
+    footerNote?: string;
+    referenceText?: string;
+    repeatableAcrossPages?: boolean;
+    customComponentData?: CustomComponentInstanceData;
   };
   table?: TableData;
   equation?: {
@@ -422,6 +678,7 @@ export type CanvasElementType =
   | 'shape'
   | 'image'
   | 'callout'
+  | 'custom-component'
   | 'table'
   | 'chart'
   | 'drawing'
@@ -503,7 +760,20 @@ export interface CanvasElement {
     fontFamily?: string;
     align?: TextAlign;
     lineHeight?: number;
+    componentId?: string;
+    familyId?: string;
+    modelId?: string;
+    layoutVariant?: EditorialLayoutVariant;
+    zones?: EditorialZoneItem[];
+    columns?: 1 | 2 | 3;
+    styleOverrides?: EditorialStyleOverrides;
+    themeId?: string;
+    behavior?: EditorialBehavior;
+    footerNote?: string;
+    referenceText?: string;
+    repeatableAcrossPages?: boolean;
   };
+  customComponentData?: CustomComponentInstanceData;
   tableData?: TableData;
   chartData?: ChartData;
   drawingData?: {

@@ -4,9 +4,14 @@ import type {
   CalloutStylePreset,
   CalloutVariant,
   ChartData,
+  CustomComponentInstanceData,
+  EditorialLayoutVariant,
+  EditorialStyleOverrides,
+  EditorialZoneItem,
   ShapeKind,
   TableData,
   TextRun,
+  WorkshopElementItem,
 } from '../../core/model/types';
 import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
@@ -546,6 +551,12 @@ export const CalloutCardRenderer: React.FC<{
   autoFocusBody?: boolean;
   autoFocusTarget?: 'title' | 'body' | null;
   showEmptyHint?: boolean;
+  layoutVariant?: EditorialLayoutVariant;
+  zones?: EditorialZoneItem[];
+  columnsCount?: 1 | 2 | 3;
+  styleOverrides?: EditorialStyleOverrides;
+  footerNote?: string;
+  referenceText?: string;
   onTitleChange?: (title: string) => void;
   onRunsChange?: (runs: TextRun[]) => void;
   onFocusEdit?: () => void;
@@ -573,6 +584,12 @@ export const CalloutCardRenderer: React.FC<{
   autoFocusBody = false,
   autoFocusTarget = null,
   showEmptyHint = false,
+  layoutVariant = 'standard',
+  zones,
+  columnsCount = 1,
+  styleOverrides,
+  footerNote,
+  referenceText,
   onTitleChange,
   onRunsChange,
   onFocusEdit,
@@ -580,7 +597,16 @@ export const CalloutCardRenderer: React.FC<{
   onEscapeEdit,
 }) => {
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
-  const accent = color || preset.defaultColor;
+  const ov = styleOverrides ?? {};
+  const accent = ov.primaryColor || ov.accentColor || color || preset.defaultColor;
+  const secondary = ov.secondaryColor || accent;
+  const effectiveFontSize = ov.fontSizePt ?? fontSizePt;
+  const effectiveTitleFont = ov.titleFont || fontFamily;
+  const effectiveBodyFont = ov.bodyFont || fontFamily;
+  const effectiveLineHeight = ov.lineHeight ?? lineHeight;
+  const effectiveAlign = ov.align ?? align;
+  const effectiveOpacity = ov.bgOpacity !== undefined ? ov.bgOpacity : fillOpacity;
+
   const whiteSurfaceDefault =
     stylePreset === 'badge' ||
     stylePreset === 'split-pill' ||
@@ -594,8 +620,8 @@ export const CalloutCardRenderer: React.FC<{
     : slateSurfaceDefault
     ? '#F8FAFC'
     : preset.bgTint;
-  const bgRaw = bgColorOverride || defaultBg;
-  const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
+  const bgRaw = ov.bgColor || bgColorOverride || defaultBg;
+  const bg = colorWithOpacity(bgRaw, effectiveOpacity, bgRaw);
 
   const hasCustomStroke =
     !borderless &&
@@ -603,129 +629,511 @@ export const CalloutCardRenderer: React.FC<{
       (strokeWidthPt !== undefined && strokeWidthPt > 0) ||
       strokeStyle !== 'solid');
 
-  const resolvedBorderColor = strokeColor && strokeColor !== 'transparent' ? strokeColor : accent;
+  const resolvedBorderColor =
+    ov.borderColor || (strokeColor && strokeColor !== 'transparent' ? strokeColor : accent);
   const resolvedStrokePx = Math.max(0.5, (strokeWidthPt ?? 1.5) * 1.33);
   const resolvedBorderStyle = strokeStyle || 'solid';
+
+  const shapeRadius = (() => {
+    switch (ov.shapeVariant) {
+      case 'rectangle':
+        return '0px';
+      case 'pill':
+        return '18px';
+      case 'ellipse':
+        return '24px';
+      case 'asymmetric':
+        return '18px 4px 18px 4px';
+      case 'rounded-rect':
+      case 'card':
+        return '12px';
+      case 'banner':
+      case 'ribbon':
+        return '6px';
+      default:
+        return undefined;
+    }
+  })();
+
   const defaultRadius =
-    stylePreset === 'filled' || stylePreset === 'split-pill'
-      ? '10px'
-      : stylePreset === 'badge'
+    stylePreset === 'filled' || stylePreset === 'split-pill' || stylePreset === 'badge'
       ? '10px'
       : stylePreset === 'minimal-shadow'
       ? '12px'
-      : stylePreset === 'header-bar'
+      : stylePreset === 'header-bar' || stylePreset === 'dotted-sheet' || stylePreset === 'bookmark-tab'
       ? '8px'
       : stylePreset === 'double-frame'
       ? '4px'
-      : stylePreset === 'dotted-sheet'
-      ? '8px'
-      : stylePreset === 'bookmark-tab'
-      ? '8px'
       : '6px';
-  const resolvedRadius = borderRadiusPx !== undefined ? `${borderRadiusPx}px` : defaultRadius;
+  const resolvedRadius =
+    borderRadiusPx !== undefined ? `${borderRadiusPx}px` : shapeRadius || defaultRadius;
 
-  const subtleShadow =
-    stylePreset === 'minimal-shadow'
-      ? '0 6px 20px -4px rgba(15,23,42,0.11), 0 2px 6px rgba(15,23,42,0.05)'
-      : stylePreset === 'badge' || stylePreset === 'split-pill'
-      ? '0 3px 12px -2px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04)'
-      : undefined;
+  const shadowCss = (() => {
+    switch (ov.shadowVariant) {
+      case 'none':
+        return undefined;
+      case 'light':
+        return '0 2px 8px rgba(15,23,42,0.06)';
+      case 'medium':
+        return '0 6px 20px -4px rgba(15,23,42,0.12), 0 2px 6px rgba(15,23,42,0.05)';
+      case 'strong':
+        return '0 14px 32px -6px rgba(15,23,42,0.20), 0 4px 10px rgba(15,23,42,0.08)';
+      case 'inner':
+        return 'inset 0 2px 8px rgba(15,23,42,0.10)';
+      default:
+        return stylePreset === 'minimal-shadow'
+          ? '0 6px 20px -4px rgba(15,23,42,0.11), 0 2px 6px rgba(15,23,42,0.05)'
+          : stylePreset === 'badge' || stylePreset === 'split-pill'
+          ? '0 3px 12px -2px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04)'
+          : undefined;
+    }
+  })();
 
-  const dottedPatternStyle: React.CSSProperties | undefined =
-    stylePreset === 'dotted-sheet'
-      ? {
-          backgroundImage: `radial-gradient(${accent}26 1px, transparent 1px)`,
-          backgroundSize: '10px 10px',
-        }
-      : undefined;
-
-  const containerStyle: React.CSSProperties = borderless
-    ? {
-        backgroundColor: bg,
-        border: 'none',
-        borderRadius: resolvedRadius,
-        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
-        ...(dottedPatternStyle ?? {}),
-      }
-    : hasCustomStroke
-    ? {
-        backgroundColor: bg,
-        border: `${resolvedStrokePx}px ${resolvedBorderStyle} ${resolvedBorderColor}`,
-        borderRadius: resolvedRadius,
-        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
-        ...(dottedPatternStyle ?? {}),
-      }
-    : stylePreset === 'double-frame'
-    ? {
-        backgroundColor: bg,
-        border: `3.5px double ${accent}`,
-        borderRadius: resolvedRadius,
-      }
-    : stylePreset === 'dotted-sheet'
-    ? {
-        backgroundColor: bg,
-        border: `1.5px dashed ${accent}`,
-        borderRadius: resolvedRadius,
-        ...(dottedPatternStyle ?? {}),
-      }
-    : {
-        backgroundColor: bg,
-        border: `1.5px solid ${accent}`,
-        borderRadius: resolvedRadius,
-        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
+  const patternStyle: React.CSSProperties | undefined = (() => {
+    if (ov.gradientEnabled && ov.gradientFrom && ov.gradientTo) {
+      return {
+        backgroundImage: `linear-gradient(${ov.gradientAngleDeg ?? 135}deg, ${ov.gradientFrom}, ${ov.gradientTo})`,
       };
+    }
+    if (ov.decorationPattern === 'grid') {
+      return {
+        backgroundImage: `linear-gradient(${accent}14 1px, transparent 1px), linear-gradient(90deg, ${accent}14 1px, transparent 1px)`,
+        backgroundSize: '12px 12px',
+      };
+    }
+    if (ov.decorationPattern === 'stripes') {
+      return {
+        backgroundImage: `repeating-linear-gradient(135deg, ${accent}0C, ${accent}0C 6px, transparent 6px, transparent 14px)`,
+      };
+    }
+    if (stylePreset === 'dotted-sheet' || ov.decorationPattern === 'dots') {
+      return {
+        backgroundImage: `radial-gradient(${accent}26 1px, transparent 1px)`,
+        backgroundSize: '10px 10px',
+      };
+    }
+    return undefined;
+  })();
+
+  const borderOverrideCss = (() => {
+    const bv = ov.borderVariant;
+    if (!bv) return null;
+    switch (bv) {
+      case 'none':
+        return { border: 'none' };
+      case 'thin':
+        return { border: `1px solid ${resolvedBorderColor}` };
+      case 'thick':
+        return { border: `2.5px solid ${resolvedBorderColor}` };
+      case 'double':
+        return { border: `3.5px double ${resolvedBorderColor}` };
+      case 'dotted':
+        return { border: `1.5px dotted ${resolvedBorderColor}` };
+      case 'dashed':
+        return { border: `1.5px dashed ${resolvedBorderColor}` };
+      case 'left':
+        return { border: 'none', borderLeft: `4px solid ${resolvedBorderColor}` };
+      case 'right':
+        return { border: 'none', borderRight: `4px solid ${resolvedBorderColor}` };
+      case 'top':
+        return { border: 'none', borderTop: `3.5px solid ${resolvedBorderColor}` };
+      case 'bottom':
+        return { border: 'none', borderBottom: `3.5px solid ${resolvedBorderColor}` };
+      default:
+        return null;
+    }
+  })();
+
+  const containerStyle: React.CSSProperties = {
+    backgroundColor: bg,
+    borderRadius: resolvedRadius,
+    ...(shadowCss ? { boxShadow: shadowCss } : {}),
+    ...(patternStyle ?? {}),
+    ...(borderOverrideCss ??
+      (borderless
+        ? { border: 'none' }
+        : hasCustomStroke
+        ? { border: `${resolvedStrokePx}px ${resolvedBorderStyle} ${resolvedBorderColor}` }
+        : stylePreset === 'double-frame'
+        ? { border: `3.5px double ${accent}` }
+        : stylePreset === 'dotted-sheet'
+        ? { border: `1.5px dashed ${accent}` }
+        : { border: `1.5px solid ${accent}` })),
+  };
 
   const titleText = title || preset.label;
   const hasBodyText = getPlainTextFromRuns(runs).length > 0;
   const canEditInline = Boolean(editable && onRunsChange);
   const focusTarget = autoFocusTarget ?? (autoFocusBody ? 'body' : null);
+  const IconComp = ov.iconName ? getLucideIconComponent(ov.iconName) : null;
+  const effectiveTextColor = ov.textColor || '#1E293B';
 
-  const renderTitleNode = (className: string, inlineStyle: React.CSSProperties) =>
-    canEditInline && onTitleChange ? (
+  const titleTransformCss: React.CSSProperties = {
+    ...(ov.titleColor ? { color: ov.titleColor } : {}),
+    ...(ov.uppercase ? { textTransform: 'uppercase' } : {}),
+    ...(ov.smallCaps ? { fontVariant: 'small-caps' } : {}),
+    ...(ov.letterSpacingPx ? { letterSpacing: `${ov.letterSpacingPx}px` } : {}),
+    ...(ov.fontWeight === 'normal' ? { fontWeight: 500 } : {}),
+  };
+
+  const bodyTypoCss: React.CSSProperties = {
+    fontSize: `${effectiveFontSize}pt`,
+    fontFamily: effectiveBodyFont,
+    textAlign: effectiveAlign,
+    lineHeight: effectiveLineHeight,
+    color: effectiveTextColor,
+    fontStyle: ov.italic ? 'italic' : undefined,
+    textDecoration: ov.underline ? 'underline' : undefined,
+    letterSpacing: ov.letterSpacingPx ? `${ov.letterSpacingPx}px` : undefined,
+    paddingLeft: ov.indentMm ? `${ov.indentMm}mm` : undefined,
+  };
+
+  const renderTitleNode = (className: string, inlineStyle: React.CSSProperties) => {
+    const mergedStyle = { ...inlineStyle, ...titleTransformCss };
+    return canEditInline && onTitleChange ? (
       <EditableInlineTitle
         value={title}
         placeholder={preset.label}
         autoFocus={focusTarget === 'title'}
         ariaLabel="Titre de l’encadré"
-        style={inlineStyle}
+        style={mergedStyle}
         className={className}
         onChange={onTitleChange}
         onFocus={onFocusEdit}
         onEscape={onEscapeEdit}
       />
     ) : (
-      <span data-callout-part="title" style={inlineStyle} className={`${className} truncate`}>
+      <span data-callout-part="title" style={mergedStyle} className={`${className} truncate`}>
         {titleText}
       </span>
     );
+  };
 
-  const renderBodyNode = (className: string) =>
-    canEditInline && onRunsChange ? (
-      <EditableRichRuns
-        runs={runs}
-        zoom={zoom}
-        autoFocus={focusTarget === 'body'}
-        ariaLabel="Contenu de l’encadré"
-        placeholder="Écrire librement…"
-        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
-        className={`${className} overflow-y-auto flex-1`}
-        onChangeRuns={onRunsChange}
-        onFocus={onFocusEdit}
-        onEscape={onEscapeEdit}
-      />
-    ) : (
-      <div
-        data-callout-part="body"
-        style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
-        className={`${className} whitespace-pre-wrap overflow-hidden flex-1`}
-      >
-        {hasBodyText ? (
-          renderRunsInline(runs, zoom)
-        ) : showEmptyHint ? (
-          <span className="no-print text-slate-400 italic opacity-75">Écrire librement…</span>
-        ) : null}
+  const renderSpecializedZones = () => {
+    if (!zones || zones.length === 0) return null;
+    const gapPx = ov.itemGapPx ?? 6;
+
+    if (layoutVariant === 'qcm') {
+      return (
+        <div className="mt-1.5 grid grid-cols-1 gap-1" style={{ gap: `${Math.max(3, gapPx * 0.7)}px` }}>
+          {zones.map((z, idx) => (
+            <div
+              key={z.id || idx}
+              className="flex items-start gap-1.5 rounded-md px-2 py-1 bg-white/80 border border-slate-200/80"
+            >
+              <span
+                className="w-4 h-4 rounded-sm border flex items-center justify-center text-[8pt] font-bold shrink-0 mt-0.5"
+                style={{ borderColor: accent, color: accent }}
+              >
+                {z.label || String.fromCharCode(65 + idx)}
+              </span>
+              <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
+                {z.content}
+              </span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'checklist') {
+      return (
+        <div className="mt-1.5 space-y-1">
+          {zones.map((z, idx) => (
+            <div key={z.id || idx} className="flex items-start gap-1.5">
+              <span
+                className="w-3.5 h-3.5 rounded border shrink-0 mt-0.5 flex items-center justify-center text-[7pt]"
+                style={{ borderColor: accent, color: accent }}
+              >
+                ✓
+              </span>
+              <div className="min-w-0">
+                {z.label && (
+                  <span className="font-semibold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                    {z.label} :
+                  </span>
+                )}
+                <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
+                  {z.content}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'timeline') {
+      return (
+        <div className="mt-1.5 pl-3 border-l-2 space-y-1.5" style={{ borderColor: `${accent}66` }}>
+          {zones.map((z, idx) => (
+            <div key={z.id || idx} className="relative">
+              <span
+                className="w-2 h-2 rounded-full absolute -left-[17px] top-1"
+                style={{ backgroundColor: accent }}
+              />
+              <div className="font-bold leading-tight" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt` }}>
+                {z.label || `Étape ${idx + 1}`}
+              </div>
+              <div style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
+                {z.content}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'family-tree') {
+      return (
+        <div className="mt-1.5 flex flex-col items-center gap-1.5">
+          {zones.map((z, idx) => (
+            <React.Fragment key={z.id || idx}>
+              {idx > 0 && <div className="w-0.5 h-2" style={{ backgroundColor: `${accent}88` }} />}
+              <div
+                className="w-full rounded-md px-2 py-1 text-center bg-white/85 border"
+                style={{ borderColor: `${accent}55` }}
+              >
+                {z.label && (
+                  <div className="text-[7pt] font-bold uppercase tracking-wider" style={{ color: accent }}>
+                    {z.label}
+                  </div>
+                )}
+                <div className="font-medium" style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
+                  {z.content}
+                </div>
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'dialogue') {
+      return (
+        <div className="mt-1.5 space-y-1.5">
+          {zones.map((z, idx) => {
+            const isSecond = idx % 2 === 1;
+            return (
+              <div
+                key={z.id || idx}
+                className={`rounded-lg px-2 py-1 ${isSecond ? 'ml-4 bg-white/90' : 'mr-4 bg-white/70'}`}
+                style={{ borderLeft: `2.5px solid ${isSecond ? secondary : accent}` }}
+              >
+                <div className="font-bold text-[7.5pt]" style={{ color: isSecond ? secondary : accent }}>
+                  {z.label || `Interlocuteur ${idx + 1}`}
+                </div>
+                <div style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
+                  {z.content}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'recipe') {
+      const metaZones = zones.filter((z) => z.role === 'meta');
+      const otherZones = zones.filter((z) => z.role !== 'meta');
+      return (
+        <div className="mt-1.5 space-y-1.5">
+          {metaZones.map((m) => (
+            <div
+              key={m.id}
+              className="rounded px-2 py-0.5 text-[7.5pt] font-semibold flex items-center justify-between"
+              style={{ backgroundColor: `${accent}18`, color: accent }}
+            >
+              <span>{m.label}</span>
+              <span>{m.content}</span>
+            </div>
+          ))}
+          <div className="grid grid-cols-2 gap-1.5">
+            {otherZones.map((z) => (
+              <div key={z.id} className="rounded p-1.5 bg-white/80 border border-slate-200/70">
+                {z.label && (
+                  <div className="font-bold text-[7.5pt] mb-0.5" style={{ color: accent }}>
+                    {z.label}
+                  </div>
+                )}
+                <div className="whitespace-pre-wrap" style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
+                  {z.content}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'equation-box') {
+      return (
+        <div className="mt-1.5 space-y-1">
+          {zones.map((z) => (
+            <div
+              key={z.id}
+              className={`rounded px-2 py-1 ${z.role === 'formula' ? 'bg-white/95 text-center font-serif font-semibold tracking-wide' : 'bg-white/60'}`}
+              style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
+            >
+              {z.label && (
+                <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
+                  {z.label} :
+                </span>
+              )}
+              <span style={{ fontSize: `${z.role === 'formula' ? effectiveFontSize * 1.06 : Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
+                {z.content}
+              </span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'gallery') {
+      return (
+        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+          {zones.map((z, idx) => (
+            <div key={z.id || idx} className="rounded bg-white/85 border border-slate-200/80 p-1 flex flex-col gap-0.5">
+              <div
+                className="h-8 rounded-sm flex items-center justify-center text-[7pt] font-semibold overflow-hidden"
+                style={{ backgroundColor: `${accent}1A`, color: accent }}
+              >
+                {z.imageSrc ? (
+                  <img src={z.imageSrc} alt={z.label || 'Illustration'} className="w-full h-full object-cover" />
+                ) : (
+                  z.label || `Fig. ${idx + 1}`
+                )}
+              </div>
+              <div className="text-[7pt] leading-tight line-clamp-2" style={{ color: effectiveTextColor }}>
+                {z.content}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (layoutVariant === 'comparison' || layoutVariant === 'two-columns' || layoutVariant === 'asymmetric' || layoutVariant === 'magazine' || columnsCount >= 2) {
+      const gridClass =
+        layoutVariant === 'asymmetric'
+          ? 'grid-cols-[1.2fr_1.8fr]'
+          : columnsCount === 3
+          ? 'grid-cols-3'
+          : 'grid-cols-2';
+      return (
+        <div className={`mt-1.5 grid ${gridClass} gap-1.5`}>
+          {zones.map((z, idx) => (
+            <div
+              key={z.id || idx}
+              className="rounded-md p-1.5 bg-white/75 border border-slate-200/70"
+              style={layoutVariant === 'comparison' ? { borderTop: `2px solid ${idx % 2 === 0 ? accent : secondary}` } : undefined}
+            >
+              {z.label && (
+                <div className="font-bold text-[7.5pt] mb-0.5" style={{ color: idx % 2 === 0 ? accent : secondary }}>
+                  {z.label}
+                </div>
+              )}
+              <div className="whitespace-pre-wrap leading-snug" style={{ fontSize: `${Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
+                {z.content}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // numbered-steps & fallback
+    return (
+      <div className="mt-1.5 space-y-1">
+        {zones.map((z, idx) => (
+          <div key={z.id || idx} className="flex items-start gap-1.5">
+            <span
+              className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
+              style={{ backgroundColor: accent }}
+            >
+              {idx + 1}
+            </span>
+            <div className="min-w-0">
+              {z.label && (
+                <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                  {z.label} :
+                </span>
+              )}
+              <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
+                {z.content}
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     );
+  };
+
+  const renderBodyNode = (className: string) => {
+    const showBodyPrimary = !zones || zones.length === 0 || canEditInline || layoutVariant === 'standard' || layoutVariant === 'pull-quote';
+    return (
+      <div className={`${className} flex-1 min-h-0 flex flex-col overflow-hidden`}>
+        {showBodyPrimary &&
+          (canEditInline && onRunsChange ? (
+            <EditableRichRuns
+              runs={runs}
+              zoom={zoom}
+              autoFocus={focusTarget === 'body'}
+              ariaLabel="Contenu de l’encadré"
+              placeholder="Écrire librement…"
+              style={bodyTypoCss}
+              className="overflow-y-auto flex-1"
+              onChangeRuns={onRunsChange}
+              onFocus={onFocusEdit}
+              onEscape={onEscapeEdit}
+            />
+          ) : (
+            <div
+              data-callout-part="body"
+              style={bodyTypoCss}
+              className={`whitespace-pre-wrap overflow-hidden ${zones && zones.length > 0 ? 'shrink-0' : 'flex-1'} ${
+                layoutVariant === 'pull-quote' ? 'italic font-serif text-center px-2 py-1' : ''
+              }`}
+            >
+              {hasBodyText ? (
+                renderRunsInline(runs, zoom)
+              ) : showEmptyHint ? (
+                <span className="no-print text-slate-400 italic opacity-75">Écrire librement…</span>
+              ) : null}
+            </div>
+          ))}
+        {renderSpecializedZones()}
+        {(referenceText || footerNote) && (
+          <div
+            className="mt-1.5 pt-1 border-t border-slate-200/70 text-[7.5pt] italic flex items-center justify-between gap-2 shrink-0"
+            style={{ color: ov.secondaryColor || '#64748B' }}
+          >
+            <span className="truncate">{referenceText || ''}</span>
+            {footerNote && <span className="truncate">{footerNote}</span>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderMetaChips = () => (
+    <>
+      {ov.numberLabel && (
+        <span
+          className="px-1.5 py-0.5 rounded text-[7.5pt] font-bold shrink-0 bg-white/25"
+          style={{ color: stylePreset === 'header-bar' ? '#FFFFFF' : accent }}
+        >
+          {ov.numberLabel}
+        </span>
+      )}
+      {IconComp && (
+        <IconComp
+          className="w-3.5 h-3.5 shrink-0"
+          style={{ color: ov.iconColor || (stylePreset === 'header-bar' ? '#FFFFFF' : accent) }}
+        />
+      )}
+    </>
+  );
 
   if (stylePreset === 'header-bar') {
     return (
@@ -739,10 +1147,16 @@ export const CalloutCardRenderer: React.FC<{
           style={{ backgroundColor: accent }}
           className="px-2.5 py-1.5 flex items-center gap-2 shrink-0"
         >
+          {renderMetaChips()}
           {renderTitleNode('font-bold leading-tight text-white flex-1 min-w-0', {
-            fontSize: `${Math.max(8.5, fontSizePt * 1.05)}pt`,
-            fontFamily,
+            fontSize: `${Math.max(8.5, effectiveFontSize * 1.05)}pt`,
+            fontFamily: effectiveTitleFont,
           })}
+          {ov.badgeText && (
+            <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[7pt] font-bold shrink-0">
+              {ov.badgeText}
+            </span>
+          )}
         </div>
         {renderBodyNode('px-2.5 py-2')}
       </div>
@@ -763,11 +1177,12 @@ export const CalloutCardRenderer: React.FC<{
           <div
             data-callout-part="title"
             style={{ backgroundColor: accent }}
-            className="px-2.5 py-0.5 rounded-full text-white max-w-full min-w-0 inline-flex items-center"
+            className="px-2.5 py-0.5 rounded-full text-white max-w-full min-w-0 inline-flex items-center gap-1.5"
           >
+            {IconComp && <IconComp className="w-3 h-3 shrink-0 text-white" />}
             {renderTitleNode('font-bold leading-tight text-white min-w-0', {
-              fontSize: `${Math.max(8, fontSizePt * 0.98)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8, effectiveFontSize * 0.98)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
         </div>
@@ -784,10 +1199,14 @@ export const CalloutCardRenderer: React.FC<{
         className="p-3 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
       >
         <div data-callout-part="title" className="flex items-center gap-2 mb-1 shrink-0">
-          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accent }} />
+          {IconComp ? (
+            <IconComp className="w-3.5 h-3.5 shrink-0" style={{ color: ov.iconColor || accent }} />
+          ) : (
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accent }} />
+          )}
           {renderTitleNode('font-bold leading-tight text-slate-900 flex-1 min-w-0', {
-            fontSize: `${Math.max(8.5, fontSizePt * 1.1)}pt`,
-            fontFamily,
+            fontSize: `${Math.max(8.5, effectiveFontSize * 1.1)}pt`,
+            fontFamily: effectiveTitleFont,
           })}
         </div>
         {renderBodyNode('')}
@@ -809,11 +1228,12 @@ export const CalloutCardRenderer: React.FC<{
           <div
             data-callout-part="title"
             style={{ backgroundColor: accent }}
-            className="text-white px-2.5 py-0.5 rounded-br-lg max-w-full min-w-0 inline-flex items-center"
+            className="text-white px-2.5 py-0.5 rounded-br-lg max-w-full min-w-0 inline-flex items-center gap-1.5"
           >
+            {IconComp && <IconComp className="w-3 h-3 shrink-0 text-white" />}
             {renderTitleNode('font-bold leading-tight text-white tracking-wide min-w-0', {
-              fontSize: `${Math.max(8, fontSizePt * 0.96)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8, effectiveFontSize * 0.96)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
         </div>
@@ -831,11 +1251,12 @@ export const CalloutCardRenderer: React.FC<{
       >
         <div style={{ backgroundColor: accent }} className="w-1 rounded-full shrink-0 self-stretch" />
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+          <div className="flex items-center gap-1.5 mb-1 shrink-0">
+            {renderMetaChips()}
             {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
               color: accent,
-              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8.5, effectiveFontSize * 1.08)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
           {renderBodyNode('')}
@@ -853,11 +1274,12 @@ export const CalloutCardRenderer: React.FC<{
       >
         <div style={{ backgroundColor: accent }} className="h-[3px] w-full shrink-0" />
         <div className="p-2.5 flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+          <div className="flex items-center gap-1.5 mb-1 shrink-0">
+            {renderMetaChips()}
             {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
               color: accent,
-              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8.5, effectiveFontSize * 1.08)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
           {renderBodyNode('')}
@@ -876,7 +1298,7 @@ export const CalloutCardRenderer: React.FC<{
         style={
           stylePreset === 'double-frame'
             ? {
-                borderTop: borderless ? `3px double ${accent}` : undefined,
+                borderTop: borderless && !ov.borderVariant ? `3px double ${accent}` : undefined,
                 borderBottom: `1px solid ${accent}44`,
                 paddingTop: borderless ? '4px' : undefined,
                 paddingBottom: '4px',
@@ -892,11 +1314,12 @@ export const CalloutCardRenderer: React.FC<{
           <div
             data-callout-part="title"
             style={{ backgroundColor: accent }}
-            className="text-white px-2.5 py-0.5 rounded-full max-w-full min-w-0 inline-flex items-center"
+            className="text-white px-2.5 py-0.5 rounded-full max-w-full min-w-0 inline-flex items-center gap-1.5"
           >
+            {IconComp && <IconComp className="w-3 h-3 shrink-0 text-white" />}
             {renderTitleNode('font-bold leading-tight text-white tracking-wide min-w-0', {
-              fontSize: `${Math.max(8, fontSizePt * 0.96)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8, effectiveFontSize * 0.96)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
         ) : (
@@ -907,18 +1330,146 @@ export const CalloutCardRenderer: React.FC<{
                 className="w-1.5 h-4 rounded-full shrink-0 select-none"
               />
             )}
+            {renderMetaChips()}
             {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
               color: accent,
-              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
-              fontFamily,
+              fontSize: `${Math.max(8.5, effectiveFontSize * 1.08)}pt`,
+              fontFamily: effectiveTitleFont,
             })}
           </div>
         )}
       </div>
       {renderBodyNode('')}
-      {stylePreset === 'double-frame' && borderless && (
+      {stylePreset === 'double-frame' && borderless && !ov.borderVariant && (
         <div style={{ borderBottom: `3px double ${accent}` }} className="mt-1.5 shrink-0" />
       )}
+    </div>
+  );
+};
+
+export const CustomCompositionRenderer: React.FC<{
+  data: CustomComponentInstanceData;
+  zoom?: number;
+}> = ({ data, zoom = 1 }) => {
+  const sorted = useMemo(
+    () => [...data.elements].filter((e) => e.visible !== false).sort((a, b) => a.zIndex - b.zIndex),
+    [data.elements]
+  );
+
+  const renderItem = (item: WorkshopElementItem) => {
+    const fieldVal =
+      item.fieldConfig?.key && data.fieldValues?.[item.fieldConfig.key] !== undefined
+        ? data.fieldValues[item.fieldConfig.key]
+        : item.text ?? '';
+    const fontSize = (item.fontSizePt ?? 10) * zoom;
+
+    if (item.kind === 'line') {
+      return (
+        <div
+          className="w-full h-0.5 my-auto"
+          style={{
+            backgroundColor: item.bgColor || item.borderColor || data.accentColor,
+            opacity: item.opacity ?? 1,
+          }}
+        />
+      );
+    }
+    if (item.kind === 'icon') {
+      const IconC = getLucideIconComponent(item.iconName || 'Sparkles');
+      return (
+        <div className="w-full h-full flex items-center justify-center">
+          <IconC className="w-full h-full max-w-[26px] max-h-[26px]" style={{ color: item.color || data.accentColor }} />
+        </div>
+      );
+    }
+    if (item.kind === 'shape' || item.kind === 'color-zone') {
+      return (
+        <ShapeSvgRenderer
+          kind={item.shapeKind || 'rounded-rect'}
+          fill={item.bgColor || `${data.accentColor}22`}
+          fillOpacity={item.opacity ?? 1}
+          stroke={item.borderColor || data.accentColor}
+          strokeWidthPt={item.borderWidthPx ?? 1}
+        />
+      );
+    }
+    if (item.kind === 'image' || item.kind === 'illustration') {
+      return (
+        <div
+          className="w-full h-full rounded overflow-hidden flex items-center justify-center border border-slate-200 bg-slate-50"
+          style={{ borderRadius: item.borderRadiusPx ? `${item.borderRadiusPx}px` : undefined }}
+        >
+          {fieldVal && (fieldVal.startsWith('data:') || fieldVal.startsWith('http') || fieldVal.startsWith('/')) ? (
+            <img src={fieldVal} alt={item.name} className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-[8pt] text-slate-400 px-1 text-center">{item.name}</span>
+          )}
+        </div>
+      );
+    }
+    if (item.kind === 'badge' || item.kind === 'tag' || item.kind === 'numbering') {
+      return (
+        <div
+          className="w-full h-full flex items-center justify-center px-2 rounded-full font-bold truncate"
+          style={{
+            backgroundColor: item.bgColor || data.accentColor,
+            color: item.color || '#FFFFFF',
+            fontSize: `${Math.max(7, fontSize)}pt`,
+          }}
+        >
+          {fieldVal || item.name}
+        </div>
+      );
+    }
+    return (
+      <div
+        className="w-full h-full overflow-hidden whitespace-pre-wrap"
+        style={{
+          color: item.color || '#1E293B',
+          backgroundColor: item.bgColor || 'transparent',
+          fontSize: `${Math.max(7, fontSize)}pt`,
+          fontFamily: item.fontFamily,
+          fontWeight: item.bold || item.kind === 'title' ? 700 : undefined,
+          fontStyle: item.italic ? 'italic' : undefined,
+          textDecoration: item.underline ? 'underline' : undefined,
+          textAlign: item.align || 'left',
+          border: item.borderWidthPx ? `${item.borderWidthPx}px ${item.borderStyle || 'solid'} ${item.borderColor || data.borderColor}` : undefined,
+          borderRadius: item.borderRadiusPx ? `${item.borderRadiusPx}px` : undefined,
+          padding: item.bgColor && item.bgColor !== 'transparent' ? '2px 5px' : undefined,
+        }}
+      >
+        {fieldVal || item.fieldConfig?.placeholder || item.name}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className="relative w-full h-full overflow-hidden box-border"
+      style={{
+        backgroundColor: data.bgColor || '#FFFFFF',
+        border: data.borderWidthPx > 0 ? `${data.borderWidthPx}px solid ${data.borderColor}` : 'none',
+        borderRadius: `${data.borderRadiusPx ?? 8}px`,
+      }}
+    >
+      {sorted.map((item) => (
+        <div
+          key={item.id}
+          style={{
+            position: 'absolute',
+            left: `${item.xPct}%`,
+            top: `${item.yPct}%`,
+            width: `${item.wPct}%`,
+            height: `${item.hPct}%`,
+            transform: item.rotationDeg ? `rotate(${item.rotationDeg}deg)` : undefined,
+            opacity: item.opacity ?? 1,
+            zIndex: item.zIndex,
+          }}
+          className="flex items-stretch"
+        >
+          {renderItem(item)}
+        </div>
+      ))}
     </div>
   );
 };

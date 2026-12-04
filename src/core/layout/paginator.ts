@@ -273,12 +273,33 @@ function estimateBlockMetrics(
   const firstLineIndentMm = block.firstLineIndentMm ?? style.firstLineIndentMm ?? 0;
 
   if (block.type === 'callout') {
+    if (block.callout?.customComponentData) {
+      return {
+        lines: [],
+        lineHeightMm,
+        spaceBeforeMm: spaceBeforeMm + 2,
+        spaceAfterMm: spaceAfterMm + 2,
+        fixedHeightMm: 42,
+      };
+    }
     const titleLines = 1;
     const bodyText = getPlainTextFromRuns(block.runs);
     const bodyLines = wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5), false, {
       fontFamily: block.callout?.fontFamily ?? fontFamily,
     });
-    const fixedHeightMm = 11 + (titleLines + bodyLines.length) * (lineHeightMm * 0.95);
+    const zonesCount = block.callout?.zones?.length ?? 0;
+    const isGridLayout =
+      (block.callout?.columns ?? 1) >= 2 ||
+      block.callout?.layoutVariant === 'two-columns' ||
+      block.callout?.layoutVariant === 'comparison' ||
+      block.callout?.layoutVariant === 'gallery' ||
+      block.callout?.layoutVariant === 'asymmetric' ||
+      block.callout?.layoutVariant === 'magazine';
+    const zoneExtraMm =
+      zonesCount > 0 ? (isGridLayout ? Math.ceil(zonesCount / 2) * 11 : zonesCount * 7.5) : 0;
+    const footerExtraMm = block.callout?.referenceText || block.callout?.footerNote ? 5 : 0;
+    const fixedHeightMm =
+      11 + (titleLines + bodyLines.length) * (lineHeightMm * 0.95) + zoneExtraMm + footerExtraMm;
     return { lines: bodyLines, lineHeightMm, spaceBeforeMm: spaceBeforeMm + 2, spaceAfterMm: spaceAfterMm + 2, fixedHeightMm };
   }
 

@@ -100,7 +100,8 @@ export type ModalKind =
   | 'chart-edit'
   | 'notes-biblio'
   | 'paste-book'
-  | 'didactic-blocks';
+  | 'didactic-blocks'
+  | 'editorial-workshop';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';
@@ -161,6 +162,9 @@ interface BookStudioContextValue {
   didacticModalInline: boolean;
   setDidacticModalInline: (v: boolean) => void;
   openDidacticModal: (variant?: CalloutVariant, inline?: boolean) => void;
+  editingWorkshopComponentId: string | null;
+  openWorkshopModal: (componentId?: string | null) => void;
+  applyThemeWithScope: (themeId: string, scope: 'book' | 'chapter' | 'page' | 'component') => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
 
@@ -261,12 +265,18 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [activeModal, setActiveModal] = useState<ModalKind>('none');
   const [didacticModalVariant, setDidacticModalVariant] = useState<CalloutVariant | null>(null);
   const [didacticModalInline, setDidacticModalInline] = useState<boolean>(false);
+  const [editingWorkshopComponentId, setEditingWorkshopComponentId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const openDidacticModal = useCallback((variant?: CalloutVariant, inline?: boolean) => {
     setDidacticModalVariant(variant ?? null);
     if (typeof inline === 'boolean') setDidacticModalInline(inline);
     setActiveModal('didactic-blocks');
+  }, []);
+
+  const openWorkshopModal = useCallback((componentId?: string | null) => {
+    setEditingWorkshopComponentId(componentId ?? null);
+    setActiveModal('editorial-workshop');
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -276,7 +286,250 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     if (!toastMessage) return;
     const t = setTimeout(() => setToastMessage(null), 3200);
-    return () => clearTimeout(t);
+    const applyThemeWithScope = useCallback(
+    (themeId: string, scope: 'book' | 'chapter' | 'page' | 'component') => {
+      import('../core/themes/themes').then(({ getThemeById, buildStylesForTheme }) => {
+        const theme = getThemeById(themeId);
+        if (scope === 'book') {
+          mutateDoc((prev) => {
+            const nextStyles = buildStylesForTheme(theme);
+            const nextFlow = prev.flow.map((b) =>
+              b.type === 'callout' && b.callout
+                ? {
+                    ...b,
+                    callout: {
+                      ...b.callout,
+                      color: theme.palette.primary,
+                      fontFamily: theme.bodyFont,
+                      themeId: theme.id,
+                      styleOverrides: {
+                        ...(b.callout.styleOverrides ?? {}),
+                        primaryColor: theme.palette.primary,
+                        secondaryColor: theme.palette.secondary,
+                        accentColor: theme.palette.accent,
+                        bgColor: theme.palette.mutedSurface,
+                        textColor: theme.palette.text,
+                        titleFont: theme.headingFont,
+                        bodyFont: theme.bodyFont,
+                      },
+                    },
+                  }
+                : b
+            );
+            const nextElements = prev.elements.map((el) =>
+              el.type === 'callout' && el.calloutData
+                ? {
+                    ...el,
+                    fillColor: theme.palette.mutedSurface,
+                    calloutData: {
+                      ...el.calloutData,
+                      color: theme.palette.primary,
+                      fontFamily: theme.bodyFont,
+                      themeId: theme.id,
+                      styleOverrides: {
+                        ...(el.calloutData.styleOverrides ?? {}),
+                        primaryColor: theme.palette.primary,
+                        secondaryColor: theme.palette.secondary,
+                        accentColor: theme.palette.accent,
+                        bgColor: theme.palette.mutedSurface,
+                        textColor: theme.palette.text,
+                        titleFont: theme.headingFont,
+                        bodyFont: theme.bodyFont,
+                      },
+                    },
+                  }
+                : el
+            );
+            return {
+              ...prev,
+              themeId: theme.id,
+              styles: nextStyles,
+              flow: nextFlow,
+              elements: nextElements,
+              chapters: prev.chapters.map((c) => ({ ...c, color: theme.palette.primary })),
+            };
+          }, `Thème « ${theme.name} » appliqué au livre`);
+          showToast(`Thème « ${theme.name} » appliqué à tout le livre`);
+          return;
+        }
+
+        if (scope === 'component') {
+          const selElId = selectedElementIds[0];
+          if (selElId) {
+            mutateDoc(
+              (prev) => ({
+                ...prev,
+                elements: prev.elements.map((el) =>
+                  el.id === selElId && el.calloutData
+                    ? {
+                        ...el,
+                        fillColor: theme.palette.mutedSurface,
+                        calloutData: {
+                          ...el.calloutData,
+                          color: theme.palette.primary,
+                          fontFamily: theme.bodyFont,
+                          themeId: theme.id,
+                          stylePreset: theme.calloutStylePreset,
+                          styleOverrides: {
+                            ...(el.calloutData.styleOverrides ?? {}),
+                            primaryColor: theme.palette.primary,
+                            secondaryColor: theme.palette.secondary,
+                            accentColor: theme.palette.accent,
+                            bgColor: theme.palette.mutedSurface,
+                            textColor: theme.palette.text,
+                            titleFont: theme.headingFont,
+                            bodyFont: theme.bodyFont,
+                          },
+                        },
+                      }
+                    : el
+                ),
+              }),
+              `Thème « ${theme.name} » sur composant`
+            );
+            showToast(`Thème « ${theme.name} » appliqué au composant`);
+            return;
+          }
+          if (selectedBlockId) {
+            mutateDoc(
+              (prev) => ({
+                ...prev,
+                flow: prev.flow.map((b) =>
+                  b.id === selectedBlockId && b.callout
+                    ? {
+                        ...b,
+                        callout: {
+                          ...b.callout,
+                          color: theme.palette.primary,
+                          fontFamily: theme.bodyFont,
+                          themeId: theme.id,
+                          stylePreset: theme.calloutStylePreset,
+                          styleOverrides: {
+                            ...(b.callout.styleOverrides ?? {}),
+                            primaryColor: theme.palette.primary,
+                            secondaryColor: theme.palette.secondary,
+                            accentColor: theme.palette.accent,
+                            bgColor: theme.palette.mutedSurface,
+                            textColor: theme.palette.text,
+                            titleFont: theme.headingFont,
+                            bodyFont: theme.bodyFont,
+                          },
+                        },
+                      }
+                    : b
+                ),
+              }),
+              `Thème « ${theme.name} » sur bloc`
+            );
+            showToast(`Thème « ${theme.name} » appliqué au composant`);
+            return;
+          }
+        }
+
+        if (scope === 'page') {
+          const activeP = layout.pages[activePageIndex];
+          const blockIdsOnPage = new Set(activeP?.blocks.map((b) => b.block.id) ?? []);
+          mutateDoc(
+            (prev) => ({
+              ...prev,
+              elements: prev.elements.map((el) =>
+                el.pageIndex === activePageIndex && el.calloutData
+                  ? {
+                      ...el,
+                      fillColor: theme.palette.mutedSurface,
+                      calloutData: {
+                        ...el.calloutData,
+                        color: theme.palette.primary,
+                        fontFamily: theme.bodyFont,
+                        themeId: theme.id,
+                        styleOverrides: {
+                          ...(el.calloutData.styleOverrides ?? {}),
+                          primaryColor: theme.palette.primary,
+                          secondaryColor: theme.palette.secondary,
+                          accentColor: theme.palette.accent,
+                          bgColor: theme.palette.mutedSurface,
+                          textColor: theme.palette.text,
+                          titleFont: theme.headingFont,
+                          bodyFont: theme.bodyFont,
+                        },
+                      },
+                    }
+                  : el
+              ),
+              flow: prev.flow.map((b) =>
+                blockIdsOnPage.has(b.id) && b.callout
+                  ? {
+                      ...b,
+                      callout: {
+                        ...b.callout,
+                        color: theme.palette.primary,
+                        fontFamily: theme.bodyFont,
+                        themeId: theme.id,
+                        styleOverrides: {
+                          ...(b.callout.styleOverrides ?? {}),
+                          primaryColor: theme.palette.primary,
+                          secondaryColor: theme.palette.secondary,
+                          accentColor: theme.palette.accent,
+                          bgColor: theme.palette.mutedSurface,
+                          textColor: theme.palette.text,
+                          titleFont: theme.headingFont,
+                          bodyFont: theme.bodyFont,
+                        },
+                      },
+                    }
+                  : b
+              ),
+            }),
+            `Thème « ${theme.name} » sur la page`
+          );
+          showToast(`Thème « ${theme.name} » appliqué à la page active`);
+          return;
+        }
+
+        if (scope === 'chapter') {
+          const activeP = layout.pages[activePageIndex];
+          const activeChapId =
+            doc.flow.find((b) => b.id === selectedBlockId)?.chapterId ??
+            activeP?.blocks.find((b) => b.block.chapterId)?.block.chapterId ??
+            doc.chapters[0]?.id;
+          mutateDoc(
+            (prev) => ({
+              ...prev,
+              chapters: prev.chapters.map((c) => (c.id === activeChapId ? { ...c, color: theme.palette.primary } : c)),
+              flow: prev.flow.map((b) =>
+                b.chapterId === activeChapId && b.callout
+                  ? {
+                      ...b,
+                      callout: {
+                        ...b.callout,
+                        color: theme.palette.primary,
+                        fontFamily: theme.bodyFont,
+                        themeId: theme.id,
+                        styleOverrides: {
+                          ...(b.callout.styleOverrides ?? {}),
+                          primaryColor: theme.palette.primary,
+                          secondaryColor: theme.palette.secondary,
+                          accentColor: theme.palette.accent,
+                          bgColor: theme.palette.mutedSurface,
+                          textColor: theme.palette.text,
+                          titleFont: theme.headingFont,
+                          bodyFont: theme.bodyFont,
+                        },
+                      },
+                    }
+                  : b
+              ),
+            }),
+            `Thème « ${theme.name} » sur chapitre`
+          );
+          showToast(`Thème « ${theme.name} » appliqué au chapitre`);
+        }
+      });
+    },
+    [activePageIndex, doc.chapters, doc.flow, layout.pages, mutateDoc, selectedBlockId, selectedElementIds, showToast]
+  );
+
+  return () => clearTimeout(t);
   }, [toastMessage]);
 
   // Synchroniser la classe dark et la couleur d'accent
@@ -941,32 +1194,71 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         let newEl: CanvasElement;
         if (blk.type === 'callout' && blk.callout) {
-          newEl = {
-            id: elId,
-            pageIndex: targetPageIndex,
-            pageId,
-            type: 'callout',
-            layerName: blk.callout.title || 'Encadré',
-            xMm: Number(xMm.toFixed(1)),
-            yMm: Number(yMm.toFixed(1)),
-            widthMm: Number(widthMm.toFixed(1)),
-            heightMm: Number(heightMm.toFixed(1)),
-            rotationDeg: 0,
-            zIndex: prev.elements.length + 1,
-            opacity: 1,
-            locked: false,
-            visible: true,
-            wrapMode: 'top-bottom',
-            anchorType: 'page',
-            calloutData: {
-              variant: blk.callout.variant,
-              title: blk.callout.title,
-              runs: structuredClone(blk.runs),
-              stylePreset: blk.callout.stylePreset,
-              color: blk.callout.color,
-              fontSizePt: blk.callout.fontSizePt ?? 10,
-            },
-          };
+          if (blk.callout.customComponentData) {
+            newEl = {
+              id: elId,
+              pageIndex: targetPageIndex,
+              pageId,
+              type: 'custom-component',
+              layerName: blk.callout.customComponentData.name || 'Composant personnalisé',
+              xMm: Number(xMm.toFixed(1)),
+              yMm: Number(yMm.toFixed(1)),
+              widthMm: Number(widthMm.toFixed(1)),
+              heightMm: Number(Math.max(30, heightMm).toFixed(1)),
+              rotationDeg: 0,
+              zIndex: prev.elements.length + 1,
+              opacity: 1,
+              locked: false,
+              visible: true,
+              wrapMode: 'top-bottom',
+              anchorType: 'page',
+              customComponentData: structuredClone(blk.callout.customComponentData),
+            };
+          } else {
+            newEl = {
+              id: elId,
+              pageIndex: targetPageIndex,
+              pageId,
+              type: 'callout',
+              layerName: blk.callout.title || 'Encadré',
+              xMm: Number(xMm.toFixed(1)),
+              yMm: Number(yMm.toFixed(1)),
+              widthMm: Number(widthMm.toFixed(1)),
+              heightMm: Number(heightMm.toFixed(1)),
+              rotationDeg: 0,
+              zIndex: prev.elements.length + 1,
+              opacity: 1,
+              locked: false,
+              visible: true,
+              wrapMode: 'top-bottom',
+              anchorType: 'page',
+              calloutData: {
+                variant: blk.callout.variant,
+                title: blk.callout.title,
+                runs: structuredClone(blk.runs),
+                stylePreset: blk.callout.stylePreset,
+                color: blk.callout.color,
+                fontSizePt: blk.callout.fontSizePt ?? 10,
+                fontFamily: blk.callout.fontFamily,
+                align: blk.callout.align,
+                lineHeight: blk.callout.lineHeight,
+                componentId: blk.callout.componentId,
+                familyId: blk.callout.familyId,
+                modelId: blk.callout.modelId,
+                layoutVariant: blk.callout.layoutVariant,
+                zones: blk.callout.zones ? structuredClone(blk.callout.zones) : undefined,
+                columns: blk.callout.columns,
+                styleOverrides: blk.callout.styleOverrides
+                  ? structuredClone(blk.callout.styleOverrides)
+                  : undefined,
+                themeId: blk.callout.themeId,
+                behavior: blk.callout.behavior === 'inline' ? 'free' : blk.callout.behavior,
+                footerNote: blk.callout.footerNote,
+                referenceText: blk.callout.referenceText,
+                repeatableAcrossPages: blk.callout.repeatableAcrossPages,
+              },
+            };
+          }
         } else if (blk.type === 'table' && blk.table) {
           newEl = {
             id: elId,
@@ -1792,6 +2084,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         didacticModalInline,
         setDidacticModalInline,
         openDidacticModal,
+        editingWorkshopComponentId,
+        openWorkshopModal,
+        applyThemeWithScope,
         toastMessage,
         showToast,
         mutateDoc,

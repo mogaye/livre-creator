@@ -40,6 +40,7 @@ import {
   BarcodeSvgRenderer,
   CalloutCardRenderer,
   ChartSvgRenderer,
+  CustomCompositionRenderer,
   EditableRichRuns,
   EquationRenderer,
   IconElementRenderer,
@@ -1416,23 +1417,35 @@ const FlowSliceNode: React.FC<{
         className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md z-30' : ''}`}
       >
         {flowToolbar}
-        <CalloutCardRenderer
-          variant={block.callout.variant}
-          title={block.callout.title}
-          runs={block.runs}
-          stylePreset={block.callout.stylePreset}
-          color={block.callout.color}
-          borderless={block.callout.borderless !== false}
-          fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
-          fontFamily={block.callout.fontFamily}
-          align={block.callout.align}
-          lineHeight={block.callout.lineHeight}
-          zoom={zoom}
-          editable={interactive && !isDrawingMode}
-          onFocusEdit={onSelect}
-          onTitleChange={(title) => onUpdateCallout({ title })}
-          onRunsChange={(nextRuns) => onChangeRuns(nextRuns)}
-        />
+        {block.callout.customComponentData ? (
+          <div style={{ height: mmToPx(Math.max(32, slice.heightMm), zoom) }}>
+            <CustomCompositionRenderer data={block.callout.customComponentData} zoom={zoom} />
+          </div>
+        ) : (
+          <CalloutCardRenderer
+            variant={block.callout.variant}
+            title={block.callout.title}
+            runs={block.runs}
+            stylePreset={block.callout.stylePreset}
+            color={block.callout.color}
+            borderless={block.callout.borderless !== false}
+            fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
+            fontFamily={block.callout.fontFamily}
+            align={block.callout.align}
+            lineHeight={block.callout.lineHeight}
+            zoom={zoom}
+            layoutVariant={block.callout.layoutVariant}
+            zones={block.callout.zones}
+            columnsCount={block.callout.columns}
+            styleOverrides={block.callout.styleOverrides}
+            footerNote={block.callout.footerNote}
+            referenceText={block.callout.referenceText}
+            editable={interactive && !isDrawingMode}
+            onFocusEdit={onSelect}
+            onTitleChange={(title) => onUpdateCallout({ title })}
+            onRunsChange={(nextRuns) => onChangeRuns(nextRuns)}
+          />
+        )}
       </div>
     );
   }
@@ -2181,6 +2194,12 @@ const CanvasElementNode: React.FC<{
             align={el.calloutData.align}
             lineHeight={el.calloutData.lineHeight}
             zoom={zoom}
+            layoutVariant={el.calloutData.layoutVariant}
+            zones={el.calloutData.zones}
+            columnsCount={el.calloutData.columns}
+            styleOverrides={el.calloutData.styleOverrides}
+            footerNote={el.calloutData.footerNote}
+            referenceText={el.calloutData.referenceText}
             editable={interactive && editing}
             autoFocusTarget={editing ? editingCalloutPart : null}
             showEmptyHint={interactive && selected}
@@ -2203,6 +2222,10 @@ const CanvasElementNode: React.FC<{
             }
             onEscapeEdit={onFinishEdit}
           />
+        )}
+
+        {el.type === 'custom-component' && el.customComponentData && (
+          <CustomCompositionRenderer data={el.customComponentData} zoom={zoom} />
         )}
 
         {el.type === 'table' && el.tableData && (
