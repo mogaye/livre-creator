@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Bookmark,
   Check,
   ChevronDown,
   ChevronRight,
@@ -10,7 +9,6 @@ import {
   Download,
   Eye,
   Heart,
-  Layers,
   LayoutGrid,
   Pencil,
   Pin,
@@ -22,14 +20,9 @@ import {
   Star,
   Trash2,
   Upload,
-  Wand2,
-  X,
 } from 'lucide-react';
 import type {
   CalloutStylePreset,
-  CustomComponentInstanceData,
-  CustomEditorialComponentDef,
-  EditorialFamilyId,
   EditorialStyleOverrides,
   PinnedExternalSlot,
   SavedUserModelPreset,
@@ -56,7 +49,6 @@ import {
   type GraphicSubCollectionId,
 } from '../../core/editorial/editorialLibraryCatalog';
 import {
-  deleteCustomComponentDef,
   deleteUserModelPreset,
   exportEditorialPackJson,
   importEditorialPackJson,
@@ -66,9 +58,7 @@ import {
   recordModelUsageInLibrary,
   renameUserModelPreset,
   replacePinnedSlotWithComponent,
-  replacePinnedSlotWithCustomComponent,
   resetPinnedSlotsForCategory,
-  saveCustomComponentDef,
   saveUserModelPreset,
   toggleFavoriteInLibrary,
   updatePinnedSlot,
@@ -78,7 +68,6 @@ import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
 import { useBookStudio } from '../../state/useBookStudio';
 import {
   CalloutCardRenderer,
-  CustomCompositionRenderer,
   ShapeSvgRenderer,
 } from '../components/ElementRenderers';
 import { EditorialPreCustomizePanel } from './EditorialPreCustomizePanel';
@@ -91,7 +80,6 @@ type LibraryNavView =
   | 'recent'
   | 'favorites'
   | 'my-models'
-  | 'my-creations'
   | 'imported'
   | 'new'
   | 'graphic-elements';
@@ -123,7 +111,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     setDidacticModalInline,
     insertBlockAfter,
     addCanvasElement,
-    openWorkshopModal,
     showToast,
   } = useBookStudio();
 
@@ -143,7 +130,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
 
   const [libState, setLibState] = useState<EditorialLibraryState>(() => loadEditorialLibraryState());
   const [navView, setNavView] = useState<LibraryNavView>('families');
-  const [selectedFamilyFilter, setSelectedFamilyFilter] = useState<EditorialFamilyId | 'all'>('all');
   const [expandedFamilies, setExpandedFamilies] = useState<Record<string, boolean>>(() => ({
     [initialComponent.familyId]: true,
   }));
@@ -154,6 +140,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
 
   // Filtres & recherche avancée
   const [searchQuery, setSearchQuery] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [genreFilter, setGenreFilter] = useState<BookGenreKey | 'all'>('all');
   const [styleFilter, setStyleFilter] = useState<'all' | 'minimaliste' | 'illustre' | 'professionnel' | 'academique'>('all');
   const [complexityFilter, setComplexityFilter] = useState<'all' | ComponentComplexity>('all');
@@ -169,10 +156,9 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const [preOverrides, setPreOverrides] = useState<EditorialStyleOverrides>({});
   const [previewModel, setPreviewModel] = useState<EditorialModelVariant | null>(null);
 
-  // Mes modèles / Mes créations / Éléments graphiques
+  // Mes modèles / Éléments graphiques
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const [customFamilyFilter, setCustomFamilyFilter] = useState<string>('all');
   const [graphicCollection, setGraphicCollection] = useState<GraphicSubCollectionId | 'all'>('all');
   const [graphicColor, setGraphicColor] = useState<string>('#2563EB');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
@@ -182,11 +168,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     loadPinnedSlotsForCategory(doc.category)
   );
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
-  const [dockExpanded, setDockExpanded] = useState<boolean>(true);
-
-  // Remplissage dynamique pour composant personnalisé
-  const [pendingCustomComp, setPendingCustomComp] = useState<CustomEditorialComponentDef | null>(null);
-  const [pendingFieldValues, setPendingFieldValues] = useState<Record<string, string>>({});
+  const [dockExpanded, setDockExpanded] = useState<boolean>(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const activeSlot = pinnedSlots[selectedSlotIdx] ?? pinnedSlots[0];
@@ -209,7 +191,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const filteredComponents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = EDITORIAL_COMPONENTS_100.filter((comp) => {
-      if (selectedFamilyFilter !== 'all' && comp.familyId !== selectedFamilyFilter) return false;
       if (genreFilter !== 'all' && !comp.genres.includes(genreFilter)) return false;
       if (complexityFilter !== 'all' && comp.complexity !== complexityFilter) return false;
       if (imageFilter === 'with' && !comp.hasImage) return false;
@@ -258,7 +239,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     return sorted;
   }, [
     searchQuery,
-    selectedFamilyFilter,
     genreFilter,
     complexityFilter,
     imageFilter,
@@ -311,11 +291,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const importedModels = useMemo(
     () => libState.savedModels.filter((m) => m.isImported),
     [libState.savedModels]
-  );
-
-  const importedComponents = useMemo(
-    () => libState.customComponents.filter((c) => c.isImported),
-    [libState.customComponents]
   );
 
   const filteredGraphicAssets = useMemo(() => {
@@ -554,93 +529,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     onClose();
   };
 
-  const commitCustomComponentInsert = (
-    comp: CustomEditorialComponentDef,
-    fieldValues: Record<string, string>
-  ) => {
-    const instanceData: CustomComponentInstanceData = {
-      definitionId: comp.id,
-      name: comp.name,
-      bgColor: comp.bgColor,
-      borderColor: comp.borderColor,
-      borderWidthPx: comp.borderWidthPx,
-      borderRadiusPx: comp.borderRadiusPx,
-      accentColor: comp.accentColor,
-      elements: comp.elements.map((el) => ({ ...el })),
-      fieldValues,
-    };
-    setLibState(recordModelUsageInLibrary(comp.id));
-
-    if (didacticModalInline) {
-      insertBlockAfter(
-        selectedBlock?.id ?? null,
-        {
-          id: createId('blk'),
-          sectionId: activeSection.id,
-          chapterId: selectedBlock?.chapterId,
-          type: 'callout',
-          styleId: 'callout',
-          runs: [{ text: Object.values(fieldValues).filter(Boolean).join(' — ') || comp.name }],
-          callout: {
-            variant: 'memo',
-            title: comp.name,
-            stylePreset: 'classic',
-            color: comp.accentColor,
-            fontSizePt: 10,
-            borderless: comp.borderWidthPx === 0,
-            componentId: comp.id,
-            familyId: comp.familyId,
-            customComponentData: instanceData,
-          },
-        },
-        comp.name
-      );
-      showToast(`Création « ${comp.name} » insérée dans le texte`);
-      onClose();
-      return;
-    }
-
-    addCanvasElement(
-      {
-        id: createId('cmp'),
-        pageIndex: activePageIndex,
-        pageId: activePage?.id ?? 'page-1',
-        type: 'custom-component',
-        layerName: comp.name,
-        xMm: 24 + (pageElemCount % 3) * 6,
-        yMm: 42 + (pageElemCount % 5) * 16,
-        widthMm: Math.max(40, Math.min(180, comp.widthMm || 140)),
-        heightMm: Math.max(20, Math.min(200, comp.heightMm || 52)),
-        rotationDeg: 0,
-        zIndex: doc.elements.length + 1,
-        opacity: 1,
-        locked: false,
-        visible: true,
-        wrapMode: 'top-bottom',
-        anchorType: 'page',
-        customComponentData: instanceData,
-      },
-      comp.name
-    );
-    showToast(`Création « ${comp.name} » ajoutée sur la page`);
-    onClose();
-  };
-
-  const handleRequestInsertCustomComponent = (comp: CustomEditorialComponentDef) => {
-    const fieldItems = comp.elements.filter((el) => el.kind === 'dynamic-field' || Boolean(el.fieldConfig));
-    if (fieldItems.length === 0) {
-      commitCustomComponentInsert(comp, {});
-      return;
-    }
-    const defaults: Record<string, string> = {};
-    for (const item of fieldItems) {
-      const key = item.fieldConfig?.key || item.id;
-      defaults[key] = item.text || '';
-    }
-    setPendingFieldValues(defaults);
-    setPendingCustomComp(comp);
-  };
-
   const handleInsertGraphicAsset = (asset: GraphicSubAssetItem) => {
     const pageId = activePage?.id ?? `page-${activePageIndex + 1}`;
     const col = graphicColor || asset.defaultColor;
@@ -740,12 +628,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     showToast(`Style « ${model.name} » épinglé dehors`);
   };
 
-  const handlePinCustomCompToSelectedSlot = (comp: CustomEditorialComponentDef) => {
-    const next = replacePinnedSlotWithCustomComponent(doc.category, selectedSlotIdx, comp);
-    setPinnedSlots(next);
-    showToast(`Création « ${comp.name} » placée dehors`);
-  };
-
   const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -753,11 +635,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
       const text = await file.text();
       const res = importEditorialPackJson(text);
       setLibState(res.state);
-      const msg = `${res.importedModelsCount} modèle(s) et ${res.importedComponentsCount} création(s) importé(s).`;
+      const msg = 'Modèles importés avec succès.';
       setImportFeedback(msg);
       showToast(msg);
-      if (res.importedComponentsCount > 0) setNavView('my-creations');
-      else setNavView('imported');
+      setNavView('imported');
     } catch (err) {
       setImportFeedback(err instanceof Error ? err.message : 'Fichier JSON invalide.');
     }
@@ -774,7 +655,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
     { id: 'recent', label: 'Récemment utilisés' },
     { id: 'favorites', label: 'Favoris' },
     { id: 'my-models', label: 'Mes modèles' },
-    { id: 'my-creations', label: 'Mes créations' },
     { id: 'imported', label: 'Importés' },
     { id: 'new', label: 'Nouveautés' },
     { id: 'graphic-elements', label: 'Éléments graphiques' },
@@ -799,71 +679,61 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
       />
 
       <div className="w-full h-full flex flex-col overflow-hidden">
-        {/* Barre supérieure pleine page */}
-        <div className="px-5 py-3 border-b border-[var(--bs-border)] bs-win-header flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        {/* En-tête épuré pleine page */}
+        <header className="px-5 py-2.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-xs font-medium flex items-center gap-1.5 text-[var(--bs-text)] shrink-0"
+              className="text-xs font-medium text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center gap-1.5 shrink-0 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Retour à l’éditeur</span>
+              <span>Retour à l’éditeur</span>
             </button>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>Concept &amp; Bibliothèque éditoriale</span>
-              </h2>
-              <p className="text-[11px] text-[var(--bs-muted)] mt-0.5 truncate">
-                Choisissez vos blocs affichés dehors dans le panneau d’insertion et personnalisez-les librement · {bookProfile.calloutSectionTitle || 'Édition universelle'}
-              </p>
-            </div>
+            <span className="h-4 w-px bg-[var(--bs-border)] shrink-0" />
+            <h2 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-1.5 truncate">
+              <LayoutGrid className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>Page Concept</span>
+            </h2>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex-1 max-w-md min-w-[180px] relative">
+            <Search className="w-3.5 h-3.5 text-[var(--bs-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher un bloc, style ou thème…"
+              aria-label="Rechercher un bloc didactique"
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bs-surface-alt)]/60 border border-[var(--bs-border)]/70 text-xs outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 text-[11.5px]">
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                openWorkshopModal(null);
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-2xs transition"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              className={`px-2 py-1 rounded-lg flex items-center gap-1 font-medium transition ${
+                filtersOpen
+                  ? 'text-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
+                  : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+              }`}
             >
-              <Wand2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Créer un bloc personnalisé</span>
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Filtres</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
-              className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-medium flex items-center gap-1"
-              title="Importer un modèle ou composant éditorial (.json)"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Importer un modèle</span>
-            </button>
+            <span className="h-4 w-px bg-[var(--bs-border)]" />
 
-            <button
-              type="button"
-              onClick={() => {
-                downloadJsonFile('bibliotheque-editoriale-bookstudio.json', exportEditorialPackJson());
-                showToast('Pack éditorial JSON exporté');
-              }}
-              className="px-2 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-medium flex items-center gap-1"
-              title="Exporter vos modèles et créations (.json)"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] text-[11px]">
+            <div className="flex items-center gap-2 text-[11px]">
               <button
                 type="button"
                 onClick={() => setDidacticModalInline(false)}
-                className={`px-2 py-1 rounded-lg font-medium transition ${
+                className={`pb-0.5 border-b-2 font-medium transition ${
                   !didacticModalInline
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                    ? 'border-blue-600 text-blue-600 font-semibold'
+                    : 'border-transparent text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                 }`}
               >
                 Libre &amp; déplaçable
@@ -871,101 +741,175 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               <button
                 type="button"
                 onClick={() => setDidacticModalInline(true)}
-                className={`px-2 py-1 rounded-lg font-medium transition ${
+                className={`pb-0.5 border-b-2 font-medium transition ${
                   didacticModalInline
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                    ? 'border-blue-600 text-blue-600 font-semibold'
+                    : 'border-transparent text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                 }`}
               >
                 Ancré dans le flux
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fermer la galerie"
-              className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
-        </div>
+        </header>
 
-        {/* Zone dédiée : Sélection affichée dehors (personnalisable & remplaçable à volonté) */}
-        <section
-          aria-label="Sélection affichée dehors"
-          className="px-5 py-2.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/55 shrink-0 space-y-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Pin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span className="text-xs font-bold text-[var(--bs-text)]">
-                Blocs présents dehors (accès rapide)
-              </span>
-              <span className="text-[11px] text-[var(--bs-muted)] hidden md:inline">
-                Sélectionnez un emplacement pour le personnaliser ou le remplacer ci-dessous.
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
+        {/* Panneau Filtres & Import/Export dépliable uniquement sur clic */}
+        {filtersOpen && (
+          <div className="px-5 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 flex flex-wrap items-center gap-2 text-[11px] shrink-0">
+            <select
+              aria-label="Filtrer par genre de livre"
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value as BookGenreKey | 'all')}
+              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            >
+              <option value="all">Tous les genres</option>
+              {BOOK_GENRE_OPTIONS.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label} {g.id === detectedGenre ? '★' : ''}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filtrer par style visuel"
+              value={styleFilter}
+              onChange={(e) =>
+                setStyleFilter(e.target.value as 'all' | 'minimaliste' | 'illustre' | 'professionnel' | 'academique')
+              }
+              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            >
+              <option value="all">Tous les styles</option>
+              <option value="minimaliste">Minimaliste</option>
+              <option value="academique">Académique</option>
+              <option value="professionnel">Professionnel</option>
+              <option value="illustre">Illustré</option>
+            </select>
+
+            <select
+              aria-label="Filtrer par complexité"
+              value={complexityFilter}
+              onChange={(e) => setComplexityFilter(e.target.value as 'all' | ComponentComplexity)}
+              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            >
+              <option value="all">Complexité</option>
+              <option value="simple">Simple</option>
+              <option value="modere">Modéré</option>
+              <option value="avance">Avancé</option>
+            </select>
+
+            <select
+              aria-label="Filtrer par présence d’image"
+              value={imageFilter}
+              onChange={(e) => setImageFilter(e.target.value as 'all' | 'with' | 'without')}
+              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            >
+              <option value="all">Image : tout</option>
+              <option value="with">Avec image</option>
+              <option value="without">Sans image</option>
+            </select>
+
+            <select
+              aria-label="Trier les composants"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+            >
+              <option value="recommended">Tri : Recommandés</option>
+              <option value="most-used">Plus utilisés</option>
+              <option value="favorites">Favoris d’abord</option>
+              <option value="alpha">Alphabétique (A–Z)</option>
+              <option value="custom">Ordre du catalogue</option>
+            </select>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
+              >
+                <Upload className="w-3 h-3" />
+                <span>Importer (.json)</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  const reset = resetPinnedSlotsForCategory(doc.category);
-                  setPinnedSlots(reset);
-                  setSelectedSlotIdx(0);
-                  showToast('Sélection rapide réinitialisée');
+                  downloadJsonFile('bibliotheque-editoriale-bookstudio.json', exportEditorialPackJson());
+                  showToast('Pack éditorial JSON exporté');
                 }}
-                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[10.5px] font-medium flex items-center gap-1"
+                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Réinitialiser</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDockExpanded((v) => !v)}
-                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10.5px] font-medium"
-              >
-                {dockExpanded ? 'Réduire' : 'Personnaliser la sélection'}
+                <Download className="w-3 h-3" />
+                <span>Exporter</span>
               </button>
             </div>
           </div>
+        )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5">
-            {pinnedSlots.map((slot, idx) => {
-              const isSelectedSlot = idx === selectedSlotIdx;
-              return (
-                <button
-                  key={`${slot.id}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    setSelectedSlotIdx(idx);
-                    if (!slot.customComponentId) {
+        {/* Barre fine des blocs affichés dehors : cliquez un emplacement pour le personnaliser */}
+        <section
+          aria-label="Sélection affichée dehors"
+          className="px-5 py-1.5 border-b border-[var(--bs-border)]/70 bg-[var(--bs-surface-alt)]/25 shrink-0 space-y-1.5"
+        >
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--bs-muted)] shrink-0 mr-1">
+              <Pin className="w-3 h-3 text-blue-600" />
+              <span>Dehors :</span>
+            </span>
+            <div className="flex items-center gap-1 flex-1 min-w-0">
+              {pinnedSlots.map((slot, idx) => {
+                const isSelectedSlot = idx === selectedSlotIdx;
+                return (
+                  <button
+                    key={`${slot.id}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      if (dockExpanded && isSelectedSlot) {
+                        setDockExpanded(false);
+                      } else {
+                        setSelectedSlotIdx(idx);
+                        setDockExpanded(true);
+                      }
                       const comp = EDITORIAL_COMPONENTS_100.find((c) => c.id === slot.componentId);
                       if (comp) handleSelectComponent(comp);
-                    }
-                  }}
-                  aria-label={`Emplacement externe ${slot.label}`}
-                  className={`px-2 py-1.5 rounded-xl border text-left transition flex items-center gap-1.5 min-w-0 ${
-                    isSelectedSlot
-                      ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 ring-1 ring-blue-500/40 font-semibold'
-                      : 'border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-400'
-                  }`}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: slot.accentColor }}
-                  />
-                  <span className="text-[11px] truncate text-[var(--bs-text)]">{slot.label}</span>
-                </button>
-              );
-            })}
+                    }}
+                    aria-label={`Emplacement externe ${slot.label}`}
+                    className={`px-2 py-1 rounded-md text-[11px] transition flex items-center gap-1.5 min-w-0 shrink-0 ${
+                      isSelectedSlot && dockExpanded
+                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-200 font-semibold border-b-2 border-blue-600'
+                        : isSelectedSlot
+                        ? 'text-[var(--bs-text)] font-semibold bg-[var(--bs-surface)]'
+                        : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)]/70'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: slot.accentColor }}
+                    />
+                    <span className="max-w-[115px] truncate">{slot.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const reset = resetPinnedSlotsForCategory(doc.category);
+                setPinnedSlots(reset);
+                setSelectedSlotIdx(0);
+                showToast('Sélection rapide réinitialisée');
+              }}
+              title="Réinitialiser les raccourcis dehors"
+              aria-label="Réinitialiser les raccourcis dehors"
+              className="p-1 text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0 transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {dockExpanded && activeSlot && (
-            <div className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] flex flex-wrap items-center gap-2 text-[11px]">
+            <div className="pt-1 border-t border-[var(--bs-border)]/60 flex flex-wrap items-center gap-2 text-[11px]">
               <span className="text-[10.5px] font-semibold text-blue-600 shrink-0">
-                Emplacement actif :
+                Personnaliser ce raccourci :
               </span>
               <input
                 type="text"
@@ -974,11 +918,11 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 onChange={(e) =>
                   setPinnedSlots(updatePinnedSlot(doc.category, selectedSlotIdx, { label: e.target.value }))
                 }
-                placeholder="Nom du raccourci…"
-                className="w-40 px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px] font-medium outline-none"
+                placeholder="Nom affiché dehors…"
+                className="w-40 px-2 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px] font-medium outline-none focus:border-blue-500"
               />
-              <label className="flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
-                <span className="text-[var(--bs-muted)]">Couleur</span>
+              <label className="flex items-center gap-1 text-[var(--bs-muted)]">
+                <span>Couleur</span>
                 <input
                   type="color"
                   aria-label="Couleur du raccourci externe"
@@ -1001,7 +945,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     })
                   )
                 }
-                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]"
+                className="px-2 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px]"
               >
                 {CALLOUT_STYLE_PRESETS.map((sp) => (
                   <option key={sp.id} value={sp.id}>
@@ -1009,7 +953,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--bs-border)] cursor-pointer">
+              <label className="flex items-center gap-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={!activeSlot.borderless}
@@ -1030,7 +974,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     setSelectedSlotIdx((i) => Math.max(0, i - 1));
                   }}
                   title="Déplacer vers la gauche"
-                  className="p-1 rounded-lg border border-[var(--bs-border)] disabled:opacity-35"
+                  className="p-1 rounded hover:bg-[var(--bs-surface)] disabled:opacity-35"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
@@ -1042,99 +986,26 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     setSelectedSlotIdx((i) => Math.min(pinnedSlots.length - 1, i + 1));
                   }}
                   title="Déplacer vers la droite"
-                  className="p-1 rounded-lg border border-[var(--bs-border)] disabled:opacity-35"
+                  className="p-1 rounded hover:bg-[var(--bs-surface)] disabled:opacity-35"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDockExpanded(false)}
+                  title="Refermer"
+                  className="px-1.5 py-0.5 text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>OK</span>
                 </button>
               </div>
             </div>
           )}
         </section>
 
-        {/* Barre de recherche & filtres */}
-        <div className="px-5 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-[var(--bs-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher (composant, famille, genre, mot-clé…)"
-              aria-label="Rechercher un bloc didactique"
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bs-win-inset text-xs outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <select
-              aria-label="Filtrer par genre de livre"
-              value={genreFilter}
-              onChange={(e) => setGenreFilter(e.target.value as BookGenreKey | 'all')}
-              className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-            >
-              <option value="all">Tous les genres</option>
-              {BOOK_GENRE_OPTIONS.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.label} {g.id === detectedGenre ? '★' : ''}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filtrer par style visuel"
-              value={styleFilter}
-              onChange={(e) =>
-                setStyleFilter(e.target.value as 'all' | 'minimaliste' | 'illustre' | 'professionnel' | 'academique')
-              }
-              className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-            >
-              <option value="all">Tous les styles</option>
-              <option value="minimaliste">Minimaliste</option>
-              <option value="academique">Académique</option>
-              <option value="professionnel">Professionnel</option>
-              <option value="illustre">Illustré</option>
-            </select>
-
-            <select
-              aria-label="Filtrer par complexité"
-              value={complexityFilter}
-              onChange={(e) => setComplexityFilter(e.target.value as 'all' | ComponentComplexity)}
-              className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-            >
-              <option value="all">Complexité</option>
-              <option value="simple">Simple</option>
-              <option value="modere">Modéré</option>
-              <option value="avance">Avancé</option>
-            </select>
-
-            <select
-              aria-label="Filtrer par présence d’image"
-              value={imageFilter}
-              onChange={(e) => setImageFilter(e.target.value as 'all' | 'with' | 'without')}
-              className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-            >
-              <option value="all">Image : tout</option>
-              <option value="with">Avec image</option>
-              <option value="without">Sans image</option>
-            </select>
-
-            <select
-              aria-label="Trier les composants"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-              className="px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
-            >
-              <option value="recommended">Tri : Recommandés</option>
-              <option value="most-used">Plus utilisés</option>
-              <option value="favorites">Favoris d’abord</option>
-              <option value="alpha">Alphabétique (A–Z)</option>
-              <option value="custom">Ordre du catalogue</option>
-            </select>
-          </div>
-        </div>
-
         {importFeedback && (
-          <div className="px-5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+          <div className="px-5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between shrink-0">
             <span>{importFeedback}</span>
             <button type="button" onClick={() => setImportFeedback(null)} className="font-bold px-1">
               ✕
@@ -1142,12 +1013,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
           </div>
         )}
 
-        {/* Corps principal : Sidebar gauche + Zone centrale */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[268px_1fr] overflow-hidden">
-          {/* Colonne gauche */}
-          <div className="border-b md:border-b-0 md:border-r border-[var(--bs-border)] flex flex-col min-h-0 bg-[var(--bs-surface-alt)]/30">
-            {/* Sections de navigation */}
-            <div className="p-2 border-b border-[var(--bs-border)] space-y-0.5 shrink-0 max-h-48 overflow-y-auto">
+        {/* Corps principal : Une seule colonne gauche scrollable + Zone centrale */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[248px_1fr] overflow-hidden">
+          <aside className="border-b md:border-b-0 md:border-r border-[var(--bs-border)] overflow-y-auto bg-[var(--bs-surface-alt)]/25 p-2.5 space-y-3">
+            <div className="space-y-0.5">
               {navItems.map((item) => {
                 const active = navView === item.id;
                 return (
@@ -1155,48 +1024,25 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     key={item.id}
                     type="button"
                     onClick={() => setNavView(item.id)}
-                    className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 transition ${
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-[11.5px] text-left truncate transition ${
                       active
                         ? 'bg-blue-600 text-white font-semibold'
                         : 'text-[var(--bs-text)] hover:bg-[var(--bs-surface)]'
                     }`}
                   >
-                    <span className="truncate">{item.label}</span>
+                    {item.label}
                   </button>
                 );
               })}
             </div>
 
-            {/* Filtre familles */}
-            <div className="p-2 border-b border-[var(--bs-border)] shrink-0">
-              <select
-                aria-label="Filtrer par famille de blocs"
-                value={selectedFamilyFilter}
-                onChange={(e) => {
-                  const val = e.target.value as EditorialFamilyId | 'all';
-                  setSelectedFamilyFilter(val);
-                  if (val !== 'all') {
-                    setExpandedFamilies((prev) => ({ ...prev, [val]: true }));
-                  }
-                }}
-                className="w-full text-[11px] px-2 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[var(--bs-text)] outline-none"
-              >
-                <option value="all">Toutes les familles</option>
-                {EDITORIAL_FAMILIES.map((fam) => (
-                  <option key={fam.id} value={fam.id}>
-                    {fam.shortName}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2">
+            <div className="border-t border-[var(--bs-border)]/70 pt-2.5 space-y-1.5">
               {filteredComponents.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[var(--bs-muted)]">
-                  Aucun composant ne correspond aux filtres.
+                <div className="py-6 text-center text-xs text-[var(--bs-muted)]">
+                  Aucun composant trouvé.
                 </div>
               ) : navView === 'all-components' ? (
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {filteredComponents.map((comp) => {
                     const isActive = comp.id === selectedComponent.id && isStandardModelsGrid;
                     const IconC = getLucideIconComponent(comp.icon);
@@ -1205,7 +1051,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         key={comp.id}
                         type="button"
                         onClick={() => handleSelectComponent(comp)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11.5px] flex items-center gap-2 transition ${
+                        className={`w-full text-left px-2 py-1.5 rounded-lg text-[11.5px] flex items-center gap-2 transition ${
                           isActive
                             ? 'bg-blue-600 text-white font-semibold'
                             : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
@@ -1223,15 +1069,14 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   if (famComps.length === 0) return null;
                   const isOpen =
                     Boolean(searchQuery.trim()) ||
-                    selectedFamilyFilter !== 'all' ||
                     expandedFamilies[fam.id] ||
                     fam.id === selectedComponent.familyId;
                   return (
-                    <div key={fam.id} className="space-y-1">
+                    <div key={fam.id} className="space-y-0.5">
                       <button
                         type="button"
                         onClick={() => toggleFamilyExpand(fam.id)}
-                        className="w-full px-1.5 py-1 rounded-lg hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center gap-1.5"
+                        className="w-full px-1.5 py-1 rounded-md hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center gap-1.5"
                       >
                         {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: fam.color }} />
@@ -1248,10 +1093,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 key={comp.id}
                                 type="button"
                                 onClick={() => handleSelectComponent(comp)}
-                                className={`w-full text-left px-2 py-1.5 rounded-xl text-[11.5px] flex items-center gap-1.5 transition ${
+                                className={`w-full text-left px-2 py-1 rounded-lg text-[11.5px] flex items-center gap-1.5 transition ${
                                   isActive
-                                    ? 'bg-blue-600 text-white shadow-2xs font-semibold'
-                                    : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)] border border-transparent hover:border-[var(--bs-border)]'
+                                    ? 'bg-blue-600 text-white font-semibold'
+                                    : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
                                 }`}
                               >
                                 <IconC
@@ -1269,99 +1114,90 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 })
               )}
             </div>
-          </div>
+          </aside>
 
           {/* Zone centrale */}
           <div className="flex flex-col min-h-0 overflow-hidden bg-[var(--bs-surface)]">
-            {/* VUE STANDARD : 10 modèles d'un composant */}
+            {/* VUE STANDARD : Modèles d'un composant */}
             {isStandardModelsGrid && (
-              <>
-                <div className="px-5 py-3 border-b border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <SelectedCompIcon
-                        className="w-4 h-4 shrink-0"
-                        style={{ color: customAccentColor || selectedComponent.accentColor }}
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+                <div className="pb-2.5 border-b border-[var(--bs-border)]/60 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <SelectedCompIcon
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: customAccentColor || selectedComponent.accentColor }}
+                    />
+                    <h3 className="text-sm font-bold text-[var(--bs-text)] truncate">
+                      {selectedComponent.name}
+                    </h3>
+                    <span className="text-[11px] text-[var(--bs-muted)] hidden sm:inline">
+                      · {selectedFamilyMeta?.shortName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFavorite(selectedComponent.id)}
+                      title="Ajouter aux favoris"
+                      className="p-0.5 text-[var(--bs-muted)] hover:text-amber-500"
+                    >
+                      <Star
+                        className={`w-3.5 h-3.5 ${
+                          libState.favoriteIds.includes(selectedComponent.id)
+                            ? 'fill-amber-400 text-amber-500'
+                            : 'text-[var(--bs-muted)]'
+                        }`}
                       />
-                      <h3 className="text-sm font-bold text-[var(--bs-text)] truncate">
-                        {selectedComponent.name}
-                      </h3>
-                      <span className="text-[11px] text-[var(--bs-muted)]">
-                        · {selectedFamilyMeta?.shortName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleFavorite(selectedComponent.id)}
-                        title="Ajouter ce composant aux favoris"
-                        className="p-1 rounded-md hover:bg-[var(--bs-surface-alt)]"
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 ${
-                            libState.favoriteIds.includes(selectedComponent.id)
-                              ? 'fill-amber-400 text-amber-500'
-                              : 'text-[var(--bs-muted)]'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[var(--bs-muted)] mt-0.5 truncate">
-                      {selectedComponent.editorialFunction}
-                    </p>
+                    </button>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap text-[11px]">
                     <input
                       type="text"
                       value={customTitle}
                       onChange={(e) => setCustomTitle(e.target.value)}
-                      placeholder={`Titre perso (défaut : ${selectedComponent.sampleTitle})`}
+                      placeholder={`Titre perso (${selectedComponent.sampleTitle})`}
                       aria-label="Titre personnalisé du bloc"
-                      className="w-44 px-2.5 py-1.5 rounded-xl bs-win-inset text-xs outline-none"
+                      className="w-44 px-1.5 py-0.5 border-b border-[var(--bs-border)] focus:border-blue-500 bg-transparent text-xs outline-none"
                     />
-                    <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] text-[11px] cursor-pointer select-none">
+                    <label className="flex items-center gap-1 cursor-pointer select-none text-[var(--bs-muted)] hover:text-[var(--bs-text)]">
                       <input
                         type="checkbox"
                         aria-label="Ajouter un contour"
                         checked={withBorder}
                         onChange={(e) => setWithBorder(e.target.checked)}
                       />
-                      <span className="text-[var(--bs-text)] font-medium">Avec contour</span>
+                      <span>Contour</span>
                     </label>
-                    <label className="flex items-center gap-1.5 px-2 py-1 rounded-xl border border-[var(--bs-border)] text-[11px] cursor-pointer">
-                      <span className="text-[var(--bs-muted)]">Couleur</span>
+                    <label className="flex items-center gap-1 cursor-pointer text-[var(--bs-muted)]">
+                      <span>Couleur</span>
                       <input
                         type="color"
                         aria-label="Couleur d’accent du bloc"
                         value={customAccentColor || selectedComponent.accentColor}
                         onChange={(e) => setCustomAccentColor(e.target.value)}
-                        className="w-5 h-5 border-0 bg-transparent cursor-pointer"
+                        className="w-5 h-4 border-0 bg-transparent cursor-pointer"
                       />
                     </label>
-                      <button
-                        type="button"
-                        onClick={() => handlePinComponentToSelectedSlot(selectedComponent)}
-                        aria-label="Afficher ce bloc dehors"
-                        className="px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold flex items-center gap-1 transition"
-                      >
-                        <Pin className="w-3.5 h-3.5" />
-                        <span>Afficher dehors</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPreCustomizeOpen((v) => !v)}
-                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 transition ${
-                          preCustomizeOpen
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'border-[var(--bs-border)] hover:border-blue-500'
-                        }`}
-                      >
-                        <Sliders className="w-3.5 h-3.5" />
-                        <span>Personnaliser</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handlePinComponentToSelectedSlot(selectedComponent)}
+                      aria-label="Afficher ce bloc dehors"
+                      className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
+                    >
+                      <Pin className="w-3 h-3" />
+                      <span>Afficher dehors</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreCustomizeOpen((v) => !v)}
+                      className={`font-semibold flex items-center gap-1 ${
+                        preCustomizeOpen ? 'text-blue-600 underline' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                      }`}
+                    >
+                      <Sliders className="w-3 h-3" />
+                      <span>Personnaliser</span>
+                    </button>
                   </div>
-
-                <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+                </div>
                   {preCustomizeOpen && highlightedModel && (
                     <EditorialPreCustomizePanel
                       model={highlightedModel}
@@ -1514,9 +1350,8 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         </div>
                       );
                     })}
-                  </div>
                 </div>
-              </>
+              </div>
             )}
 
             {/* VUE RECOMMANDÉS (Suggestions intelligentes) */}
@@ -1801,292 +1636,9 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   </div>
                 )}
 
-                {navView === 'imported' && importedComponents.length > 0 && (
-                  <div className="pt-4 border-t border-[var(--bs-border)] space-y-2">
-                    <h4 className="text-xs font-bold uppercase text-[var(--bs-muted)]">Composants personnalisés importés</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                      {importedComponents.map((comp) => (
-                        <div key={comp.id} className="rounded-2xl border border-[var(--bs-border)] p-3 space-y-2">
-                          <div className="text-xs font-bold truncate">{comp.name}</div>
-                          <button
-                            type="button"
-                            onClick={() => handleRequestInsertCustomComponent(comp)}
-                            className="w-full py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary"
-                          >
-                            Insérer
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
-            {/* VUE MES CRÉATIONS (Atelier de création éditoriale) */}
-            {navView === 'my-creations' && (
-              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-2">
-                      <Bookmark className="w-4 h-4 text-indigo-600" />
-                      Mes créations personnalisées
-                    </h3>
-                    <p className="text-[11px] text-[var(--bs-muted)]">
-                      Composants conçus dans l’Atelier de création éditoriale, réutilisables et dotés de champs libres.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      aria-label="Filtrer mes créations par famille"
-                      value={customFamilyFilter}
-                      onChange={(e) => setCustomFamilyFilter(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
-                    >
-                      <option value="all">Toutes mes familles</option>
-                      {libState.customFamilies.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        openWorkshopModal(null);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5"
-                    >
-                      <Wand2 className="w-3.5 h-3.5" />
-                      <span>Nouvelle création</span>
-                    </button>
-                  </div>
-                </div>
-
-                {libState.customComponents.filter(
-                  (c) => customFamilyFilter === 'all' || c.familyId === customFamilyFilter
-                ).length === 0 ? (
-                  <div className="py-12 text-center space-y-3 border border-dashed border-[var(--bs-border)] rounded-2xl">
-                    <p className="text-xs text-[var(--bs-muted)]">
-                      Aucune création personnalisée dans cette famille pour le moment.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        openWorkshopModal(null);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Wand2 className="w-3.5 h-3.5" /> Ouvrir l’Atelier de création éditoriale
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {libState.customComponents
-                      .filter((c) => customFamilyFilter === 'all' || c.familyId === customFamilyFilter)
-                      .map((comp) => {
-                        const fam = libState.customFamilies.find((f) => f.id === comp.familyId);
-                        const dynCount = comp.elements.filter((el) => el.kind === 'dynamic-field' || el.fieldConfig).length;
-                        return (
-                          <div
-                            key={comp.id}
-                            className="rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 p-3 flex flex-col gap-2"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold truncate">{comp.name}</div>
-                                <div className="text-[10.5px] text-[var(--bs-muted)] truncate">
-                                  {fam?.name || 'Mes créations'}
-                                  {dynCount > 0 ? ' · Avec champs libres' : ''}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  title="Modifier dans l’Atelier"
-                                  onClick={() => {
-                                    onClose();
-                                    openWorkshopModal(comp.id);
-                                  }}
-                                  className="p-1 rounded hover:bg-[var(--bs-surface)]"
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Dupliquer"
-                                  onClick={() => {
-                                    const copy: CustomEditorialComponentDef = {
-                                      ...structuredClone(comp),
-                                      id: `cust_${Date.now()}`,
-                                      name: `${comp.name} (Copie)`,
-                                      createdAt: new Date().toISOString(),
-                                      updatedAt: new Date().toISOString(),
-                                    };
-                                    setLibState(saveCustomComponentDef(copy));
-                                  }}
-                                  className="p-1 rounded hover:bg-[var(--bs-surface)]"
-                                >
-                                  <Copy className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Exporter (.json)"
-                                  onClick={() =>
-                                    downloadJsonFile(
-                                      `${comp.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.json`,
-                                      exportEditorialPackJson({ customComponents: [comp], savedModels: [] })
-                                    )
-                                  }
-                                  className="p-1 rounded hover:bg-[var(--bs-surface)]"
-                                >
-                                  <Download className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Supprimer"
-                                  onClick={() => setLibState(deleteCustomComponentDef(comp.id))}
-                                  className="p-1 rounded text-rose-600 hover:bg-rose-50"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="h-32 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none border border-slate-100">
-                              <CustomCompositionRenderer
-                                data={{
-                                  definitionId: comp.id,
-                                  name: comp.name,
-                                  bgColor: comp.bgColor,
-                                  borderColor: comp.borderColor,
-                                  borderWidthPx: comp.borderWidthPx,
-                                  borderRadiusPx: comp.borderRadiusPx,
-                                  accentColor: comp.accentColor,
-                                  elements: comp.elements,
-                                  fieldValues: {},
-                                }}
-                                zoom={0.85}
-                              />
-                            </div>
-
-                            <div className="flex gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleRequestInsertCustomComponent(comp)}
-                                className="flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Insérer sur la page</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePinCustomCompToSelectedSlot(comp)}
-                                title="Afficher cette création dehors"
-                                className="px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
-                              >
-                                <Pin className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-
-                {pendingCustomComp && (
-                  <div className="rounded-2xl border-2 border-indigo-500 bg-[var(--bs-surface)] p-4 space-y-3 shadow-lg">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                          Renseigner les champs de « {pendingCustomComp.name} »
-                        </h4>
-                        <p className="text-[11px] text-[var(--bs-muted)]">
-                          Chaque champ pourra ensuite être modifié dans l’inspecteur à droite.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setPendingCustomComp(null)}
-                        className="p-1 rounded hover:bg-[var(--bs-surface-alt)]"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                      {pendingCustomComp.elements
-                        .filter((el) => el.kind === 'dynamic-field' || Boolean(el.fieldConfig))
-                        .map((item) => {
-                          const key = item.fieldConfig?.key || item.id;
-                          const lbl = item.fieldConfig?.label || item.name;
-                          const fType = item.fieldConfig?.fieldType || 'text';
-                          return (
-                            <label key={key} className="block space-y-1">
-                              <span className="text-[11px] font-semibold">
-                                {lbl} {item.fieldConfig?.required ? '*' : ''}
-                              </span>
-                              {fType === 'textarea' ? (
-                                <textarea
-                                  rows={2}
-                                  value={pendingFieldValues[key] ?? ''}
-                                  placeholder={item.fieldConfig?.placeholder || ''}
-                                  onChange={(e) =>
-                                    setPendingFieldValues((prev) => ({ ...prev, [key]: e.target.value }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-                                />
-                              ) : fType === 'image' ? (
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    if (!f) return;
-                                    const reader = new FileReader();
-                                    reader.onload = () => {
-                                      setPendingFieldValues((prev) => ({ ...prev, [key]: String(reader.result || '') }));
-                                    };
-                                    reader.readAsDataURL(f);
-                                  }}
-                                  className="w-full text-[11px]"
-                                />
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={pendingFieldValues[key] ?? ''}
-                                  placeholder={item.fieldConfig?.placeholder || ''}
-                                  onChange={(e) =>
-                                    setPendingFieldValues((prev) => ({ ...prev, [key]: e.target.value }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-                                />
-                              )}
-                            </label>
-                          );
-                        })}
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPendingCustomComp(null)}
-                        className="px-3 py-1.5 rounded-xl border border-[var(--bs-border)] text-xs"
-                      >
-                        Annuler
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => commitCustomComponentInsert(pendingCustomComp, pendingFieldValues)}
-                        className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                      >
-                        Confirmer et insérer
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* VUE SOUS-BIBLIOTHÈQUE ÉLÉMENTS GRAPHIQUES (48 éléments) */}
             {navView === 'graphic-elements' && (
@@ -2184,43 +1736,6 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               </div>
             )}
 
-            {/* Barre inférieure (§2.4) */}
-            <div className="px-5 py-2.5 border-t border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/30 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--bs-muted)] shrink-0">
-              <div className="flex items-center gap-3 flex-wrap min-w-0">
-                <span className="flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>
-                    Insertion :{' '}
-                    <strong className="text-[var(--bs-text)]">
-                      {didacticModalInline ? 'Dans le flux du texte' : 'Objet libre déplaçable sur la page'}
-                    </strong>
-                  </span>
-                </span>
-                <span className="hidden lg:inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                  <Check className="w-3.5 h-3.5" /> Personnalisable ensuite dans l’inspecteur à droite
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-3 py-1 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs font-medium hover:border-slate-400"
-                >
-                  Annuler
-                </button>
-                {isStandardModelsGrid && highlightedModel && (
-                  <button
-                    type="button"
-                    onClick={() => insertEditorialModel(highlightedModel, true)}
-                    className="px-3.5 py-1 rounded-xl bs-edit-primary text-xs font-semibold flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Insérer la sélection</span>
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
         </div>
       </div>

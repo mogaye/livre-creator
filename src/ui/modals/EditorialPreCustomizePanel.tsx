@@ -765,7 +765,7 @@ export const EditorialPreCustomizePanel: React.FC<{
 
           <div className="p-2.5 rounded-xl bg-[var(--bs-surface)] border border-[var(--bs-border)] space-y-2">
             <div className="font-semibold text-[10px] uppercase text-[var(--bs-muted)] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> Thème éditorial rapide (20 thèmes)
+              <Sparkles className="w-3 h-3" /> Thème éditorial rapide
             </div>
             <div className="grid grid-cols-2 gap-1 max-h-36 overflow-y-auto pr-1">
               {THEMES.map((th) => (

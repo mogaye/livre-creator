@@ -14,7 +14,6 @@ import {
   Trash2,
   Type,
   Unlink,
-  Wrench,
 } from 'lucide-react';
 import type {
   CalloutStylePreset,
@@ -145,7 +144,6 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
     updateCanvasElement,
     detachFlowBlockToCanvas,
     applyThemeWithScope,
-    openWorkshopModal,
     showToast,
   } = useBookStudio();
 
@@ -389,18 +387,8 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
         <div className="space-y-2.5">
           {customCompData ? (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[var(--bs-text)] truncate">
-                  {customCompData.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openWorkshopModal(customCompData.definitionId)}
-                  className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-[10.5px] font-semibold flex items-center gap-1 transition"
-                >
-                  <Wrench className="w-3 h-3" />
-                  Atelier
-                </button>
+              <div className="text-[11px] font-semibold text-[var(--bs-text)] truncate">
+                {customCompData.name}
               </div>
 
               {customCompData.elements

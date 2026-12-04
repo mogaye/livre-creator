@@ -839,26 +839,29 @@ export const CalloutCardRenderer: React.FC<{
     if (layoutVariant === 'checklist') {
       return (
         <div className="mt-1.5 space-y-1">
-          {zones.map((z, idx) => (
-            <div key={z.id || idx} className="flex items-start gap-1.5">
-              <span
-                className="w-3.5 h-3.5 rounded border shrink-0 mt-0.5 flex items-center justify-center text-[7pt]"
-                style={{ borderColor: accent, color: accent }}
-              >
-                ✓
-              </span>
-              <div className="min-w-0">
-                {z.label && (
-                  <span className="font-semibold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                    {z.label} :
-                  </span>
-                )}
-                <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
-                  {z.content}
+          {zones.map((z, idx) => {
+            const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+            return (
+              <div key={z.id || idx} className="flex items-start gap-1.5">
+                <span
+                  className="w-3.5 h-3.5 rounded border shrink-0 mt-0.5 flex items-center justify-center text-[7pt]"
+                  style={{ borderColor: accent, color: accent }}
+                >
+                  ✓
                 </span>
+                <div className="min-w-0">
+                  {cleanLbl && (
+                    <span className="font-semibold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                      {cleanLbl} :
+                    </span>
+                  )}
+                  <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }}>
+                    {z.content}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       );
     }
@@ -969,22 +972,25 @@ export const CalloutCardRenderer: React.FC<{
     if (layoutVariant === 'equation-box') {
       return (
         <div className="mt-1.5 space-y-1">
-          {zones.map((z) => (
-            <div
-              key={z.id}
-              className={`rounded px-2 py-1 ${z.role === 'formula' ? 'bg-white/95 text-center font-serif font-semibold tracking-wide' : 'bg-white/60'}`}
-              style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
-            >
-              {z.label && (
-                <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
-                  {z.label} :
+          {zones.map((z) => {
+            const cleanLbl = (z.label || '').replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim();
+            return (
+              <div
+                key={z.id}
+                className={`rounded px-2 py-1 ${z.role === 'formula' ? 'bg-white/95 text-center font-serif font-semibold tracking-wide' : 'bg-white/60'}`}
+                style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
+              >
+                {cleanLbl && (
+                  <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
+                    {cleanLbl} :
+                  </span>
+                )}
+                <span style={{ fontSize: `${z.role === 'formula' ? effectiveFontSize * 1.06 : Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
+                  {z.content}
                 </span>
-              )}
-              <span style={{ fontSize: `${z.role === 'formula' ? effectiveFontSize * 1.06 : Math.max(7.2, effectiveFontSize * 0.88)}pt`, color: effectiveTextColor }}>
-                {z.content}
-              </span>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       );
     }
@@ -1045,32 +1051,44 @@ export const CalloutCardRenderer: React.FC<{
     // numbered-steps & fallback
     return (
       <div className="mt-1.5 space-y-1">
-        {zones.map((z, idx) => (
-          <div key={z.id || idx} className="flex items-start gap-1.5">
-            <span
-              className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
-              style={{ backgroundColor: accent }}
-            >
-              {idx + 1}
-            </span>
-            <div className="min-w-0">
-              {z.label && (
-                <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                  {z.label} :
-                </span>
-              )}
-              <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
-                {z.content}
+        {zones.map((z, idx) => {
+          const cleanLbl = (z.label || '')
+            .replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '')
+            .replace(/\s*:+\s*$/, '')
+            .trim();
+          const cleanContent = (z.content || '').replace(/^\s*\d+[.)\-]\s*/, '');
+          return (
+            <div key={z.id || idx} className="flex items-start gap-1.5">
+              <span
+                className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                style={{ backgroundColor: accent }}
+              >
+                {idx + 1}
               </span>
+              <div className="min-w-0">
+                {cleanLbl && (
+                  <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                    {cleanLbl} :
+                  </span>
+                )}
+                <span style={{ fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor }}>
+                  {cleanContent}
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   };
 
   const renderBodyNode = (className: string) => {
-    const showBodyPrimary = !zones || zones.length === 0 || canEditInline || layoutVariant === 'standard' || layoutVariant === 'pull-quote';
+    const showBodyPrimary =
+      !zones ||
+      zones.length === 0 ||
+      canEditInline ||
+      layoutVariant === 'qcm' ||
+      layoutVariant === 'pull-quote';
     return (
       <div className={`${className} flex-1 min-h-0 flex flex-col overflow-hidden`}>
         {showBodyPrimary &&

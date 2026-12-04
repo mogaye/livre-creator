@@ -311,9 +311,9 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     sampleTitle: 'Plan de la séquence',
     sampleBody: 'I. Découverte et problématique\nII. Notions essentielles\nIII. Applications pratiques',
     zones: [
-      { id: 'z1', label: 'I. Découverte', content: 'Observation initiale et problématique directrice.', role: 'step' },
-      { id: 'z2', label: 'II. Cours structuré', content: 'Définitions, propriétés et démonstrations clés.', role: 'step' },
-      { id: 'z3', label: 'III. Entraînement', content: 'Applications graduées et bilan de maîtrise.', role: 'step' },
+      { id: 'z1', label: 'Découverte', content: 'Observation initiale et problématique directrice.', role: 'step' },
+      { id: 'z2', label: 'Cours structuré', content: 'Définitions, propriétés et démonstrations clés.', role: 'step' },
+      { id: 'z3', label: 'Entraînement', content: 'Applications graduées et bilan de maîtrise.', role: 'step' },
     ],
   },
   {
@@ -628,11 +628,11 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     defaultLayout: 'numbered-steps',
     isNew: true,
     sampleTitle: 'Exercice modèle résolu',
-    sampleBody: 'Énoncé : …\n1. Analyse des données\n2. Calcul / Raisonnement\n3. Conclusion encadrée',
+    sampleBody: 'Relever les grandeurs, appliquer la relation et formuler la réponse.',
     zones: [
-      { id: 'z1', label: '1. Données', content: 'Relever les grandeurs connues de l’énoncé.', role: 'step' },
-      { id: 'z2', label: '2. Résolution', content: 'Appliquer la relation et détailler chaque ligne.', role: 'step' },
-      { id: 'z3', label: '3. Réponse', content: 'Formuler la phrase finale avec l’unité exacte.', role: 'step' },
+      { id: 'z1', label: 'Données', content: 'Relever les grandeurs connues de l’énoncé.', role: 'step' },
+      { id: 'z2', label: 'Résolution', content: 'Appliquer la relation et détailler chaque ligne.', role: 'step' },
+      { id: 'z3', label: 'Réponse', content: 'Formuler la phrase finale avec l’unité exacte.', role: 'step' },
     ],
   },
   {
@@ -804,9 +804,9 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     sampleTitle: 'Parcours d’exercices gradués',
     sampleBody: '★ Niveau 1 : Application directe · ★★ Niveau 2 : Approfondissement · ★★★ Niveau 3 : Défi',
     zones: [
-      { id: 'z1', label: '★ Niveau 1 — Découverte', content: 'Question directe pour vérifier le réflexe de base.', role: 'step' },
-      { id: 'z2', label: '★★ Niveau 2 — Entraînement', content: 'Exercice combinant deux propriétés du chapitre.', role: 'step' },
-      { id: 'z3', label: '★★★ Niveau 3 — Maîtrise', content: 'Problème ouvert nécessitant une prise d’initiative.', role: 'step' },
+      { id: 'z1', label: '★ Découverte', content: 'Question directe pour vérifier le réflexe de base.', role: 'step' },
+      { id: 'z2', label: '★★ Entraînement', content: 'Exercice combinant deux propriétés du chapitre.', role: 'step' },
+      { id: 'z3', label: '★★★ Maîtrise', content: 'Problème ouvert nécessitant une prise d’initiative.', role: 'step' },
     ],
   },
   {
@@ -1341,9 +1341,9 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     sampleTitle: 'Calcul détaillé pas à pas',
     sampleBody: 'Expression littérale → Substitution numérique → Résultat avec chiffres significatifs.',
     zones: [
-      { id: 'z1', label: '1. Formule littérale', content: 'v = d / Δt', role: 'formula' },
-      { id: 'z2', label: '2. Application numérique', content: 'v = 150 m / 12 s', role: 'step' },
-      { id: 'z3', label: '3. Résultat', content: 'v = 12,5 m·s⁻¹', role: 'formula' },
+      { id: 'z1', label: 'Formule littérale', content: 'v = d / Δt', role: 'formula' },
+      { id: 'z2', label: 'Application numérique', content: 'v = 150 m / 12 s', role: 'step' },
+      { id: 'z3', label: 'Résultat', content: 'v = 12,5 m·s⁻¹', role: 'formula' },
     ],
   },
   {
@@ -1421,7 +1421,7 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     sampleBody: 'Matériel · Sécurité · Étapes de manipulation · Relevé des mesures.',
     zones: [
       { id: 'z1', label: 'Matériel requis', content: 'Éprouvette, capteur étalonné, solution témoin.', role: 'meta' },
-      { id: 'z2', label: 'Manipulation', content: '1. Calibrer · 2. Mesurer · 3. Noter les écarts.', role: 'step' },
+      { id: 'z2', label: 'Manipulation', content: 'Calibrer, mesurer, puis noter les écarts.', role: 'step' },
     ],
   },
   {
@@ -1533,8 +1533,8 @@ const RAW_100_COMPONENTS: RawComponentSeed[] = [
     sampleTitle: 'Tutoriel pratique guidé',
     sampleBody: 'Durée : 15 min · Niveau : Accessible · Résultat concret garanti.',
     zones: [
-      { id: 'z1', label: 'Action 1', content: 'Positionner l’élément principal selon le repère.', role: 'step' },
-      { id: 'z2', label: 'Action 2', content: 'Ajuster les paramètres et tester immédiatement.', role: 'step' },
+      { id: 'z1', label: 'Positionnement', content: 'Positionner l’élément principal selon le repère.', role: 'step' },
+      { id: 'z2', label: 'Ajustement & test', content: 'Ajuster les paramètres et tester immédiatement.', role: 'step' },
     ],
   },
   {
@@ -2049,7 +2049,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 1,
     stylePreset: 'header-bar',
-    styleLabel: '1. Bandeau coloré',
+    styleLabel: 'Bandeau coloré',
     nameSuffix: 'Bandeau éditorial',
     description: 'Titre intégré dans une bande horizontale contrastée sans bordure superflue.',
     aestheticTag: 'professionnel',
@@ -2059,7 +2059,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 2,
     stylePreset: 'accent-left',
-    styleLabel: '2. Barre latérale',
+    styleLabel: 'Barre latérale',
     nameSuffix: 'Barre latérale épurée',
     description: 'Accent graphique vertical sur le côté gauche avec respiration typographique.',
     aestheticTag: 'minimaliste',
@@ -2069,7 +2069,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 3,
     stylePreset: 'minimal-shadow',
-    styleLabel: '3. Carte flottante',
+    styleLabel: 'Carte flottante',
     nameSuffix: 'Carte flottante',
     description: 'Composition indépendante sur fond pur avec ombre douce et repère net.',
     aestheticTag: 'minimaliste',
@@ -2079,7 +2079,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 4,
     stylePreset: 'double-frame',
-    styleLabel: '4. Cadre académique',
+    styleLabel: 'Cadre académique',
     nameSuffix: 'Cadre académique',
     description: 'Présentation classique et institutionnelle à double filet éditorial.',
     aestheticTag: 'academique',
@@ -2089,7 +2089,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 5,
     stylePreset: 'bookmark-tab',
-    styleLabel: '5. Onglet marque-page',
+    styleLabel: 'Onglet marque-page',
     nameSuffix: 'Onglet marque-page',
     description: 'Étiquette positionnée sur le bord supérieur avec séparateur élégant.',
     aestheticTag: 'professionnel',
@@ -2099,7 +2099,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 6,
     stylePreset: 'dotted-sheet',
-    styleLabel: '6. Fiche éditoriale',
+    styleLabel: 'Fiche éditoriale',
     nameSuffix: 'Fiche structurée',
     description: 'Présentation structurée multi-zones façon carnet ou fiche de référence.',
     aestheticTag: 'academique',
@@ -2110,7 +2110,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 7,
     stylePreset: 'classic',
-    styleLabel: '7. Composition asymétrique',
+    styleLabel: 'Composition asymétrique',
     nameSuffix: 'Asymétrique décalée',
     description: 'Éléments disposés de manière décalée avec colonne d’en-tête contrastée.',
     aestheticTag: 'professionnel',
@@ -2121,7 +2121,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 8,
     stylePreset: 'classic',
-    styleLabel: '8. Style minimaliste',
+    styleLabel: 'Style minimaliste',
     nameSuffix: 'Minimaliste typographique',
     description: 'Bordures discrètes, grands blancs et hiérarchie typographique dominante.',
     aestheticTag: 'minimaliste',
@@ -2136,7 +2136,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 9,
     stylePreset: 'split-pill',
-    styleLabel: '9. Style magazine',
+    styleLabel: 'Style magazine',
     nameSuffix: 'Composition magazine',
     description: 'Mise en page éditoriale expressive à colonnes et étiquette contrastée.',
     aestheticTag: 'illustre',
@@ -2147,7 +2147,7 @@ const TEN_STYLE_BLUEPRINTS: StyleTemplateBlueprint[] = [
   {
     modelIndex: 10,
     stylePreset: 'badge',
-    styleLabel: '10. Style illustré',
+    styleLabel: 'Style illustré',
     nameSuffix: 'Illustré avec icône',
     description: 'Intégration d’icône, badge visuel et ornements décoratifs harmonisés.',
     aestheticTag: 'illustre',

@@ -1627,15 +1627,26 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
+    // Vérifier qu'aucun bouton Atelier de création éditoriale n'est présent dehors
+    expect(container.querySelector('aside')?.textContent).not.toContain('Atelier de création éditoriale');
+
     const gallery = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
     expect(gallery).not.toBeNull();
     expect(gallery!.className).toContain('fixed inset-0');
-    expect(gallery!.textContent).toContain('Blocs présents dehors (accès rapide)');
+    expect(gallery!.textContent).toContain('Dehors :');
+    expect(gallery!.textContent).not.toContain('Créer un bloc personnalisé');
     expect(gallery!.textContent).not.toContain('100 composants');
     expect(gallery!.textContent).not.toContain('1 000 modèles');
     expect(gallery!.textContent).not.toContain('10 mod.');
 
-    // Personnaliser un des 10 emplacements affichés dehors et vérifier sa mise à jour immédiate dans le panneau Insertion
+    // Cliquer sur un des 10 emplacements affichés dehors pour ouvrir son édition en ligne
+    const firstExternalSlot = gallery!.querySelector<HTMLButtonElement>('button[aria-label^="Emplacement externe "]');
+    expect(firstExternalSlot).not.toBeNull();
+    await act(async () => {
+      firstExternalSlot!.click();
+    });
+    await flush();
+
     const slotLabelInput = gallery!.querySelector('input[aria-label="Nom affiché dehors"]') as HTMLInputElement | null;
     expect(slotLabelInput).not.toBeNull();
     await act(async () => {
@@ -1666,6 +1677,28 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
 
     const galleryReopened = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
+    expect(galleryReopened.textContent).not.toContain('Créer un bloc personnalisé');
+
+    // Vérifier que les filtres dépliables et la recherche restent fonctionnels et qu'il n'y a pas de double numérotation sur Exemple résolu
+    const searchInput = galleryReopened.querySelector<HTMLInputElement>('input[aria-label="Rechercher un bloc didactique"]');
+    expect(searchInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(searchInput!, 'Exemple résolu');
+    });
+    await flush();
+    const exResoluBtn = Array.from(galleryReopened.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Exemple résolu')
+    );
+    if (exResoluBtn) {
+      await act(async () => {
+        exResoluBtn.click();
+      });
+      await flush();
+      expect(galleryReopened.textContent).toContain('Données :');
+      expect(galleryReopened.textContent).not.toContain('1. Données :');
+      expect(galleryReopened.textContent).not.toContain('2. Résolution :');
+    }
+
     // Pré-personnaliser et enregistrer comme nouveau modèle sans écraser les modèles officiels
     const customizeBtn = galleryReopened.querySelector<HTMLButtonElement>('button[aria-label^="Personnaliser "]');
     expect(customizeBtn).not.toBeNull();
@@ -1701,47 +1734,17 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    // Aller dans l'Atelier de création éditoriale depuis la bibliothèque
-    const workshopLaunchBtn = Array.from(galleryReopened.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-      b.textContent?.includes('Créer un bloc personnalisé')
+    // Insérer directement un modèle sur la page puis vérifier l'inspecteur 6 onglets
+    const insertModelBtn = Array.from(galleryReopened.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer ce modèle')
     );
-    expect(workshopLaunchBtn).toBeDefined();
+    expect(insertModelBtn).toBeDefined();
     await act(async () => {
-      workshopLaunchBtn!.click();
+      insertModelBtn!.click();
     });
     await flush();
 
-    const workshop = container.querySelector('[role="dialog"][aria-label="Atelier de création éditoriale"]');
-    expect(workshop).not.toBeNull();
-
-    // Ajouter un champ dynamique et enregistrer le composant
-    const dynFieldBtn = Array.from(workshop!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-      b.textContent?.includes('Champ dynamique')
-    );
-    expect(dynFieldBtn).toBeDefined();
-    await act(async () => {
-      dynFieldBtn!.click();
-    });
-    await flush();
-
-    const nameInput = workshop!.querySelector('input[aria-label="Nom du composant personnalisé"]') as HTMLInputElement | null;
-    if (nameInput) {
-      await act(async () => {
-        setInputVal(nameInput, 'Fiche Mémo Test');
-      });
-      await flush();
-    }
-
-    const insertWorkshopBtn = Array.from(workshop!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-      b.textContent?.includes('Insérer sur la page')
-    );
-    expect(insertWorkshopBtn).toBeDefined();
-    await act(async () => {
-      insertWorkshopBtn!.click();
-    });
-    await flush();
-
-    // L'inspecteur éditorial 6 onglets doit être visible sur le composant sélectionné
+    // L'inspecteur éditorial 6 onglets doit être visible sur le bloc inséré et sélectionné
     const inspectorTabs = container.querySelector('[role="tablist"][aria-label="Onglets de l’inspecteur éditorial"]');
     expect(inspectorTabs).not.toBeNull();
     expect(inspectorTabs!.textContent).toContain('Contenu');

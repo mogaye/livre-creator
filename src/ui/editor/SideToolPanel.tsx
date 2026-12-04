@@ -57,7 +57,6 @@ import {
   Type,
   Underline,
   Ungroup,
-  Wrench,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -241,7 +240,6 @@ export const SideToolPanel: React.FC = () => {
     reorderElementZ,
     setActiveModal,
     openDidacticModal,
-    openWorkshopModal,
     applyThemeWithScope,
     createManualSnapshot,
     showToast,
@@ -1643,14 +1641,6 @@ export const SideToolPanel: React.FC = () => {
               >
                 <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                 <span>Bibliothèque universelle · Page Concept</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openWorkshopModal(null)}
-                className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] font-semibold text-[var(--bs-text)] flex items-center justify-center gap-1.5 transition"
-              >
-                <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>Atelier de création éditoriale</span>
               </button>
 
               <div className="grid grid-cols-2 gap-1.5 pt-0.5">
