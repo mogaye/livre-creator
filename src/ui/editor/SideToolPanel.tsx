@@ -207,6 +207,7 @@ export const SideToolPanel: React.FC = () => {
     selectedBlockId,
     setSelectedBlockId,
     selectedElementIds,
+    setEditingElementId,
     activeRibbonTab,
     isFocusMode,
     toggleFocusMode,
@@ -379,9 +380,6 @@ export const SideToolPanel: React.FC = () => {
     const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
     const customLabel = (!showAllTools && bookProfile.calloutLabelOverrides[variant]) || preset.label;
     const firstModel = getModelsForCalloutVariant(variant, customLabel)[0];
-    const starterTitle = firstModel?.defaultTitle || customLabel;
-    const starterText =
-      firstModel?.starterText || `Contenu du bloc « ${customLabel} ». Modifiez ce texte librement.`;
     const starterStyle = firstModel?.stylePreset ?? 'accent-left';
 
     if (insertCalloutInline) {
@@ -393,20 +391,21 @@ export const SideToolPanel: React.FC = () => {
           chapterId: selectedBlock?.chapterId,
           type: 'callout',
           styleId: 'callout',
-          runs: [{ text: starterText }],
-          callout: { variant, title: starterTitle, stylePreset: starterStyle, fontSizePt: 10 },
+          runs: [{ text: '' }],
+          callout: { variant, title: customLabel, stylePreset: starterStyle, fontSizePt: 10, borderless: true },
         },
         `Bloc ${customLabel}`
       );
       return;
     }
+    const newId = createId('cal');
     addCanvasElement(
       {
-        id: createId('cal'),
+        id: newId,
         pageIndex: activePageIndex,
         pageId: activePage?.id ?? 'page-1',
         type: 'callout',
-        layerName: starterTitle,
+        layerName: customLabel,
         xMm: 24 + (pageElemCount % 3) * 6,
         yMm: 45 + (pageElemCount % 5) * 18,
         widthMm: 155,
@@ -418,26 +417,30 @@ export const SideToolPanel: React.FC = () => {
         visible: true,
         wrapMode: 'top-bottom',
         anchorType: 'page',
+        strokeColor: 'transparent',
+        strokeWidthPt: 0,
         calloutData: {
           variant,
-          title: starterTitle,
-          runs: [{ text: starterText }],
+          title: customLabel,
+          runs: [{ text: '' }],
           stylePreset: starterStyle,
           fontSizePt: 10,
         },
       },
       `Encadré libre ${customLabel}`
     );
+    setEditingElementId(newId);
   };
 
-  const insertFreeTextBox = (borderless = false) => {
+  const insertFreeTextBox = (transparentBg = false) => {
+    const newId = createId('txt');
     addCanvasElement(
       {
-        id: createId('txt'),
+        id: newId,
         pageIndex: activePageIndex,
         pageId: activePage?.id ?? 'page-1',
         type: 'text',
-        layerName: borderless ? 'Zone de texte sans contour' : 'Zone de texte libre',
+        layerName: transparentBg ? 'Zone de texte sans contour' : 'Zone de texte libre',
         xMm: 30 + (pageElemCount % 4) * 6,
         yMm: 50 + (pageElemCount % 5) * 14,
         widthMm: 95,
@@ -449,20 +452,21 @@ export const SideToolPanel: React.FC = () => {
         visible: true,
         wrapMode: 'in-front',
         anchorType: 'page',
-        fillColor: borderless ? 'transparent' : '#FFFFFF',
-        strokeColor: borderless ? 'transparent' : '#CBD5E1',
-        strokeWidthPt: borderless ? 0 : 0.8,
-        borderRadiusMm: borderless ? 0 : 2,
+        fillColor: transparentBg ? 'transparent' : '#FFFFFF',
+        strokeColor: 'transparent',
+        strokeWidthPt: 0,
+        borderRadiusMm: transparentBg ? 0 : 2,
         textData: {
           runs: [{ text: '' }],
           align: 'left',
           verticalAlign: 'top',
-          paddingMm: borderless ? 1.5 : 3,
+          paddingMm: transparentBg ? 1.5 : 3,
           lineHeight: 1.4,
         },
       },
-      borderless ? 'Zone de texte sans contour' : 'Zone de texte libre'
+      transparentBg ? 'Zone de texte sans contour' : 'Zone de texte libre'
     );
+    setEditingElementId(newId);
   };
 
   const insertTable = (asCanvasElement: boolean, preset: TablePreset = 'academic') => {
@@ -706,7 +710,7 @@ export const SideToolPanel: React.FC = () => {
         <>
           <SideSection title="Zones de texte & Contours">
             <div className="grid grid-cols-2 gap-1.5">
-              <SideBtn onClick={() => insertFreeTextBox(false)} title="Insérer une zone de texte avec cadre">
+              <SideBtn onClick={() => insertFreeTextBox(false)} title="Insérer une zone de texte libre sans contour">
                 <Square className="w-3.5 h-3.5" /> Zone texte
               </SideBtn>
               <SideBtn onClick={() => insertFreeTextBox(true)} title="Insérer une zone de texte sans bordure ni fond">
@@ -726,11 +730,20 @@ export const SideToolPanel: React.FC = () => {
                 disabled={!selectedElement}
                 onClick={() => {
                   if (!selectedElement) return;
-                  const noBorder = selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0;
+                  const noBorder =
+                    selectedElement.strokeColor === 'transparent' ||
+                    selectedElement.strokeWidthPt === 0 ||
+                    (selectedElement.type === 'callout' &&
+                      !selectedElement.strokeColor &&
+                      selectedElement.strokeWidthPt === undefined);
+                  const defaultStroke =
+                    selectedElement.type === 'callout'
+                      ? selectedElement.calloutData?.color || '#2563EB'
+                      : '#2563EB';
                   updateCanvasElement(
                     selectedElement.id,
                     noBorder
-                      ? { strokeColor: '#2563EB', strokeWidthPt: 1.5 }
+                      ? { strokeColor: defaultStroke, strokeWidthPt: 1.5 }
                       : { strokeColor: 'transparent', strokeWidthPt: 0 },
                     noBorder ? 'Remettre contour' : 'Retirer contour'
                   );
@@ -738,7 +751,12 @@ export const SideToolPanel: React.FC = () => {
                 title="Retirer ou remettre le contour de l’élément sélectionné"
               >
                 <Eraser className="w-3.5 h-3.5" />{' '}
-                {selectedElement && (selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0)
+                {selectedElement &&
+                (selectedElement.strokeColor === 'transparent' ||
+                  selectedElement.strokeWidthPt === 0 ||
+                  (selectedElement.type === 'callout' &&
+                    !selectedElement.strokeColor &&
+                    selectedElement.strokeWidthPt === undefined))
                   ? 'Remettre contour'
                   : 'Retirer contour'}
               </SideBtn>
@@ -1513,7 +1531,7 @@ export const SideToolPanel: React.FC = () => {
                   className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition"
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>Galerie complète (6 modèles / bloc)</span>
+                  <span>Galerie complète (10 modèles / bloc)</span>
                 </button>
 
                 <div className="space-y-1.5">
@@ -1580,7 +1598,7 @@ export const SideToolPanel: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => openDidacticModal(v, insertCalloutInline)}
-                                  title={`${label} — Voir les 6 modèles`}
+                                  title={`${label} — Voir les 10 modèles`}
                                   className="flex-1 min-w-0 px-2 py-1.5 text-[11px] font-medium text-[var(--bs-text)] flex items-center gap-1.5 text-left hover:bg-[var(--bs-surface-alt)]/70 transition"
                                 >
                                   <span

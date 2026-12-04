@@ -482,25 +482,39 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <div className="flex items-center justify-between gap-2">
                       <span>Bordure</span>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateCanvasElement(
-                              selectedElement.id,
-                              selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0
-                                ? { strokeColor: '#2563EB', strokeWidthPt: 1.5 }
-                                : { strokeColor: 'transparent', strokeWidthPt: 0 },
-                              'Bordure transparente'
-                            )
-                          }
-                          className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
-                            selectedElement.strokeColor === 'transparent' || (selectedElement.strokeWidthPt ?? 1) === 0
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
-                          }`}
-                        >
-                          Sans
-                        </button>
+                        {(() => {
+                          const isNoBorder =
+                            selectedElement.strokeColor === 'transparent' ||
+                            selectedElement.strokeWidthPt === 0 ||
+                            (selectedElement.type === 'callout' &&
+                              !selectedElement.strokeColor &&
+                              selectedElement.strokeWidthPt === undefined);
+                          const restoredColor =
+                            selectedElement.type === 'callout'
+                              ? selectedElement.calloutData?.color || '#2563EB'
+                              : '#2563EB';
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCanvasElement(
+                                  selectedElement.id,
+                                  isNoBorder
+                                    ? { strokeColor: restoredColor, strokeWidthPt: 1.5 }
+                                    : { strokeColor: 'transparent', strokeWidthPt: 0 },
+                                  isNoBorder ? 'Remettre contour' : 'Bordure transparente'
+                                )
+                              }
+                              className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                                isNoBorder
+                                  ? 'border-blue-600 bg-blue-600 text-white'
+                                  : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                              }`}
+                            >
+                              Sans
+                            </button>
+                          );
+                        })()}
                         <input
                           type="color"
                           value={
@@ -531,7 +545,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           min={0}
                           max={12}
                           step={0.5}
-                          value={selectedElement.strokeWidthPt ?? 1}
+                          value={selectedElement.strokeWidthPt ?? (selectedElement.type === 'callout' ? 0 : 1)}
                           onChange={(e) =>
                             updateCanvasElement(
                               selectedElement.id,
@@ -784,7 +798,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       onClick={() => openDidacticModal(selectedElement.calloutData!.variant, false)}
                       className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-medium text-blue-600 bg-[var(--bs-surface)] transition"
                     >
-                      Ouvrir la galerie des 6 modèles…
+                      Ouvrir la galerie des 10 modèles…
                     </button>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
@@ -2027,6 +2041,20 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         />
                       </label>
                     </div>
+                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] cursor-pointer text-[11px]">
+                      <span>Contour autour du bloc</span>
+                      <input
+                        type="checkbox"
+                        checked={selectedBlock.callout.borderless === false}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.id,
+                            { callout: { ...selectedBlock.callout!, borderless: !e.target.checked } },
+                            e.target.checked ? 'Ajouter contour bloc' : 'Retirer contour bloc'
+                          )
+                        }
+                      />
+                    </label>
                   </div>
                 )}
 

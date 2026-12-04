@@ -53,28 +53,45 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
 
-    const categorySelect = container.querySelector(
-      'select[aria-label="Type d\'ouvrage et interface"]'
-    ) as HTMLSelectElement | null;
-    expect(categorySelect).not.toBeNull();
-
     // Vérifier que les bandes/boutons supprimés ne sont plus dans le header, le ruban ni en pied de page
     expect(container.querySelector('main footer')).toBeNull();
     const header = container.querySelector('header');
     expect(header).not.toBeNull();
+    expect(header!.querySelector('select[aria-label="Type d\'ouvrage et interface"]')).toBeNull();
     expect(header!.textContent).not.toContain('Zone de texte');
     expect(header!.textContent).not.toContain('Assistant IA');
     expect(header!.textContent).not.toContain('Prépresse');
     expect(header!.textContent).not.toContain('Aperçu');
     expect(header!.textContent).not.toContain('Double page');
 
-    // S'assurer que l'interface Littérature masque la pédagogie et n'affiche que les onglets adaptés
-    if (categorySelect!.value !== 'litterature') {
+    const switchCategoryViaPrefs = async (cat: string) => {
+      const prefsBtn = container.querySelector<HTMLButtonElement>('button[title="Paramètres et préférences"]');
+      expect(prefsBtn).not.toBeNull();
       await act(async () => {
-        setSelectValue(categorySelect!, 'litterature');
+        prefsBtn!.click();
       });
-    }
-    expect(categorySelect!.value).toBe('litterature');
+      await flush();
+      const sel = container.querySelector(
+        'select[aria-label="Type d\'ouvrage et interface"]'
+      ) as HTMLSelectElement | null;
+      expect(sel).not.toBeNull();
+      if (sel!.value !== cat) {
+        await act(async () => {
+          setSelectValue(sel!, cat);
+        });
+      }
+      expect(sel!.value).toBe(cat);
+      const closePrefsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]');
+      expect(closePrefsBtn).not.toBeNull();
+      await act(async () => {
+        closePrefsBtn!.click();
+      });
+      await flush();
+      return sel!.value;
+    };
+
+    // S'assurer que l'interface Littérature masque la pédagogie et n'affiche que les onglets adaptés
+    await switchCategoryViaPrefs('litterature');
     expect(container.textContent).toContain('Accueil');
     expect(container.textContent).toContain('Références');
     const ribbonNav = container.querySelector('nav');
@@ -132,9 +149,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
 
     // Interface Magazine : colonnes rédaction
-    await act(async () => {
-      setSelectValue(categorySelect!, 'magazines');
-    });
+    await switchCategoryViaPrefs('magazines');
     const homeTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.textContent?.trim() === 'Accueil'
     );
@@ -144,9 +159,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.textContent).toContain('Colonnes rédaction');
 
     // Interface Présentation visuelle : onglet Animation + Diapos dans Navigation
-    await act(async () => {
-      setSelectValue(categorySelect!, 'presentations-visuelles');
-    });
+    await switchCategoryViaPrefs('presentations-visuelles');
     expect(container.querySelector('nav')?.textContent).toContain(
       'Animation et présentation'
     );
@@ -159,9 +172,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.textContent).toContain('Diapos');
 
     // Basculer sur Livres scolaires et vérifier les encadrés pédagogiques
-    await act(async () => {
-      setSelectValue(categorySelect!, 'livres-scolaires');
-    });
+    await switchCategoryViaPrefs('livres-scolaires');
     const insertionSchoolTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.textContent?.trim() === 'Insertion'
     );
@@ -532,11 +543,8 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-
-    const categorySelect = container.querySelector(
-      'select[aria-label="Type d\'ouvrage et interface"]'
-    ) as HTMLSelectElement | null;
-    expect(categorySelect?.value).toBe('litterature');
+    // Vérifier que le profil est bien passé en littérature ("Coller roman" dans TopBar)
+    expect(container.querySelector('header')?.textContent).toContain('Coller roman');
 
     const sheets = container.querySelectorAll('.bs-page-sheet');
     expect(sheets.length).toBeGreaterThanOrEqual(2);
@@ -848,12 +856,23 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
+    const prefsBtn = container.querySelector<HTMLButtonElement>('button[title="Paramètres et préférences"]');
+    expect(prefsBtn).not.toBeNull();
+    await act(async () => {
+      prefsBtn!.click();
+    });
+    await flush();
     const categorySelect = container.querySelector(
       'select[aria-label="Type d\'ouvrage et interface"]'
     ) as HTMLSelectElement | null;
     expect(categorySelect).not.toBeNull();
     await act(async () => {
       setSelectVal(categorySelect!, 'manuels-pedagogiques');
+    });
+    await flush();
+    const closePrefsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]');
+    await act(async () => {
+      closePrefsBtn!.click();
     });
     await flush();
 
@@ -873,7 +892,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(asideText).toContain('Théorème / Propriété');
     expect(asideText).toContain('QCM / Quiz rapide');
 
-    // Cliquer sur "Théorème / Propriété" pour ouvrir ses 6 modèles
+    // Cliquer sur "Théorème / Propriété" pour ouvrir ses 10 modèles
     const theoremBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
       b.textContent?.includes('Théorème / Propriété')
     );
@@ -885,25 +904,46 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     const dialog = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
     expect(dialog).not.toBeNull();
+    const borderOptIn = dialog!.querySelector('input[type="checkbox"][aria-label="Ajouter un contour"]') as HTMLInputElement | null;
+    expect(borderOptIn).not.toBeNull();
+    expect(borderOptIn!.checked).toBe(false);
     const insertModelButtons = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
       b.textContent?.includes('Insérer ce modèle')
     );
-    expect(insertModelButtons.length).toBe(6);
+    expect(insertModelButtons.length).toBe(10);
 
-    // Insérer le 2e modèle ("Bandeau théorème")
+    // Insérer le 2e modèle ("Bandeau théorème") — sans contour par défaut
     await act(async () => {
       insertModelButtons[1].click();
     });
     await flush();
 
-    // La modale se ferme et le bloc apparaît sur la feuille
+    // La modale se ferme et le bloc apparaît sur la feuille sans contour par défaut
     expect(
       container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')
     ).toBeNull();
     expect(container.querySelector('.bs-page-sheet')?.textContent).toContain('Théorème fondamental');
 
-    // Vérifier que le bloc didactique sur la feuille s'édite directement sans formulaire (<input>, <textarea>, ni bouton Terminer)
+    // Le bouton "+Contour" doit être proposé car l'encadré est sans contour par défaut
     const sheet = container.querySelector('.bs-page-sheet') as HTMLElement;
+    const contourBtnBefore = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === '+Contour'
+    );
+    expect(contourBtnBefore).toBeDefined();
+    await act(async () => {
+      contourBtnBefore!.click();
+    });
+    await flush();
+    const contourBtnAfter = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Sans contour'
+    );
+    expect(contourBtnAfter).toBeDefined();
+
+    // Vérifier qu'il n'y a aucun doublon de badge ("THÉORÈME") à côté du titre
+    expect(sheet.textContent).toContain('Théorème fondamental');
+    expect(sheet.textContent).not.toContain('THÉORÈME');
+
+    // Vérifier que le bloc didactique sur la feuille s'édite directement sans formulaire (<input>, <textarea>, ni bouton Terminer)
     const calloutContentNode = Array.from(sheet.querySelectorAll<HTMLElement>('*')).find((el) =>
       el.textContent?.includes('Théorème fondamental')
     );
@@ -934,7 +974,46 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(sheet.textContent).toContain('Mon titre libre');
     expect(sheet.textContent).toContain('Texte libre direct sans formulaire.');
 
-    // Insérer une Zone de texte : aucun texte boilerplate "Double-cliquez pour modifier..." ni <textarea>
+    // Tester aussi un bloc "Attention" modèle pastille (badge) : une seule occurrence dans la pastille encadrée, modifiable directement
+    const attentionBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Attention')
+    );
+    if (attentionBtn) {
+      await act(async () => {
+        attentionBtn.click();
+      });
+      await flush();
+      const attDialog = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
+      const attModels = Array.from(attDialog.querySelectorAll<HTMLButtonElement>('button')).filter((b) =>
+        b.textContent?.includes('Insérer ce modèle')
+      );
+      // Le 2e modèle de "Attention" utilise stylePreset: 'badge' ("Point de vigilance")
+      await act(async () => {
+        attModels[1].click();
+      });
+      await flush();
+      expect(sheet.textContent).toContain('Point de vigilance');
+      expect(sheet.textContent).not.toContain('ATTENTION');
+      const pillTitle = Array.from(sheet.querySelectorAll<HTMLElement>('[data-callout-part="title"]')).find((el) =>
+        el.textContent?.includes('Point de vigilance')
+      );
+      expect(pillTitle).toBeDefined();
+      await act(async () => {
+        pillTitle!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      });
+      await flush();
+      const editablePillTitle = sheet.querySelector('[aria-label="Titre de l’encadré"][contenteditable="true"]') as HTMLElement | null;
+      expect(editablePillTitle).not.toBeNull();
+      await act(async () => {
+        editablePillTitle!.textContent = 'Mon rappel perso';
+        editablePillTitle!.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await flush();
+      expect(sheet.textContent).toContain('Mon rappel perso');
+      expect(sheet.textContent).not.toContain('Point de vigilance');
+    }
+
+    // Insérer une Zone de texte : sans contour par défaut, aucun texte boilerplate ni <textarea>
     const freeTextBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
       b.textContent?.includes('Zone de texte')
     );
@@ -945,6 +1024,25 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
     expect(sheet.textContent).not.toContain('Double-cliquez pour modifier ce texte.');
     expect(sheet.querySelector('textarea')).toBeNull();
+    expect(sheet.querySelector('input')).toBeNull();
+    expect(sheet.querySelector('[aria-label="Contenu texte libre"][contenteditable="true"]')).not.toBeNull();
+    expect(
+      Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === '+Contour')
+    ).toBeDefined();
+
+    // Insertion rapide d'Activité / Atelier : vide, libre, éditable immédiatement sans formulaire ni texte imposé
+    const quickActiviteBtn = container.querySelector<HTMLButtonElement>('aside button[aria-label="Insertion rapide Activité / Atelier"]');
+    if (quickActiviteBtn) {
+      await act(async () => {
+        quickActiviteBtn.click();
+      });
+      await flush();
+      expect(sheet.querySelector('textarea')).toBeNull();
+      expect(sheet.querySelector('input')).toBeNull();
+      expect(sheet.textContent).not.toContain('Terminer');
+      expect(sheet.textContent).not.toContain('En binôme (20 min)');
+      expect(sheet.querySelector('[aria-label="Contenu de l’encadré"][contenteditable="true"]')).not.toBeNull();
+    }
 
     // Tester aussi un bloc didactique ancré dans le flux : aucun <input> ni <textarea> lors du clic
     const inlineCheckbox = Array.from(container.querySelectorAll<HTMLLabelElement>('aside label')).find((l) =>

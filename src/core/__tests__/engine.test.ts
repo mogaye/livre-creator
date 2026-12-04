@@ -549,19 +549,19 @@ describe('BookStudio Adaptive Book-Type Profiles', () => {
     expect(pptxBlob.size).toBeGreaterThan(1000);
   });
 
-  it('provides 30+ organized didactic variants and at least 6 distinct models for every variant', () => {
+  it('provides 30+ organized didactic variants and 10 distinct models for every variant', () => {
     const variants = Object.keys(CALLOUT_PRESETS) as CalloutVariant[];
     expect(variants.length).toBeGreaterThanOrEqual(30);
     expect(DIDACTIC_CATEGORIES.length).toBe(5);
-    expect(CALLOUT_STYLE_PRESETS.length).toBeGreaterThanOrEqual(6);
+    expect(CALLOUT_STYLE_PRESETS.length).toBe(10);
 
     const categoryIds = new Set(DIDACTIC_CATEGORIES.map((c) => c.id));
     for (const v of variants) {
       expect(categoryIds.has(getVariantCategory(v))).toBe(true);
       const models = getModelsForCalloutVariant(v);
-      expect(models.length).toBeGreaterThanOrEqual(6);
+      expect(models.length).toBe(10);
       const styleSet = new Set(models.map((m) => m.stylePreset));
-      expect(styleSet.size).toBeGreaterThanOrEqual(6);
+      expect(styleSet.size).toBe(10);
       for (const m of models) {
         expect(m.defaultTitle.trim().length).toBeGreaterThan(0);
         expect(m.starterText.trim().length).toBeGreaterThan(0);

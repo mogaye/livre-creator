@@ -50,6 +50,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
   const [searchQuery, setSearchQuery] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [customAccentColor, setCustomAccentColor] = useState<string>('');
+  const [withBorder, setWithBorder] = useState<boolean>(false);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
   const activeSection = doc.sections.find((s) => s.id === activePage?.sectionId) ?? doc.sections[0];
@@ -111,6 +112,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
             stylePreset: model.stylePreset,
             color: finalColor,
             fontSizePt: 10,
+            borderless: !withBorder,
           },
         },
         `${variantLabel} — ${model.name}`
@@ -138,6 +140,8 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         visible: true,
         wrapMode: 'top-bottom',
         anchorType: 'page',
+        strokeColor: withBorder ? finalColor : 'transparent',
+        strokeWidthPt: withBorder ? 1.5 : 0,
         calloutData: {
           variant: effectiveVariant,
           title: finalTitle,
@@ -298,7 +302,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 isActive ? 'text-blue-100' : 'text-[var(--bs-muted)]'
                               }`}
                             >
-                              6 mod.
+                              {variantModels.length} mod.
                             </span>
                           </button>
                         );
@@ -310,7 +314,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
             </div>
           </div>
 
-          {/* Colonne droite : 6 modèles du bloc sélectionné */}
+          {/* Colonne droite : 10 modèles du bloc sélectionné */}
           <div className="flex flex-col min-h-0 overflow-hidden bg-[var(--bs-surface)]">
             <div className="px-5 py-3.5 border-b border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
@@ -329,7 +333,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <input
                   type="text"
                   value={customTitle}
@@ -338,6 +342,15 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   aria-label="Titre personnalisé du bloc"
                   className="w-48 px-2.5 py-1.5 rounded-xl bs-win-inset text-xs outline-none"
                 />
+                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--bs-border)] text-[11px] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    aria-label="Ajouter un contour"
+                    checked={withBorder}
+                    onChange={(e) => setWithBorder(e.target.checked)}
+                  />
+                  <span className="text-[var(--bs-text)] font-medium">Avec contour</span>
+                </label>
                 <label className="flex items-center gap-1.5 px-2 py-1 rounded-xl border border-[var(--bs-border)] text-[11px] cursor-pointer">
                   <span className="text-[var(--bs-muted)]">Couleur</span>
                   <input
@@ -374,13 +387,16 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       </div>
 
                       {/* Aperçu en direct du modèle */}
-                      <div className="h-32 rounded-xl overflow-hidden bg-white border border-slate-200/80 shadow-2xs pointer-events-none">
+                      <div className="h-32 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none">
                         <CalloutCardRenderer
                           variant={effectiveVariant}
                           title={previewTitle}
                           runs={[{ text: model.starterText }]}
                           stylePreset={model.stylePreset}
                           color={previewColor}
+                          borderless={!withBorder}
+                          strokeColor={withBorder ? previewColor : 'transparent'}
+                          strokeWidthPt={withBorder ? 1.5 : 0}
                           fontSizePt={8.5}
                           lineHeight={1.35}
                         />

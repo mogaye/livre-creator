@@ -16,8 +16,10 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { BookDocument, ChartType, TableData } from '../../core/model/types';
+import type { BookDocument, ChartType, ProjectCategory, TableData } from '../../core/model/types';
 import { createId } from '../../core/model/defaults';
+import { BOOK_TYPE_PROFILES } from '../../core/editorial/bookTypeProfiles';
+import { PROJECT_CATEGORIES } from '../../core/templates/templates';
 import {
   replaceAllInDocument,
   searchInDocument,
@@ -1359,11 +1361,50 @@ export const NotesBiblioModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
 /* 9. PRÉFÉRENCES & RACCOURCIS CLAVIER */
 export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { preferences, updatePreferences } = useBookStudio();
+  const {
+    doc,
+    mutateDoc,
+    preferences,
+    updatePreferences,
+    activeRibbonTab,
+    setActiveRibbonTab,
+    setLeftTab,
+    setShowAllTools,
+    showToast,
+  } = useBookStudio();
 
   return (
     <ModalShell title="Préférences & Environnement BookStudio" onClose={onClose}>
       <div className="space-y-4">
+        <label className="block">
+          <span className="font-semibold block mb-1">Type d’ouvrage et interface</span>
+          <select
+            aria-label="Type d'ouvrage et interface"
+            value={doc.category}
+            onChange={(e) => {
+              const nextCat = e.target.value as ProjectCategory;
+              const nextProfile = BOOK_TYPE_PROFILES[nextCat];
+              mutateDoc(
+                (prev) => ({ ...prev, category: nextCat }),
+                `Type d’ouvrage : ${nextProfile.workspaceLabel}`
+              );
+              setShowAllTools(false);
+              setLeftTab(nextProfile.defaultLeftTab);
+              setActiveRibbonTab(
+                nextProfile.ribbonTabs.includes(activeRibbonTab) ? activeRibbonTab : 'accueil'
+              );
+              showToast(`Interface adaptée : ${nextProfile.workspaceLabel}`);
+            }}
+            className="w-full px-3 py-2 rounded-xl bs-win-inset outline-none cursor-pointer"
+          >
+            {PROJECT_CATEGORIES.map((cat) => (
+              <option key={cat.id} value={cat.id} className="bg-[var(--bs-surface)] text-[var(--bs-text)]">
+                {BOOK_TYPE_PROFILES[cat.id].workspaceLabel} · {cat.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <span className="font-semibold block">Thème de l’interface</span>

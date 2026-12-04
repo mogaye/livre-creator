@@ -128,6 +128,8 @@ interface BookStudioContextValue {
   setSelectedBlockId: (id: string | null) => void;
   selectedElementIds: string[];
   setSelectedElementIds: (ids: string[]) => void;
+  editingElementId: string | null;
+  setEditingElementId: (id: string | null) => void;
   toggleElementSelection: (id: string, additive: boolean) => void;
 
   // UI Chrome & Profil d'interface par type d'ouvrage
@@ -242,6 +244,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [selectedElementIds, setSelectedElementIds] = useState<string[]>([]);
+  const [editingElementId, setEditingElementId] = useState<string | null>(null);
   const [clipboardElements, setClipboardElements] = useState<CanvasElement[]>([]);
 
   const [showAllTools, setShowAllTools] = useState(false);
@@ -1106,6 +1109,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       'Suppression objet(s)'
     );
     setSelectedElementIds([]);
+    setEditingElementId(null);
   }, [selectedElementIds, mutateDoc]);
 
   const copySelectedElements = useCallback(() => {
@@ -1516,6 +1520,8 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setSelectedBlockId,
         selectedElementIds,
         setSelectedElementIds,
+        editingElementId,
+        setEditingElementId,
         toggleElementSelection,
         bookProfile,
         showAllTools,

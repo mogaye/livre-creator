@@ -64,7 +64,9 @@ export type CalloutStylePreset =
   | 'header-bar'
   | 'double-frame'
   | 'bookmark-tab'
-  | 'dotted-sheet';
+  | 'dotted-sheet'
+  | 'split-pill'
+  | 'minimal-shadow';
 
 export type CalloutVariant =
   // Objectifs & Structuration
@@ -389,6 +391,7 @@ export interface FlowBlock {
     fontFamily?: string;
     align?: TextAlign;
     lineHeight?: number;
+    borderless?: boolean;
   };
   table?: TableData;
   equation?: {

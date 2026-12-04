@@ -452,11 +452,12 @@ const EditableInlineTitle: React.FC<{
   placeholder: string;
   style?: React.CSSProperties;
   className?: string;
+  autoFocus?: boolean;
   ariaLabel?: string;
   onChange: (value: string) => void;
   onFocus?: () => void;
   onEscape?: () => void;
-}> = ({ value, placeholder, style, className = '', ariaLabel, onChange, onFocus, onEscape }) => {
+}> = ({ value, placeholder, style, className = '', autoFocus = false, ariaLabel, onChange, onFocus, onEscape }) => {
   const ref = useRef<HTMLSpanElement | null>(null);
   const suppressSyncRef = useRef(false);
 
@@ -478,19 +479,34 @@ const EditableInlineTitle: React.FC<{
     }
   }, [value]);
 
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = ref.current;
+    if (!el) return;
+    if (document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+      setCaretCharOffset(el, (el.textContent ?? '').length);
+    }
+  }, [autoFocus]);
+
   return (
     <span
       ref={ref}
       contentEditable
       suppressContentEditableWarning
+      data-callout-part="title"
       aria-label={ariaLabel}
       data-bs-placeholder={placeholder}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onFocus={onFocus}
       onInput={(e) => {
+        const clean = (e.currentTarget.textContent ?? '').replace(/\r?\n/g, ' ');
+        if (!clean && e.currentTarget.innerHTML !== '') {
+          e.currentTarget.innerHTML = '';
+        }
         suppressSyncRef.current = true;
-        onChange((e.currentTarget.textContent ?? '').replace(/\r?\n/g, ' '));
+        onChange(clean);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -528,6 +544,8 @@ export const CalloutCardRenderer: React.FC<{
   zoom?: number;
   editable?: boolean;
   autoFocusBody?: boolean;
+  autoFocusTarget?: 'title' | 'body' | null;
+  showEmptyHint?: boolean;
   onTitleChange?: (title: string) => void;
   onRunsChange?: (runs: TextRun[]) => void;
   onFocusEdit?: () => void;
@@ -541,7 +559,7 @@ export const CalloutCardRenderer: React.FC<{
   color,
   bgColorOverride,
   fillOpacity = 1,
-  borderless = false,
+  borderless = true,
   strokeColor,
   strokeWidthPt,
   strokeStyle = 'solid',
@@ -553,6 +571,8 @@ export const CalloutCardRenderer: React.FC<{
   zoom = 1,
   editable = false,
   autoFocusBody = false,
+  autoFocusTarget = null,
+  showEmptyHint = false,
   onTitleChange,
   onRunsChange,
   onFocusEdit,
@@ -563,65 +583,77 @@ export const CalloutCardRenderer: React.FC<{
   const accent = color || preset.defaultColor;
   const whiteSurfaceDefault =
     stylePreset === 'badge' ||
-    stylePreset === 'double-frame' ||
-    stylePreset === 'header-bar' ||
-    stylePreset === 'bookmark-tab';
-  const bgRaw = bgColorOverride || (whiteSurfaceDefault ? '#FFFFFF' : preset.bgTint);
+    stylePreset === 'split-pill' ||
+    stylePreset === 'minimal-shadow';
+  const warmSurfaceDefault = stylePreset === 'double-frame';
+  const slateSurfaceDefault = stylePreset === 'dotted-sheet';
+  const defaultBg = whiteSurfaceDefault
+    ? '#FFFFFF'
+    : warmSurfaceDefault
+    ? '#FAF9F6'
+    : slateSurfaceDefault
+    ? '#F8FAFC'
+    : preset.bgTint;
+  const bgRaw = bgColorOverride || defaultBg;
   const bg = colorWithOpacity(bgRaw, fillOpacity, bgRaw);
 
   const hasCustomStroke =
     !borderless &&
     ((strokeColor !== undefined && strokeColor !== 'transparent') ||
-      strokeWidthPt !== undefined ||
+      (strokeWidthPt !== undefined && strokeWidthPt > 0) ||
       strokeStyle !== 'solid');
 
   const resolvedBorderColor = strokeColor && strokeColor !== 'transparent' ? strokeColor : accent;
   const resolvedStrokePx = Math.max(0.5, (strokeWidthPt ?? 1.5) * 1.33);
   const resolvedBorderStyle = strokeStyle || 'solid';
   const defaultRadius =
-    stylePreset === 'filled'
-      ? '8px'
+    stylePreset === 'filled' || stylePreset === 'split-pill'
+      ? '10px'
       : stylePreset === 'badge'
       ? '10px'
+      : stylePreset === 'minimal-shadow'
+      ? '12px'
       : stylePreset === 'header-bar'
-      ? '7px'
+      ? '8px'
       : stylePreset === 'double-frame'
-      ? '3px'
-      : stylePreset === 'dotted-sheet'
-      ? '6px'
-      : stylePreset === 'bookmark-tab'
-      ? '6px'
-      : stylePreset === 'accent-left'
       ? '4px'
+      : stylePreset === 'dotted-sheet'
+      ? '8px'
+      : stylePreset === 'bookmark-tab'
+      ? '8px'
       : '6px';
   const resolvedRadius = borderRadiusPx !== undefined ? `${borderRadiusPx}px` : defaultRadius;
 
+  const subtleShadow =
+    stylePreset === 'minimal-shadow'
+      ? '0 6px 20px -4px rgba(15,23,42,0.11), 0 2px 6px rgba(15,23,42,0.05)'
+      : stylePreset === 'badge' || stylePreset === 'split-pill'
+      ? '0 3px 12px -2px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04)'
+      : undefined;
+
+  const dottedPatternStyle: React.CSSProperties | undefined =
+    stylePreset === 'dotted-sheet'
+      ? {
+          backgroundImage: `radial-gradient(${accent}26 1px, transparent 1px)`,
+          backgroundSize: '10px 10px',
+        }
+      : undefined;
+
   const containerStyle: React.CSSProperties = borderless
-    ? { backgroundColor: bg, border: 'none', borderRadius: resolvedRadius }
+    ? {
+        backgroundColor: bg,
+        border: 'none',
+        borderRadius: resolvedRadius,
+        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
+        ...(dottedPatternStyle ?? {}),
+      }
     : hasCustomStroke
     ? {
         backgroundColor: bg,
         border: `${resolvedStrokePx}px ${resolvedBorderStyle} ${resolvedBorderColor}`,
-        ...(stylePreset === 'accent-left' && !strokeColor
-          ? { borderLeft: `${Math.max(4, resolvedStrokePx * 2)}px ${resolvedBorderStyle} ${resolvedBorderColor}` }
-          : {}),
         borderRadius: resolvedRadius,
-        ...(stylePreset === 'badge' ? { boxShadow: '0 2px 6px rgba(15,23,42,0.06)' } : {}),
-      }
-    : stylePreset === 'filled'
-    ? { backgroundColor: bg, border: `1.5px solid ${accent}`, borderRadius: resolvedRadius }
-    : stylePreset === 'badge'
-    ? {
-        backgroundColor: bg,
-        border: `1.5px solid ${accent}`,
-        borderRadius: resolvedRadius,
-        boxShadow: '0 2px 6px rgba(15,23,42,0.06)',
-      }
-    : stylePreset === 'header-bar'
-    ? {
-        backgroundColor: bg,
-        border: `1.5px solid ${accent}`,
-        borderRadius: resolvedRadius,
+        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
+        ...(dottedPatternStyle ?? {}),
       }
     : stylePreset === 'double-frame'
     ? {
@@ -629,37 +661,31 @@ export const CalloutCardRenderer: React.FC<{
         border: `3.5px double ${accent}`,
         borderRadius: resolvedRadius,
       }
-    : stylePreset === 'bookmark-tab'
-    ? {
-        backgroundColor: bg,
-        border: `1px solid ${accent}66`,
-        borderTop: `2px solid ${accent}`,
-        borderRadius: resolvedRadius,
-      }
     : stylePreset === 'dotted-sheet'
     ? {
         backgroundColor: bg,
         border: `1.5px dashed ${accent}`,
         borderRadius: resolvedRadius,
+        ...(dottedPatternStyle ?? {}),
       }
-    : stylePreset === 'accent-left'
-    ? { backgroundColor: bg, borderLeft: `5px solid ${accent}`, borderRadius: resolvedRadius }
     : {
         backgroundColor: bg,
-        border: `1px solid ${accent}66`,
-        borderTop: `3.5px solid ${accent}`,
+        border: `1.5px solid ${accent}`,
         borderRadius: resolvedRadius,
+        ...(subtleShadow ? { boxShadow: subtleShadow } : {}),
       };
 
   const titleText = title || preset.label;
   const hasBodyText = getPlainTextFromRuns(runs).length > 0;
   const canEditInline = Boolean(editable && onRunsChange);
+  const focusTarget = autoFocusTarget ?? (autoFocusBody ? 'body' : null);
 
   const renderTitleNode = (className: string, inlineStyle: React.CSSProperties) =>
     canEditInline && onTitleChange ? (
       <EditableInlineTitle
         value={title}
         placeholder={preset.label}
+        autoFocus={focusTarget === 'title'}
         ariaLabel="Titre de l’encadré"
         style={inlineStyle}
         className={className}
@@ -668,7 +694,7 @@ export const CalloutCardRenderer: React.FC<{
         onEscape={onEscapeEdit}
       />
     ) : (
-      <span style={inlineStyle} className={`${className} truncate`}>
+      <span data-callout-part="title" style={inlineStyle} className={`${className} truncate`}>
         {titleText}
       </span>
     );
@@ -678,7 +704,7 @@ export const CalloutCardRenderer: React.FC<{
       <EditableRichRuns
         runs={runs}
         zoom={zoom}
-        autoFocus={autoFocusBody}
+        autoFocus={focusTarget === 'body'}
         ariaLabel="Contenu de l’encadré"
         placeholder="Écrire librement…"
         style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
@@ -689,10 +715,15 @@ export const CalloutCardRenderer: React.FC<{
       />
     ) : (
       <div
+        data-callout-part="body"
         style={{ fontSize: `${fontSizePt}pt`, fontFamily, textAlign: align, lineHeight }}
         className={`${className} whitespace-pre-wrap overflow-hidden flex-1`}
       >
-        {hasBodyText ? renderRunsInline(runs, zoom) : null}
+        {hasBodyText ? (
+          renderRunsInline(runs, zoom)
+        ) : showEmptyHint ? (
+          <span className="no-print text-slate-400 italic opacity-75">Écrire librement…</span>
+        ) : null}
       </div>
     );
 
@@ -704,18 +735,62 @@ export const CalloutCardRenderer: React.FC<{
         className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
       >
         <div
+          data-callout-part="title"
           style={{ backgroundColor: accent }}
-          className="px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+          className="px-2.5 py-1.5 flex items-center gap-2 shrink-0"
         >
           {renderTitleNode('font-bold leading-tight text-white flex-1 min-w-0', {
             fontSize: `${Math.max(8.5, fontSizePt * 1.05)}pt`,
             fontFamily,
           })}
-          <span className="text-[7pt] font-bold uppercase tracking-wider text-white/85 shrink-0 select-none">
-            {preset.badge}
-          </span>
         </div>
         {renderBodyNode('px-2.5 py-2')}
+      </div>
+    );
+  }
+
+  if (stylePreset === 'split-pill') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+      >
+        <div
+          style={{ backgroundColor: `${accent}18` }}
+          className="px-2.5 py-1.5 flex items-center gap-2 shrink-0"
+        >
+          <div
+            data-callout-part="title"
+            style={{ backgroundColor: accent }}
+            className="px-2.5 py-0.5 rounded-full text-white max-w-full min-w-0 inline-flex items-center"
+          >
+            {renderTitleNode('font-bold leading-tight text-white min-w-0', {
+              fontSize: `${Math.max(8, fontSizePt * 0.98)}pt`,
+              fontFamily,
+            })}
+          </div>
+        </div>
+        {renderBodyNode('px-2.5 py-2')}
+      </div>
+    );
+  }
+
+  if (stylePreset === 'minimal-shadow') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="p-3 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+      >
+        <div data-callout-part="title" className="flex items-center gap-2 mb-1 shrink-0">
+          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: accent }} />
+          {renderTitleNode('font-bold leading-tight text-slate-900 flex-1 min-w-0', {
+            fontSize: `${Math.max(8.5, fontSizePt * 1.1)}pt`,
+            fontFamily,
+          })}
+        </div>
+        {renderBodyNode('')}
       </div>
     );
   }
@@ -729,21 +804,64 @@ export const CalloutCardRenderer: React.FC<{
       >
         <div
           style={{ borderBottom: `1px solid ${accent}2E` }}
-          className="flex items-center gap-2 pr-2.5 pb-1 mb-1 shrink-0"
+          className="flex items-center pr-2.5 pb-1 mb-1 shrink-0"
         >
-          <span
+          <div
+            data-callout-part="title"
             style={{ backgroundColor: accent }}
-            className="text-white text-[7.5pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-br-lg shrink-0 select-none"
+            className="text-white px-2.5 py-0.5 rounded-br-lg max-w-full min-w-0 inline-flex items-center"
           >
-            {preset.badge}
-          </span>
-          {renderTitleNode('font-bold leading-tight pt-0.5 flex-1 min-w-0', {
-            color: accent,
-            fontSize: `${Math.max(8.5, fontSizePt * 1.05)}pt`,
-            fontFamily,
-          })}
+            {renderTitleNode('font-bold leading-tight text-white tracking-wide min-w-0', {
+              fontSize: `${Math.max(8, fontSizePt * 0.96)}pt`,
+              fontFamily,
+            })}
+          </div>
         </div>
         {renderBodyNode('px-2.5 pb-2')}
+      </div>
+    );
+  }
+
+  if (stylePreset === 'accent-left') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex gap-2.5"
+      >
+        <div style={{ backgroundColor: accent }} className="w-1 rounded-full shrink-0 self-stretch" />
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+            {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
+              color: accent,
+              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
+              fontFamily,
+            })}
+          </div>
+          {renderBodyNode('')}
+        </div>
+      </div>
+    );
+  }
+
+  if (stylePreset === 'classic') {
+    return (
+      <div
+        onBlur={editable ? onBlurEdit : undefined}
+        style={containerStyle}
+        className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
+      >
+        <div style={{ backgroundColor: accent }} className="h-[3px] w-full shrink-0" />
+        <div className="p-2.5 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+            {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
+              color: accent,
+              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
+              fontFamily,
+            })}
+          </div>
+          {renderBodyNode('')}
+        </div>
       </div>
     );
   }
@@ -757,35 +875,50 @@ export const CalloutCardRenderer: React.FC<{
       <div
         style={
           stylePreset === 'double-frame'
-            ? { borderBottom: `1px solid ${accent}44`, paddingBottom: '4px', marginBottom: '5px' }
+            ? {
+                borderTop: borderless ? `3px double ${accent}` : undefined,
+                borderBottom: `1px solid ${accent}44`,
+                paddingTop: borderless ? '4px' : undefined,
+                paddingBottom: '4px',
+                marginBottom: '5px',
+              }
             : stylePreset === 'dotted-sheet'
-            ? { borderBottom: `1px dashed ${accent}55`, paddingBottom: '4px', marginBottom: '5px' }
+            ? { borderBottom: `1px dashed ${accent}66`, paddingBottom: '4px', marginBottom: '5px' }
             : undefined
         }
         className="flex items-center justify-between gap-2 mb-1 shrink-0"
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          {stylePreset === 'badge' && (
-            <span
-              style={{ backgroundColor: accent }}
-              className="text-white text-[8pt] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 select-none"
-            >
-              {preset.badge}
-            </span>
-          )}
-          {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
-            color: accent,
-            fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
-            fontFamily,
-          })}
-        </div>
-        {stylePreset === 'dotted-sheet' && (
-          <span style={{ color: accent }} className="text-[7pt] font-bold uppercase tracking-wider opacity-80 shrink-0 select-none">
-            {preset.badge}
-          </span>
+        {stylePreset === 'badge' ? (
+          <div
+            data-callout-part="title"
+            style={{ backgroundColor: accent }}
+            className="text-white px-2.5 py-0.5 rounded-full max-w-full min-w-0 inline-flex items-center"
+          >
+            {renderTitleNode('font-bold leading-tight text-white tracking-wide min-w-0', {
+              fontSize: `${Math.max(8, fontSizePt * 0.96)}pt`,
+              fontFamily,
+            })}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {stylePreset === 'filled' && (
+              <span
+                style={{ backgroundColor: accent }}
+                className="w-1.5 h-4 rounded-full shrink-0 select-none"
+              />
+            )}
+            {renderTitleNode('font-bold leading-tight flex-1 min-w-0', {
+              color: accent,
+              fontSize: `${Math.max(8.5, fontSizePt * 1.08)}pt`,
+              fontFamily,
+            })}
+          </div>
         )}
       </div>
       {renderBodyNode('')}
+      {stylePreset === 'double-frame' && borderless && (
+        <div style={{ borderBottom: `3px double ${accent}` }} className="mt-1.5 shrink-0" />
+      )}
     </div>
   );
 };
@@ -830,6 +963,47 @@ export const EquationRenderer: React.FC<{
       </div>
       {numberLabel && <span className="text-xs text-slate-500 ml-2 shrink-0">({numberLabel})</span>}
     </div>
+  );
+};
+
+const EditableTableCell: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+}> = ({ value, onChange }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const suppressSyncRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const isFocused = document.activeElement === el;
+    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+      suppressSyncRef.current = false;
+      return;
+    }
+    suppressSyncRef.current = false;
+    if ((el.textContent ?? '') !== value) {
+      const saved = isFocused ? getCaretCharOffset(el) : null;
+      el.textContent = value;
+      if (isFocused && saved !== null) {
+        setCaretCharOffset(el, saved);
+      }
+    }
+  }, [value]);
+
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onInput={(e) => {
+        suppressSyncRef.current = true;
+        onChange(e.currentTarget.textContent ?? '');
+      }}
+      className="w-full min-h-[1.2em] outline-none bg-transparent cursor-text"
+    />
   );
 };
 
@@ -897,11 +1071,9 @@ export const TableRenderer: React.FC<{
                     }}
                   >
                     {editable && onCellChange ? (
-                      <input
-                        type="text"
+                      <EditableTableCell
                         value={getPlainTextFromRuns(cell.runs)}
-                        onChange={(e) => onCellChange(rIdx, cIdx, e.target.value)}
-                        className="w-full bg-transparent outline-none focus:ring-1 focus:ring-blue-400 rounded px-0.5"
+                        onChange={(val) => onCellChange(rIdx, cIdx, val)}
                       />
                     ) : (
                       <div className="min-h-[1.2em]">{renderRunsInline(cell.runs, zoom)}</div>

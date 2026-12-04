@@ -21,10 +21,7 @@ import {
   computeListMarkersMap,
   resolveHeaderFooterText,
 } from '../../core/editorial/editorialTools';
-import {
-  buildInlineRunCss,
-  replaceRunsPreservingFirstStyle,
-} from '../../core/editorial/formatting';
+import { buildInlineRunCss } from '../../core/editorial/formatting';
 import {
   domToTextRuns,
   getCaretCharOffset,
@@ -91,6 +88,8 @@ export const PageSurface: React.FC<{
     setSelectedBlockId,
     selectedElementIds,
     setSelectedElementIds,
+    editingElementId,
+    setEditingElementId,
     toggleElementSelection,
     activeTool,
     setActiveTool,
@@ -111,7 +110,7 @@ export const PageSurface: React.FC<{
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
-  const [editingElementId, setEditingElementId] = useState<string | null>(null);
+  const [editingCalloutPart, setEditingCalloutPart] = useState<'title' | 'body'>('body');
   const [drawingPoints, setDrawingPoints] = useState<DrawingPoint[] | null>(null);
 
   const section = doc.sections.find((s) => s.id === page.sectionId) ?? doc.sections[0];
@@ -266,6 +265,8 @@ export const PageSurface: React.FC<{
         !(e.shiftKey || e.ctrlKey) &&
         (el.type === 'text' || el.type === 'callout' || el.type === 'shape')
       ) {
+        const targetPart = (e.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
+        setEditingCalloutPart(targetPart);
         setEditingElementId(el.id);
       }
     };
@@ -387,8 +388,8 @@ export const PageSurface: React.FC<{
           wrapMode: 'in-front',
           anchorType: 'page',
           fillColor: '#FFFFFF',
-          strokeColor: '#CBD5E1',
-          strokeWidthPt: 0.8,
+          strokeColor: 'transparent',
+          strokeWidthPt: 0,
           borderRadiusMm: 2,
           textData: {
             runs: [{ text: '' }],
@@ -825,14 +826,18 @@ export const PageSurface: React.FC<{
               interactive={interactive}
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
+              editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
-              onDoubleClick={() => {
-                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
-                else if (el.type === 'table') setActiveModal('table-edit');
+              onDoubleClick={(ev) => {
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') {
+                  const targetPart = (ev.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
+                  setEditingCalloutPart(targetPart);
+                  setEditingElementId(el.id);
+                } else if (el.type === 'table') setActiveModal('table-edit');
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
@@ -1163,14 +1168,18 @@ export const PageSurface: React.FC<{
               interactive={interactive}
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
+              editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
-              onDoubleClick={() => {
-                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
-                else if (el.type === 'table') setActiveModal('table-edit');
+              onDoubleClick={(ev) => {
+                if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') {
+                  const targetPart = (ev.target as HTMLElement | null)?.closest('[data-callout-part="title"]') ? 'title' : 'body';
+                  setEditingCalloutPart(targetPart);
+                  setEditingElementId(el.id);
+                } else if (el.type === 'table') setActiveModal('table-edit');
                 else if (el.type === 'chart') setActiveModal('chart-edit');
                 else if (el.type === 'equation') setActiveModal('equation');
               }}
@@ -1394,6 +1403,7 @@ const FlowSliceNode: React.FC<{
           runs={block.runs}
           stylePreset={block.callout.stylePreset}
           color={block.callout.color}
+          borderless={block.callout.borderless !== false}
           fontSizePt={(block.callout.fontSizePt ?? 10) * zoom}
           fontFamily={block.callout.fontFamily}
           align={block.callout.align}
@@ -1796,12 +1806,13 @@ const CanvasElementNode: React.FC<{
   interactive: boolean;
   selected: boolean;
   editing: boolean;
+  editingCalloutPart: 'title' | 'body' | null;
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onDoubleClick: () => void;
+  onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   onFinishEdit: () => void;
   onUpdateElement: (patch: Partial<CanvasElement>, label?: string) => void;
 }> = ({
@@ -1810,6 +1821,7 @@ const CanvasElementNode: React.FC<{
   interactive,
   selected,
   editing,
+  editingCalloutPart,
   onStartDrag,
   onStartResize,
   onStartRotate,
@@ -1855,7 +1867,7 @@ const CanvasElementNode: React.FC<{
       onDoubleClick={(e) => {
         if (!interactive) return;
         e.stopPropagation();
-        onDoubleClick();
+        onDoubleClick(e);
       }}
       style={{
         left: mmToPx(el.xMm, zoom),
@@ -1976,22 +1988,12 @@ const CanvasElementNode: React.FC<{
               />
             </div>
             {editing ? (
-              <input
+              <EditableRichRuns
+                runs={el.shapeData.labelRuns ?? []}
+                zoom={zoom}
                 autoFocus
-                onPointerDown={(e) => e.stopPropagation()}
-                value={getPlainTextFromRuns(el.shapeData.labelRuns ?? [])}
-                onBlur={onFinishEdit}
-                onChange={(e) =>
-                  onUpdateElement(
-                    {
-                      shapeData: {
-                        ...el.shapeData!,
-                        labelRuns: replaceRunsPreservingFirstStyle(el.shapeData!.labelRuns, e.target.value),
-                      },
-                    },
-                    'Étiquette forme'
-                  )
-                }
+                ariaLabel="Texte dans la forme"
+                placeholder="Écrire…"
                 style={buildInlineRunCss({
                   run: el.shapeData.labelRuns?.[0],
                   zoom,
@@ -1999,7 +2001,19 @@ const CanvasElementNode: React.FC<{
                   defaultFontSizePt: 11,
                   align: 'center',
                 })}
-                className="absolute inset-x-2 text-center bg-white/80 rounded px-1 outline-none"
+                className="absolute inset-x-2 text-center bg-transparent outline-none"
+                onChangeRuns={(nextRuns) =>
+                  onUpdateElement(
+                    {
+                      shapeData: {
+                        ...el.shapeData!,
+                        labelRuns: nextRuns,
+                      },
+                    },
+                    'Étiquette forme'
+                  )
+                }
+                onEscape={onFinishEdit}
               />
             ) : (
               el.shapeData.labelRuns &&
@@ -2067,7 +2081,11 @@ const CanvasElementNode: React.FC<{
             color={el.calloutData.color}
             bgColorOverride={el.fillColor}
             fillOpacity={el.fillOpacity ?? 1}
-            borderless={el.strokeColor === 'transparent' || el.strokeWidthPt === 0}
+            borderless={
+              el.strokeColor === 'transparent' ||
+              el.strokeWidthPt === 0 ||
+              (!el.strokeColor && el.strokeWidthPt === undefined)
+            }
             strokeColor={el.strokeColor}
             strokeWidthPt={el.strokeWidthPt}
             strokeStyle={el.strokeStyle}
@@ -2078,7 +2096,8 @@ const CanvasElementNode: React.FC<{
             lineHeight={el.calloutData.lineHeight}
             zoom={zoom}
             editable={interactive && editing}
-            autoFocusBody={editing}
+            autoFocusTarget={editing ? editingCalloutPart : null}
+            showEmptyHint={interactive && selected}
             onTitleChange={(title) =>
               onUpdateElement(
                 { calloutData: { ...el.calloutData!, title } },
@@ -2277,24 +2296,37 @@ const CanvasElementNode: React.FC<{
                 </button>
               </>
             )}
-            <button
-              type="button"
-              title="Retirer ou remettre le contour"
-              onClick={() => {
-                const noBorder = el.strokeColor === 'transparent' || el.strokeWidthPt === 0;
-                onUpdateElement(
-                  noBorder
-                    ? { strokeColor: el.type === 'shape' ? '#2563EB' : '#CBD5E1', strokeWidthPt: 1 }
-                    : { strokeColor: 'transparent', strokeWidthPt: 0 },
-                  noBorder ? 'Remettre contour' : 'Retirer contour'
-                );
-              }}
-              className={`px-1.5 py-0.5 rounded font-semibold ${
-                el.strokeColor === 'transparent' || el.strokeWidthPt === 0 ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
-              }`}
-            >
-              {el.strokeColor === 'transparent' || el.strokeWidthPt === 0 ? '+Contour' : 'Sans contour'}
-            </button>
+            {(() => {
+              const noBorder =
+                el.strokeColor === 'transparent' ||
+                el.strokeWidthPt === 0 ||
+                (el.type === 'callout' && !el.strokeColor && el.strokeWidthPt === undefined);
+              const nextColor =
+                el.type === 'shape'
+                  ? '#2563EB'
+                  : el.type === 'callout'
+                  ? el.calloutData?.color || '#2563EB'
+                  : '#CBD5E1';
+              return (
+                <button
+                  type="button"
+                  title="Retirer ou remettre le contour"
+                  onClick={() => {
+                    onUpdateElement(
+                      noBorder
+                        ? { strokeColor: nextColor, strokeWidthPt: el.type === 'callout' ? 1.5 : 1 }
+                        : { strokeColor: 'transparent', strokeWidthPt: 0 },
+                      noBorder ? 'Remettre contour' : 'Retirer contour'
+                    );
+                  }}
+                  className={`px-1.5 py-0.5 rounded font-semibold ${
+                    noBorder ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
+                  }`}
+                >
+                  {noBorder ? '+Contour' : 'Sans contour'}
+                </button>
+              );
+            })()}
             <button
               type="button"
               title="Rendre le fond transparent ou opaque"

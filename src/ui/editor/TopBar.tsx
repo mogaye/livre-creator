@@ -19,9 +19,6 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useBookStudio } from '../../state/useBookStudio';
-import { BOOK_TYPE_PROFILES } from '../../core/editorial/bookTypeProfiles';
-import { PROJECT_CATEGORIES } from '../../core/templates/templates';
-import type { ProjectCategory } from '../../core/model/types';
 import { useFullscreen } from '../components/useFullscreen';
 
 export const TopBar: React.FC = () => {
@@ -40,11 +37,6 @@ export const TopBar: React.FC = () => {
     redoLabel,
     setActiveModal,
     showToast,
-    bookProfile,
-    activeRibbonTab,
-    setActiveRibbonTab,
-    setLeftTab,
-    setShowAllTools,
   } = useBookStudio();
 
   const [editingTitle, setEditingTitle] = useState(false);
@@ -134,36 +126,6 @@ export const TopBar: React.FC = () => {
           )}
         </button>
 
-        <select
-          aria-label="Type d'ouvrage et interface"
-          value={doc.category}
-          onChange={(e) => {
-            const nextCat = e.target.value as ProjectCategory;
-            const nextProfile = BOOK_TYPE_PROFILES[nextCat];
-            mutateDoc(
-              (prev) => ({ ...prev, category: nextCat }),
-              `Type d’ouvrage : ${nextProfile.workspaceLabel}`
-            );
-            setShowAllTools(false);
-            setLeftTab(nextProfile.defaultLeftTab);
-            setActiveRibbonTab(
-              nextProfile.ribbonTabs.includes(activeRibbonTab) ? activeRibbonTab : 'accueil'
-            );
-            showToast(`Interface adaptée : ${nextProfile.workspaceLabel}`);
-          }}
-          title={`${bookProfile.workspaceLabel} — ${bookProfile.workspaceSubtitle}`}
-          className="hidden md:inline-block min-w-0 w-auto max-w-[140px] xl:max-w-[175px] 2xl:max-w-[210px] text-[11px] font-medium px-2 py-1 rounded-xl bs-edit-inset text-[var(--bs-text)] outline-none cursor-pointer truncate shrink transition hover:border-blue-500"
-        >
-          {PROJECT_CATEGORIES.map((cat) => (
-            <option
-              key={cat.id}
-              value={cat.id}
-              className="bg-[var(--bs-surface)] text-[var(--bs-text)]"
-            >
-              {BOOK_TYPE_PROFILES[cat.id].workspaceLabel} · {cat.label}
-            </option>
-          ))}
-        </select>
       </div>
 
       {/* Centre : Actions d'édition + Outils éditoriaux */}

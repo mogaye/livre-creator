@@ -59,49 +59,61 @@ export const CALLOUT_STYLE_PRESETS: CalloutStylePresetMeta[] = [
     id: 'header-bar',
     label: 'Bandeau titre coloré',
     shortLabel: 'Bandeau',
-    description: 'En-tête plein format avec titre blanc contrasté et cadre structuré.',
+    description: 'En-tête plein format contrasté sur surface teintée sans contour.',
   },
   {
     id: 'accent-left',
-    label: 'Barre latérale épaisse',
+    label: 'Barre latérale épurée',
     shortLabel: 'Barre G',
-    description: 'Filet vertical marqué à gauche sur fond teinté doux.',
+    description: 'Liseré vertical coloré à gauche sur fond pastel doux.',
   },
   {
     id: 'classic',
-    label: 'Classique filet haut',
-    shortLabel: 'Filet haut',
-    description: 'Ligne d’accent supérieure et contour éditorial léger.',
+    label: 'Liseré supérieur',
+    shortLabel: 'Liseré haut',
+    description: 'Ruban d’accent en tête de carte sur fond teinté léger.',
   },
   {
     id: 'filled',
-    label: 'Fond teinté encadré',
-    shortLabel: 'Teinté',
-    description: 'Carte entièrement teintée avec bordure uniforme arrondie.',
+    label: 'Carte pastel unie',
+    shortLabel: 'Pastel',
+    description: 'Surface entièrement teintée et arrondie, douce à la lecture.',
   },
   {
     id: 'badge',
-    label: 'Carte à étiquette',
-    shortLabel: 'Étiquette',
-    description: 'Fond blanc épuré avec pastille d’identification en en-tête.',
+    label: 'Carte à pastille',
+    shortLabel: 'Pastille',
+    description: 'Fond clair avec ombre légère et étiquette pilule en en-tête.',
   },
   {
     id: 'double-frame',
-    label: 'Cadre académique double',
-    shortLabel: 'Cadre double',
-    description: 'Double filet classique d’édition universitaire et scolaire.',
+    label: 'Éditorial académique',
+    shortLabel: 'Académique',
+    description: 'Composition universitaire à double filet intérieur en tête et pied.',
   },
   {
     id: 'bookmark-tab',
     label: 'Onglet marque-page',
     shortLabel: 'Onglet',
-    description: 'Étiquette angulaire en haut à gauche avec filet de séparation.',
+    description: 'Languette colorée en haut à gauche avec séparateur discret.',
   },
   {
     id: 'dotted-sheet',
-    label: 'Fiche mémo pointillée',
+    label: 'Fiche pointillée mémo',
     shortLabel: 'Fiche mémo',
-    description: 'Bordure pointillée de cahier d’exercices et zone structurée.',
+    description: 'Trame de points légère et séparateur en pointillés façon carnet.',
+  },
+  {
+    id: 'split-pill',
+    label: 'En-tête pilule & carte',
+    shortLabel: 'Pilule',
+    description: 'Bandeau d’en-tête pastel abritant une pilule titre contrastée.',
+  },
+  {
+    id: 'minimal-shadow',
+    label: 'Carte flottante minimaliste',
+    shortLabel: 'Flottante',
+    description: 'Carte blanche aérienne avec ombre douce et repère typographique.',
   },
 ];
 
@@ -1666,6 +1678,77 @@ const VARIANT_MODELS_MAP: Record<CalloutVariant, ModelSpec[]> = {
   ],
 };
 
+const STYLE_FALLBACK_SPECS: Record<
+  CalloutStylePreset,
+  {
+    nameFor: (label: string) => string;
+    descFor: (label: string) => string;
+    titleFor: (label: string) => string;
+    starterFor: (label: string, badge: string) => string;
+  }
+> = {
+  'header-bar': {
+    nameFor: (label) => `Bandeau ${label.toLowerCase()}`,
+    descFor: () => 'En-tête plein format contrasté et corps lisible sans contour.',
+    titleFor: (label) => `${label} — Vue d’ensemble`,
+    starterFor: (label) => `Présentation structurée : ${label.toLowerCase()} à maîtriser dans cette section.`,
+  },
+  'accent-left': {
+    nameFor: () => 'Barre latérale épurée',
+    descFor: () => 'Liseré vertical coloré à gauche sur fond doux sans bordure.',
+    titleFor: (label) => `${label} — Repère`,
+    starterFor: (label) => `Point d’appui : développez ici l’essentiel pour « ${label} ».`,
+  },
+  classic: {
+    nameFor: () => 'Liseré supérieur éditorial',
+    descFor: () => 'Ruban fin en haut de carte pour une mise en page sobre.',
+    titleFor: (label) => `${label} — Essentiel`,
+    starterFor: (label) => `Formulation claire et synthétique liée à « ${label} ».`,
+  },
+  filled: {
+    nameFor: () => 'Carte pastel douce',
+    descFor: () => 'Fond teinté homogène et angles arrondis, agréable à l’œil.',
+    titleFor: (label) => `${label} — Focus`,
+    starterFor: (label) => `Mise en valeur douce : idées clés de « ${label} ».`,
+  },
+  badge: {
+    nameFor: () => 'Carte à pastille',
+    descFor: () => 'Carte claire avec ombre légère et pastille d’identification.',
+    titleFor: (label) => `${label} — Point clé`,
+    starterFor: (label) => `Repère immédiat : résumez l’idée maîtresse de « ${label} ».`,
+  },
+  'double-frame': {
+    nameFor: () => 'Style académique structuré',
+    descFor: () => 'Filets éditoriaux en tête et pied pour manuels et précis.',
+    titleFor: (label) => `${label} — Référence`,
+    starterFor: (label) => `Énoncé rigoureux et conditions d’application pour « ${label} ».`,
+  },
+  'bookmark-tab': {
+    nameFor: () => 'Onglet marque-page',
+    descFor: () => 'Languette supérieure compacte idéale en marge ou fin de page.',
+    titleFor: (label) => `${label} — En bref`,
+    starterFor: (label) => `L’information directe à retrouver en un coup d’œil (${label.toLowerCase()}).`,
+  },
+  'dotted-sheet': {
+    nameFor: () => 'Fiche mémo pointillée',
+    descFor: () => 'Fond à micro-trame de points et ligne pointillée façon carnet.',
+    titleFor: (label) => `${label} — Fiche mémo`,
+    starterFor: (label) => `• Point 1 à noter\n• Point 2 à vérifier (${label.toLowerCase()})`,
+  },
+  'split-pill': {
+    nameFor: () => 'En-tête pilule & carte',
+    descFor: () => 'Bandeau supérieur pastel avec pastille titre colorée et ombre douce.',
+    titleFor: (label) => `${label} — Synthèse active`,
+    starterFor: (label) => `Structure en deux temps : constat puis mise en pratique (${label.toLowerCase()}).`,
+  },
+  'minimal-shadow': {
+    nameFor: () => 'Carte flottante minimaliste',
+    descFor: () => 'Carte blanche moderne avec élévation légère et typographie aérée.',
+    titleFor: (label) => `${label} — Édition épurée`,
+    starterFor: (label) => `Présentation moderne et aérée sans aucun contour pour « ${label} ».`,
+  },
+};
+
 export function getVariantCategory(variant: CalloutVariant): DidacticCategoryId {
   return CALLOUT_PRESETS[variant]?.category ?? 'reperes';
 }
@@ -1677,7 +1760,25 @@ export function getModelsForCalloutVariant(
   const specs = VARIANT_MODELS_MAP[variant] ?? VARIANT_MODELS_MAP.retenir;
   const preset = CALLOUT_PRESETS[variant] ?? CALLOUT_PRESETS.retenir;
   const baseLabel = customBaseLabel?.trim();
-  return specs.map((spec, idx) => ({
+  const effectiveLabel = baseLabel || preset.label;
+
+  const usedStyles = new Set<CalloutStylePreset>(specs.map((s) => s.stylePreset));
+  const missingPresets = CALLOUT_STYLE_PRESETS.map((p) => p.id).filter((id) => !usedStyles.has(id));
+
+  const extraSpecs: ModelSpec[] = missingPresets.map((styleId) => {
+    const tpl = STYLE_FALLBACK_SPECS[styleId];
+    return {
+      name: tpl.nameFor(effectiveLabel),
+      description: tpl.descFor(effectiveLabel),
+      stylePreset: styleId,
+      title: tpl.titleFor(effectiveLabel),
+      starterText: tpl.starterFor(effectiveLabel, preset.badge),
+    };
+  });
+
+  const combined = [...specs, ...extraSpecs].slice(0, 10);
+
+  return combined.map((spec, idx) => ({
     id: `${variant}__${spec.stylePreset}__${idx + 1}`,
     name: spec.name,
     description: spec.description,
