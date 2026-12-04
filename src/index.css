@@ -554,6 +554,43 @@ body,
   font-style: italic;
 }
 
+@keyframes bsMarqueeLeft {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes bsMarqueeRight {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.bs-marquee-mask {
+  mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%);
+}
+
+.bs-marquee-track-left {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: bsMarqueeLeft 1100s linear infinite;
+}
+
+.bs-marquee-track-right {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: bsMarqueeRight 410s linear infinite;
+}
+
 /* Impression native professionnelle */
 @media print {
   body,

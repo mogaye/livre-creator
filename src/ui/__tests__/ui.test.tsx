@@ -11,6 +11,18 @@ async function flush() {
   });
 }
 
+async function openModelsSection(container: HTMLElement) {
+  const modelsBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+    (b) => b.textContent?.trim() === 'Modèles'
+  );
+  expect(modelsBtn).toBeDefined();
+  await act(async () => {
+    modelsBtn!.click();
+  });
+  await flush();
+  return modelsBtn!;
+}
+
 describe('BookStudio UI End-to-End Smoke Tests', () => {
   it('renders Dashboard with no pre-created books, opens Modèle 1 into 5-zone editor, switches ribbon tabs and opens Cover Studio', async () => {
     const container = document.createElement('div');
@@ -24,16 +36,44 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     expect(container.textContent).toContain('BookStudio');
     expect(container.textContent).toContain('Démarrer une création');
-    expect(container.textContent).toContain('Modèles de manuel scolaire');
-    expect(container.textContent).toContain('Nouveau livre');
+    expect(container.textContent).toContain('Importer fichier');
+    expect(container.textContent).not.toContain('Document vierge');
+    expect(container.textContent).not.toContain('Bibliothèque :');
+    // Les modèles ne doivent pas apparaître avant de cliquer sur le bouton Modèles
+    expect(container.textContent).not.toContain('Modèles de manuel scolaire');
+    expect(container.textContent).not.toContain('Modèle 1');
+    expect(container.textContent).toContain('500 types de livres');
+    expect(container.textContent).toContain('Roman classique');
     expect(container.textContent).toContain('Manuel scolaire');
+    expect(container.textContent).toContain('Livre augmenté avec QR codes');
     expect(container.textContent).toContain('Aucun ouvrage dans cette vue');
+    const marqueeCatalog = container.querySelector('[aria-label="Liste défilante horizontale des 500 types de livres"]');
+    expect(marqueeCatalog).not.toBeNull();
+    expect(marqueeCatalog!.className).toContain('pointer-events-none');
+    expect(marqueeCatalog!.className).not.toContain('bs-home-inset');
+    expect(marqueeCatalog!.querySelectorAll('button').length).toBe(0);
+    expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-left').length).toBe(1);
+    expect(marqueeCatalog!.querySelectorAll('.bs-marquee-track-right').length).toBe(0);
+    const bookTypeItems = marqueeCatalog!.querySelectorAll('[data-book-type-item="true"]');
+    expect(bookTypeItems.length).toBe(500);
+    expect(bookTypeItems[0].className).not.toContain('bs-home-card');
+    expect(bookTypeItems[0].querySelector('svg')).not.toBeNull();
+    expect(bookTypeItems[499].querySelector('svg')).not.toBeNull();
+    const firstThreeLabels = Array.from(bookTypeItems)
+      .slice(0, 3)
+      .map((el) => el.textContent?.trim());
+    expect(firstThreeLabels).not.toEqual(['Roman classique', 'Roman contemporain', 'Roman historique']);
     expect(container.textContent).not.toContain('Mathématiques');
     expect(container.textContent).not.toContain('Les Heures Silencieuses');
+    expect(container.querySelector('button[aria-label="Vue liste"]')?.className).toContain('text-blue-600');
+    expect(container.querySelector('.bs-home-canvas')).not.toBeNull();
+
+    // Cliquer sur le bouton Modèles fait apparaître les 10 modèles de manuel scolaire
+    await openModelsSection(container);
+    expect(container.textContent).toContain('Modèles de manuel scolaire');
     for (let i = 1; i <= 10; i++) {
       expect(container.textContent).toContain(`Modèle ${i}`);
     }
-    expect(container.querySelector('.bs-home-canvas')).not.toBeNull();
 
     // Ouvrir le Modèle 1 depuis les modèles de manuel scolaire
     const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -422,6 +462,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
+    await openModelsSection(container);
     const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
     );
@@ -499,6 +540,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
+    await openModelsSection(container);
     const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
     );
@@ -592,13 +634,31 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    // Créer un nouveau livre vierge (sans zone de texte pré-existante)
-    const blankBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    // Créer un nouveau livre vierge (via Nouveau projet -> Document vierge)
+    const newProjBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Nouveau projet')
+    );
+    expect(newProjBtn).toBeDefined();
+    await act(async () => {
+      newProjBtn!.click();
+    });
+    await flush();
+
+    const blankTabBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Document vierge')
     );
-    expect(blankBtn).toBeDefined();
+    expect(blankTabBtn).toBeDefined();
     await act(async () => {
-      blankBtn!.click();
+      blankTabBtn!.click();
+    });
+    await flush();
+
+    const createBlankBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Créer le document vierge')
+    );
+    expect(createBlankBtn).toBeDefined();
+    await act(async () => {
+      createBlankBtn!.click();
     });
     await flush();
 
@@ -683,6 +743,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     };
 
     // 1) Livre modèle avec éléments positionnés (Modèle 1) : A4 -> POCHE
+    await openModelsSection(container);
     const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
     );
@@ -865,6 +926,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }));
     };
 
+    await openModelsSection(container);
     const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
     );

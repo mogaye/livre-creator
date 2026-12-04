@@ -1,37 +1,96 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Archive,
   ArrowRight,
+  Atom,
+  Award,
+  BarChart3,
+  BookHeart,
+  BookMarked,
   BookOpen,
+  Briefcase,
+  Calculator,
+  Camera,
+  Clapperboard,
+  Clock,
+  Code2,
+  Compass,
   Copy,
+  Cpu,
+  Dumbbell,
   Edit3,
-  FilePlus2,
+  Feather,
   FileText,
+  Flame,
+  FlaskConical,
   FolderOpen,
+  Gamepad2,
+  Gavel,
+  Globe,
   GraduationCap,
   Grid,
+  Hammer,
+  Headphones,
   Heart,
+  HeartHandshake,
+  HeartPulse,
+  History,
+  Home,
+  Image,
+  Landmark,
+  Languages,
   Layers,
+  Library,
+  Lightbulb,
   List,
+  type LucideIcon,
+  Map,
   Maximize,
+  Mic,
+  Microscope,
   Minimize,
   Moon,
   MoreHorizontal,
+  Mountain,
+  Music,
   Newspaper,
   NotebookPen,
+  Palette,
+  PenTool,
+  Plane,
   Play,
   Plus,
+  Puzzle,
+  QrCode,
+  Quote,
+  Scale,
+  ScrollText,
   Search,
+  Shapes,
   Share2,
+  Shield,
+  Smile,
   Sparkles,
   Star,
+  Stethoscope,
   Sun,
+  Target,
   Trash2,
+  TrendingUp,
+  Trophy,
   Upload,
+  Users,
+  Utensils,
+  Wrench,
   X,
 } from 'lucide-react';
 import type { BookDocument, ProjectCategory, ProjectStatus } from '../../core/model/types';
-import { createPureBlankDocument } from '../../core/model/defaults';
+import {
+  BOOK_TYPES_CATALOG,
+  type BookTypeCatalogEntry,
+  type BookTypeIconKey,
+} from '../../core/editorial/bookTypesCatalog';
 import { PAGE_FORMATS } from '../../core/layout/units';
 import { paginateDocument } from '../../core/layout/paginator';
 import { importFileToDocument } from '../../core/import/documentImporter';
@@ -44,6 +103,75 @@ import { PROJECT_CATEGORIES, PROJECT_TEMPLATES, TEXTBOOK_MODEL_SPECS } from '../
 import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
+
+const BOOK_TYPE_ICON_MAP: Record<BookTypeIconKey, LucideIcon> = {
+  Activity,
+  Atom,
+  Award,
+  BarChart3,
+  BookHeart,
+  BookMarked,
+  BookOpen,
+  Briefcase,
+  Calculator,
+  Camera,
+  Clapperboard,
+  Clock,
+  Code2,
+  Compass,
+  Cpu,
+  Dumbbell,
+  Feather,
+  FileText,
+  Flame,
+  FlaskConical,
+  Gamepad2,
+  Gavel,
+  Globe,
+  GraduationCap,
+  Hammer,
+  Headphones,
+  Heart,
+  HeartHandshake,
+  HeartPulse,
+  History,
+  Home,
+  Image,
+  Landmark,
+  Languages,
+  Layers,
+  Library,
+  Lightbulb,
+  Map,
+  Mic,
+  Microscope,
+  Mountain,
+  Music,
+  Newspaper,
+  NotebookPen,
+  Palette,
+  PenTool,
+  Plane,
+  Puzzle,
+  QrCode,
+  Quote,
+  Scale,
+  ScrollText,
+  Search,
+  Shapes,
+  Shield,
+  Smile,
+  Sparkles,
+  Star,
+  Stethoscope,
+  Sun,
+  Target,
+  TrendingUp,
+  Trophy,
+  Users,
+  Utensils,
+  Wrench,
+};
 
 const STATUS_META: Record<ProjectStatus, { label: string; textCls: string }> = {
   draft: {
@@ -74,7 +202,6 @@ export const Dashboard: React.FC = () => {
   const {
     projects,
     storageInfo,
-    libraryAssets,
     preferences,
     updatePreferences,
     openProject,
@@ -93,11 +220,12 @@ export const Dashboard: React.FC = () => {
   } = useBookStudio();
 
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showModels, setShowModels] = useState(false);
   const [initialCategory, setInitialCategory] = useState<ProjectCategory | 'all'>('all');
   const [filterTab, setFilterTab] = useState<'all' | 'unfinished' | 'recent' | 'favorites' | 'shared' | 'archived'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'type'>('date');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -196,82 +324,17 @@ export const Dashboard: React.FC = () => {
     setRenamingId(null);
   };
 
-  const creationTiles = [
-    {
-      label: 'Nouveau livre',
-      sub: 'Roman / Essai',
-      icon: BookOpen,
-      tileGrad: 'from-blue-500 to-blue-600',
-      onClick: () => {
-        setInitialCategory('litterature');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Manuel scolaire',
-      sub: '10 modèles structurés',
-      icon: GraduationCap,
-      tileGrad: 'from-violet-500 to-indigo-600',
-      onClick: () => {
-        setInitialCategory('livres-scolaires');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Cahier d’exercices',
-      sub: 'Fiches & activités',
-      icon: NotebookPen,
-      tileGrad: 'from-amber-500 to-orange-500',
-      onClick: () => {
-        setInitialCategory('cahiers-exercices');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Magazine',
-      sub: '2 colonnes éditorial',
-      icon: Newspaper,
-      tileGrad: 'from-rose-500 to-red-600',
-      onClick: () => {
-        setInitialCategory('magazines');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Guide pratique',
-      sub: 'Pas-à-pas structuré',
-      icon: Sparkles,
-      tileGrad: 'from-emerald-500 to-teal-600',
-      onClick: () => {
-        setInitialCategory('guides-pratiques');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Catalogue',
-      sub: 'Fiches & tableaux',
-      icon: Layers,
-      tileGrad: 'from-fuchsia-500 to-purple-600',
-      onClick: () => {
-        setInitialCategory('catalogues');
-        setShowNewModal(true);
-      },
-    },
-    {
-      label: 'Document vierge',
-      sub: 'Feuille blanche pure',
-      icon: FilePlus2,
-      tileGrad: 'from-slate-600 to-slate-800',
-      onClick: () => void createNewProject(createPureBlankDocument('Document vierge')),
-    },
-    {
-      label: 'Importer fichier',
-      sub: 'DOCX, PDF, TXT, CSV',
-      icon: Upload,
-      tileGrad: 'from-sky-500 to-blue-600',
-      onClick: () => fileInputRef.current?.click(),
-    },
-  ];
+  const shuffledBookTypes = useMemo<BookTypeCatalogEntry[]>(() => {
+    const arr = [...BOOK_TYPES_CATALOG];
+    // Mélange déterministe (Fisher-Yates) pour varier les genres, icônes et couleurs dès l'affichage
+    let seed = 20261204;
+    for (let i = arr.length - 1; i > 0; i--) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const j = seed % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }, []);
 
   const storagePct = Math.min(100, Math.max(2, (storageInfo.usedBytes / Math.max(1, storageInfo.quotaBytes)) * 100));
 
@@ -458,62 +521,99 @@ export const Dashboard: React.FC = () => {
           </section>
         )}
 
-        {/* Démarrer une création : Grille 4×2 avec tuiles d'icônes colorées en relief 3D */}
-        <section className="max-w-5xl mx-auto space-y-4">
+        {/* Démarrer une création : Défilement horizontal continu et non cliquable des 500 types de livres */}
+        <section className="max-w-5xl mx-auto space-y-3.5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg sm:text-xl font-bold tracking-tight">Démarrer une création</h2>
               <p className="text-xs text-[var(--bs-muted)] mt-0.5">
-                Choisissez un format d’ouvrage prêt à composer ou partez d’une page blanche.
+                {BOOK_TYPES_CATALOG.length} types de livres pris en charge dans votre studio éditorial.
               </p>
             </div>
-            <div className="px-3.5 py-1.5 rounded-2xl bs-home-card text-xs font-medium text-[var(--bs-muted)] font-editorial-mono">
-              Bibliothèque personnelle : {libraryAssets.length} élément(s)
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowModels((v) => !v)}
+                aria-expanded={showModels}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                  showModels ? 'bs-home-primary' : 'bs-home-btn'
+                }`}
+              >
+                <Layers className={`w-3.5 h-3.5 ${showModels ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
+                Modèles
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5 text-blue-600" />
+                Importer fichier
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {creationTiles.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  className="group text-left px-4 py-3.5 rounded-2xl bs-home-card bs-home-card-hover flex items-center gap-3.5"
+          <div
+            aria-label="Liste défilante horizontale des 500 types de livres"
+            className="py-4 overflow-hidden bs-marquee-mask pointer-events-none select-none"
+          >
+            <div className="bs-marquee-track-left">
+              {[0, 1].map((pass) => (
+                <div
+                  key={pass}
+                  aria-hidden={pass === 1 ? true : undefined}
+                  className="flex items-center gap-5 pr-5 shrink-0"
                 >
-                  <span
-                    className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${item.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold leading-snug truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                      {item.label}
-                    </div>
-                    <div className="text-xs text-[var(--bs-muted)] truncate mt-0.5">{item.sub}</div>
-                  </div>
-                </button>
-              );
-            })}
+                  {shuffledBookTypes.map((entry) => {
+                    const Icon = BOOK_TYPE_ICON_MAP[entry.iconKey] ?? BookOpen;
+                    return (
+                      <div
+                        key={`${pass}-${entry.id}`}
+                        data-book-type-item={pass === 0 ? 'true' : undefined}
+                        className="flex items-center gap-2.5 shrink-0"
+                      >
+                        <span
+                          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <span className="text-xs font-bold whitespace-nowrap">{entry.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* Modèles de manuel scolaire (10 modèles pleine page) */}
-        <section className="max-w-5xl mx-auto space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight">Modèles de manuel scolaire</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setInitialCategory('all');
-                setShowNewModal(true);
-              }}
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              Explorer les 12 catégories <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        {/* Modèles de manuel scolaire (10 modèles pleine page — affichés uniquement sur clic du bouton Modèles) */}
+        {showModels && (
+          <section className="max-w-5xl mx-auto space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight">Modèles de manuel scolaire</h2>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInitialCategory('all');
+                    setShowNewModal(true);
+                  }}
+                  className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  Explorer les 12 catégories <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowModels(false)}
+                  aria-label="Masquer les modèles"
+                  title="Masquer les modèles"
+                  className="p-1.5 rounded-xl bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
             {PROJECT_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => {
@@ -616,6 +716,7 @@ export const Dashboard: React.FC = () => {
             })}
           </div>
         </section>
+        )}
 
         {/* Mes Projets & Stockage */}
         <section className="max-w-5xl mx-auto space-y-4 pb-6">
@@ -1008,40 +1109,68 @@ export const Dashboard: React.FC = () => {
                         <td className="py-3 px-4 text-[var(--bs-muted)] font-editorial-mono">
                           {new Date(p.updatedAt).toLocaleDateString('fr-FR')}
                         </td>
-                        <td className="py-3 px-4 text-right space-x-2.5 whitespace-nowrap">
-                          <button type="button" onClick={() => openProject(p)} className="text-blue-600 font-semibold hover:underline">
-                            Ouvrir
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRenamingId(p.id);
-                              setRenameValue(p.title);
-                            }}
-                            className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
-                          >
-                            Renommer
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void toggleProjectShared(p.id)}
-                            className={p.isShared ? 'text-blue-600 font-semibold hover:underline' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'}
-                          >
-                            {p.isShared ? 'Privé' : 'Partager'}
-                          </button>
-                          <button type="button" onClick={() => void duplicateProject(p)} className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]">
-                            Dupliquer
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void updateProjectStatus(p.id, p.status === 'archived' ? 'draft' : 'archived')}
-                            className="text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
-                          >
-                            {p.status === 'archived' ? 'Restaurer' : 'Archiver'}
-                          </button>
-                          <button type="button" onClick={() => void removeProject(p.id)} className="text-rose-600 hover:underline">
-                            Supprimer
-                          </button>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openProject(p)}
+                              title={`Ouvrir « ${p.title} »`}
+                              aria-label={`Ouvrir ${p.title}`}
+                              className="w-7 h-7 rounded-lg bs-home-btn text-blue-600 dark:text-blue-400 inline-flex items-center justify-center"
+                            >
+                              <FolderOpen className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingId(p.id);
+                                setRenameValue(p.title);
+                              }}
+                              title={`Renommer « ${p.title} »`}
+                              aria-label={`Renommer ${p.title}`}
+                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void toggleProjectShared(p.id)}
+                              title={p.isShared ? `Retirer « ${p.title} » du partage` : `Partager « ${p.title} »`}
+                              aria-label={p.isShared ? `Retirer ${p.title} du partage` : `Partager ${p.title}`}
+                              className={`w-7 h-7 rounded-lg bs-home-btn inline-flex items-center justify-center ${
+                                p.isShared ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                              }`}
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void duplicateProject(p)}
+                              title={`Dupliquer « ${p.title} »`}
+                              aria-label={`Dupliquer ${p.title}`}
+                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void updateProjectStatus(p.id, p.status === 'archived' ? 'draft' : 'archived')}
+                              title={p.status === 'archived' ? `Restaurer « ${p.title} »` : `Archiver « ${p.title} »`}
+                              aria-label={p.status === 'archived' ? `Restaurer ${p.title}` : `Archiver ${p.title}`}
+                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void removeProject(p.id)}
+                              title={`Supprimer « ${p.title} »`}
+                              aria-label={`Supprimer ${p.title}`}
+                              className="w-7 h-7 rounded-lg bs-home-btn text-rose-600 hover:bg-rose-500/10 inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
