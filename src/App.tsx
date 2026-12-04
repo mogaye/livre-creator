@@ -3,7 +3,6 @@ import { PanelLeft, PanelRight } from 'lucide-react';
 import { BookStudioProvider, useBookStudio } from './state/useBookStudio';
 import { Dashboard } from './ui/dashboard/Dashboard';
 import { TopBar } from './ui/editor/TopBar';
-import { Ribbon } from './ui/editor/Ribbon';
 import { CollapsedLeftRail, LeftSidebar } from './ui/editor/LeftSidebar';
 import { PageViewport } from './ui/editor/PageViewport';
 import { CollapsedRightRail, RightInspector } from './ui/editor/RightInspector';
@@ -79,7 +78,6 @@ const BookStudioShell: React.FC = () => {
       ) : (
         <div className="h-screen w-screen flex flex-col overflow-hidden bs-edit-shell">
           <TopBar />
-          <Ribbon />
 
           {/* Raccourcis panneaux mobiles */}
           <div className="no-print md:hidden flex items-center justify-between px-3 py-1.5 border-b bs-edit-bar text-xs">

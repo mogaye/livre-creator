@@ -56,9 +56,9 @@ export const Ribbon: React.FC = () => {
 
   if (ribbonCollapsed) {
     return (
-      <div className="no-print h-6 border-b bs-edit-bar px-4 flex items-center justify-between text-[11px] select-none shrink-0">
-        <span className="text-[var(--bs-muted)]">Barre d’onglets masquée (Mode Focus)</span>
+      <nav className="contents">
         <button
+          type="button"
           onClick={() => {
             if (isFocusMode) {
               toggleFocusMode();
@@ -66,40 +66,38 @@ export const Ribbon: React.FC = () => {
               setRibbonCollapsed(false);
             }
           }}
-          className="text-blue-600 font-semibold hover:underline"
+          className="px-1.5 py-0.5 text-[10.5px] text-blue-600 font-semibold rounded hover:bg-white/65 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
         >
           Afficher les onglets
         </button>
-      </div>
+      </nav>
     );
   }
 
   return (
-    <nav className="no-print h-9 border-b bs-edit-bar px-3 flex items-center justify-between gap-2 select-none shrink-0 overflow-hidden">
-      <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto bs-no-scrollbar py-0.5">
-        {visibleTabs.map((tab) => {
-          const active = activeRibbonTab === tab.id && isToolsDrawerOpen;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleTabClick(tab.id)}
-              title={
-                active
-                  ? `Replier les composants « ${tab.label} »`
-                  : `Ouvrir les composants « ${tab.label} » sur le côté`
-              }
-              className={`px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap rounded-xl transition shrink-0 ${
-                active
-                  ? 'bs-edit-primary'
-                  : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-white/65 dark:hover:bg-white/10'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+    <nav className="contents">
+      {visibleTabs.map((tab) => {
+        const active = activeRibbonTab === tab.id && isToolsDrawerOpen;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => handleTabClick(tab.id)}
+            title={
+              active
+                ? `Replier les composants « ${tab.label} »`
+                : `Ouvrir les composants « ${tab.label} » sur le côté`
+            }
+            className={`px-[3px] py-0.5 text-[10.5px] font-semibold leading-tight whitespace-nowrap rounded transition shrink-0 ${
+              active
+                ? 'bs-edit-primary'
+                : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-white/65 dark:hover:bg-white/10'
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
     </nav>
   );
 };

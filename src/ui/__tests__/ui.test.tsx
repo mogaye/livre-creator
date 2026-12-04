@@ -53,16 +53,34 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
 
-    // Vérifier que les bandes/boutons supprimés ne sont plus dans le header, le ruban ni en pied de page
+    // Vérifier une seule barre unifiée en haut (header contient nav), Couverture collé à Exportation puis Coller texte, et petites icônes au bord
     expect(container.querySelector('main footer')).toBeNull();
     const header = container.querySelector('header');
     expect(header).not.toBeNull();
+    expect(header!.className).toContain('h-9');
+    expect(header!.className).not.toContain('flex-wrap');
     expect(header!.querySelector('select[aria-label="Type d\'ouvrage et interface"]')).toBeNull();
     expect(header!.textContent).not.toContain('Zone de texte');
     expect(header!.textContent).not.toContain('Assistant IA');
     expect(header!.textContent).not.toContain('Prépresse');
     expect(header!.textContent).not.toContain('Aperçu');
     expect(header!.textContent).not.toContain('Double page');
+
+    const initialNav = header!.querySelector('nav');
+    expect(initialNav).not.toBeNull();
+    expect(header!.contains(initialNav)).toBe(true);
+    const headerButtons = Array.from(header!.querySelectorAll<HTMLButtonElement>('button')).map(
+      (b) => b.textContent?.trim() || b.getAttribute('aria-label') || ''
+    );
+    const expIdx = headerButtons.indexOf('Exportation');
+    const covIdx = headerButtons.indexOf('Couverture');
+    const pasteIdx = headerButtons.indexOf('Coller texte');
+    expect(expIdx).toBeGreaterThan(-1);
+    expect(covIdx).toBe(expIdx + 1);
+    expect(pasteIdx).toBe(covIdx + 1);
+    expect(header!.querySelector('button[aria-label="Exporter"]')).not.toBeNull();
+    expect(header!.querySelector('button[aria-label="Annuler"]')).not.toBeNull();
+    expect(header!.querySelector('button[title="Paramètres et préférences"]')).not.toBeNull();
 
     const switchCategoryViaPrefs = async (cat: string) => {
       const prefsBtn = container.querySelector<HTMLButtonElement>('button[title="Paramètres et préférences"]');

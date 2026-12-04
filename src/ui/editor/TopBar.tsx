@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
+import { Ribbon } from './Ribbon';
 
 export const TopBar: React.FC = () => {
   const {
@@ -57,19 +58,23 @@ export const TopBar: React.FC = () => {
     }
   };
 
+  const unresolvedComments = doc.comments.filter((c) => !c.resolved).length;
+
   return (
-    <header className="no-print h-12 border-b bs-edit-bar px-3 flex items-center justify-between gap-2 select-none shrink-0 overflow-hidden">
-      {/* Gauche : Retour + Logo + Titre + Sauvegarde + Type d'ouvrage */}
-      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+    <header className="no-print h-9 border-b bs-edit-bar px-1 flex items-center gap-1 select-none shrink-0">
+      {/* Bord gauche : Retour + Logo + Titre + statut discret */}
+      <div className="flex items-center gap-0.5 shrink-0">
         <button
+          type="button"
           onClick={() => void returnToDashboard()}
           title="Retour au tableau de bord (sauvegarde automatique conservée)"
-          className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0"
+          aria-label="Retour au tableau de bord"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-7 h-7 rounded-xl bs-edit-primary font-bold text-xs flex items-center justify-center shrink-0">
+        <div className="w-5 h-5 rounded bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
           B
         </div>
 
@@ -86,16 +91,17 @@ export const TopBar: React.FC = () => {
                 setEditingTitle(false);
               }
             }}
-            className="px-2.5 py-1 text-xs font-semibold rounded-xl bs-edit-inset border-blue-500 outline-none min-w-[90px] max-w-[180px]"
+            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bs-edit-inset border-blue-500 outline-none min-w-[80px] max-w-[140px]"
           />
         ) : (
           <button
+            type="button"
             onClick={() => {
               setTitleDraft(doc.title);
               setEditingTitle(true);
             }}
             title={`${doc.title} — Cliquer pour renommer`}
-            className="text-xs sm:text-sm font-semibold truncate min-w-0 max-w-[150px] xl:max-w-[200px] 2xl:max-w-[240px] hover:text-blue-600 px-2 py-1 rounded-xl hover:bg-white/60 dark:hover:bg-white/10 transition shrink"
+            className="text-[11px] font-semibold whitespace-nowrap max-w-[125px] truncate hover:text-blue-600 px-1 py-0.5 rounded hover:bg-white/60 dark:hover:bg-white/10 transition shrink-0"
           >
             {doc.title}
           </button>
@@ -105,94 +111,99 @@ export const TopBar: React.FC = () => {
           type="button"
           onClick={() => void saveNow()}
           title={
-            lastSavedAt
-              ? `Sauvegarde auto à ${new Date(lastSavedAt).toLocaleTimeString('fr-FR')} — cliquer pour sauvegarder maintenant`
-              : 'Sauvegarde automatique active — cliquer pour enregistrer maintenant'
+            autoSaveStatus === 'saving'
+              ? 'Sauvegarde en cours…'
+              : autoSaveStatus === 'dirty'
+              ? 'Modifications non enregistrées — cliquer pour sauvegarder'
+              : lastSavedAt
+              ? `Enregistré à ${new Date(lastSavedAt).toLocaleTimeString('fr-FR')} — cliquer pour sauvegarder`
+              : 'Enregistré — cliquer pour sauvegarder'
           }
-          className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--bs-muted)] px-2 py-1 rounded-full bs-edit-inset hover:text-[var(--bs-text)] whitespace-nowrap shrink-0 transition"
+          aria-label="État de la sauvegarde"
+          className="w-4 h-4 rounded flex items-center justify-center hover:bg-white/60 dark:hover:bg-white/10 shrink-0 transition"
         >
           {autoSaveStatus === 'saving' ? (
-            <>
-              <Loader2 className="w-3 h-3 animate-spin text-blue-600" /> Sauvegarde…
-            </>
+            <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
           ) : autoSaveStatus === 'dirty' ? (
-            <>
-              <Clock className="w-3 h-3 text-amber-500" /> Auto-save
-            </>
+            <Clock className="w-3 h-3 text-amber-500" />
           ) : (
-            <>
-              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Enregistré
-            </>
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
           )}
         </button>
-
       </div>
 
-      {/* Centre : Actions d'édition + Outils éditoriaux */}
-      <div className="flex items-center gap-1 shrink-0">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset shrink-0">
+      {/* Une seule ligne : Onglets du ruban + Couverture collé à Exportation + Coller texte */}
+      <div className="min-w-0 flex-1 flex items-center">
+        <div className="max-w-full flex items-center gap-0.5 overflow-x-auto bs-no-scrollbar">
+          <Ribbon />
+
           <button
-            onClick={() => void saveNow()}
-            title="Enregistrer maintenant (Ctrl+S)"
-            className="p-1.5 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+            type="button"
+            onClick={() => setActiveModal('cover-studio')}
+            title="Studio de couverture (1re, dos, 4e, ISBN)"
+            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-semibold leading-tight bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
           >
-            <Save className="w-3.5 h-3.5" />
+            <LayoutTemplate className="w-3 h-3 shrink-0" />
+            <span>Couverture</span>
           </button>
+
           <button
-            onClick={undo}
-            disabled={!canUndo}
-            title={undoLabel ? `Annuler : ${undoLabel} (Ctrl+Z)` : 'Annuler (Ctrl+Z)'}
-            className="p-1.5 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 disabled:opacity-30 transition"
+            type="button"
+            onClick={() => setActiveModal('paste-book')}
+            title={
+              doc.category === 'litterature'
+                ? 'Coller un texte dans le roman (gras, italique, souligné, retours à la ligne)'
+                : 'Coller un texte directement dans le livre (gras, italique, souligné, retours à la ligne)'
+            }
+            aria-label="Coller un texte dans le livre"
+            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-semibold leading-tight bs-edit-btn text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0"
           >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={redo}
-            disabled={!canRedo}
-            title={redoLabel ? `Rétablir : ${redoLabel} (Ctrl+Y)` : 'Rétablir (Ctrl+Y)'}
-            className="p-1.5 rounded-lg hover:bg-white/80 dark:hover:bg-white/10 disabled:opacity-30 transition"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setActiveModal('history')}
-            title="Historique des modifications et versions"
-            className="hidden md:flex items-center gap-1 px-1.5 py-1 rounded-lg text-xs font-medium hover:bg-white/80 dark:hover:bg-white/10 whitespace-nowrap shrink-0 transition"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span className="hidden min-[1680px]:inline">Historique</span>
+            <ClipboardPaste className="w-3 h-3 shrink-0" />
+            <span>{doc.category === 'litterature' ? 'Coller roman' : 'Coller texte'}</span>
           </button>
         </div>
-
-        <button
-          onClick={() => setActiveModal('cover-studio')}
-          title="Studio de couverture (1re, dos, 4e, ISBN)"
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0"
-        >
-          <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden lg:inline">Couverture</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveModal('paste-book')}
-          title={
-            doc.category === 'litterature'
-              ? 'Coller un texte dans le roman (gras, italique, souligné, retours à la ligne)'
-              : 'Coller un texte directement dans le livre (gras, italique, souligné, retours à la ligne)'
-          }
-          aria-label="Coller un texte dans le livre"
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold bs-edit-btn text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0"
-        >
-          <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden lg:inline">
-            {doc.category === 'litterature' ? 'Coller roman' : 'Coller texte'}
-          </span>
-        </button>
       </div>
 
-      {/* Droite : Plein écran, Présentation, Notes, Imprimer, Export, Paramètres */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* Bord droit : Petites icônes visibles collées au bord */}
+      <div className="flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => void saveNow()}
+          title="Enregistrer maintenant (Ctrl+S)"
+          aria-label="Enregistrer maintenant"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+        >
+          <Save className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={undo}
+          disabled={!canUndo}
+          title={undoLabel ? `Annuler : ${undoLabel} (Ctrl+Z)` : 'Annuler (Ctrl+Z)'}
+          aria-label="Annuler"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={redo}
+          disabled={!canRedo}
+          title={redoLabel ? `Rétablir : ${redoLabel} (Ctrl+Y)` : 'Rétablir (Ctrl+Y)'}
+          aria-label="Rétablir"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+        >
+          <Redo2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveModal('history')}
+          title="Historique des modifications et versions"
+          aria-label="Historique des modifications"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+        >
+          <History className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           onClick={() => void toggleFullscreen()}
@@ -202,56 +213,61 @@ export const TopBar: React.FC = () => {
               : 'Plein écran navigateur (sans barre de recherche / d’adresse)'
           }
           aria-label={isFullscreen ? 'Quitter le mode plein écran' : 'Plein écran sans barre de recherche'}
-          className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition ${
-            isFullscreen ? 'bs-edit-primary' : 'bs-edit-btn text-[var(--bs-text)]'
+          className={`w-5 h-5 rounded flex items-center justify-center shrink-0 transition ${
+            isFullscreen
+              ? 'bs-edit-primary'
+              : 'hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)]'
           }`}
         >
-          {isFullscreen ? <Minimize className="w-3.5 h-3.5 shrink-0" /> : <Maximize className="w-3.5 h-3.5 shrink-0" />}
-          <span className="hidden min-[1680px]:inline">{isFullscreen ? 'Quitter écran' : 'Plein écran'}</span>
+          {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
         </button>
-
         <button
+          type="button"
           onClick={() => setActiveModal('presentation')}
           title="Mode présentation plein écran"
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium bs-edit-btn whitespace-nowrap shrink-0"
+          aria-label="Mode présentation"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-blue-600 flex items-center justify-center shrink-0 transition"
         >
-          <Play className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-          <span className="hidden xl:inline">Présenter</span>
+          <Play className="w-3.5 h-3.5" />
         </button>
-
         <button
+          type="button"
           onClick={() => setActiveModal('notes-biblio')}
           title="Commentaires, notes & bibliographie"
-          className="hidden sm:flex items-center gap-1 p-1.5 rounded-xl text-xs bs-edit-btn relative shrink-0"
+          aria-label="Commentaires, notes et bibliographie"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] relative flex items-center justify-center shrink-0 transition"
         >
-          <MessageSquare className="w-3.5 h-3.5 text-[var(--bs-muted)]" />
-          {doc.comments.filter((c) => !c.resolved).length > 0 && (
-            <span className="text-[10px] font-bold px-1 rounded-full bg-amber-500 text-white">
-              {doc.comments.filter((c) => !c.resolved).length}
+          <MessageSquare className="w-3.5 h-3.5" />
+          {unresolvedComments > 0 && (
+            <span className="absolute -top-1 -right-1 text-[9px] font-bold px-1 leading-tight rounded-full bg-amber-500 text-white">
+              {unresolvedComments}
             </span>
           )}
         </button>
-
         <button
+          type="button"
           onClick={() => window.print()}
           title="Imprimer (Ctrl+P)"
-          className="hidden sm:flex p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] shrink-0"
+          aria-label="Imprimer"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Printer className="w-3.5 h-3.5" />
         </button>
-
         <button
+          type="button"
           onClick={() => setActiveModal('export')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bs-edit-primary text-xs font-semibold whitespace-nowrap shrink-0"
+          title="Exporter le document"
+          aria-label="Exporter"
+          className="w-5 h-5 rounded bs-edit-primary flex items-center justify-center shrink-0 transition"
         >
-          <Download className="w-3.5 h-3.5 shrink-0" />
-          Exporter
+          <Download className="w-3.5 h-3.5" />
         </button>
-
         <button
+          type="button"
           onClick={() => setActiveModal('preferences')}
           title="Paramètres et préférences"
-          className="p-1.5 rounded-xl bs-edit-btn text-[var(--bs-muted)] shrink-0"
+          aria-label="Paramètres et préférences"
+          className="w-5 h-5 rounded hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Settings className="w-3.5 h-3.5" />
         </button>
