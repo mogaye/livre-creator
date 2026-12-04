@@ -2122,12 +2122,64 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(typoSection).not.toBeNull();
 
     const fontList = rightInspector.querySelector('[aria-label="Liste des polices Google Fonts"]')!;
-    const allFontOptions = Array.from(fontList.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    const allFontOptions = Array.from(fontList.querySelectorAll<HTMLElement>('[role="option"]'));
     expect(allFontOptions.length).toBeGreaterThanOrEqual(61);
     expect(fontList.textContent).toContain('EB Garamond');
     expect(fontList.textContent).toContain('Playfair Display');
     expect(fontList.textContent).toContain('JetBrains Mono');
     expect(fontList.textContent).not.toContain('Times New Roman');
+    expect(allFontOptions[0].textContent).toContain('EB Garamond');
+
+    // Épingler "JetBrains Mono" en cliquant sur l'étoile -> elle passe tout en haut de la liste sans changer la police active
+    const starJetBrainsBtn = rightInspector.querySelector<HTMLButtonElement>(
+      'button[aria-label="Ajouter JetBrains Mono aux favoris"]'
+    );
+    expect(starJetBrainsBtn).not.toBeNull();
+    await act(async () => {
+      starJetBrainsBtn!.click();
+    });
+    await flush();
+
+    const pinnedFirstOption = Array.from(fontList.querySelectorAll<HTMLElement>('[role="option"]'))[0];
+    expect(pinnedFirstOption.textContent).toContain('JetBrains Mono');
+    expect(fontList.textContent).toContain('Favoris épinglés');
+    expect(rightInspector.querySelector('button[aria-label="Retirer JetBrains Mono des favoris"]')).not.toBeNull();
+    // Vérifier que le clic sur l'étoile n'a pas activé JetBrains Mono comme police du corps
+    expect(pinnedFirstOption.getAttribute('aria-selected')).toBe('false');
+
+    // Vérifier l'onglet Favoris
+    const favTab = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+      (b) => b.textContent?.trim() === 'Favoris'
+    );
+    expect(favTab).toBeDefined();
+    await act(async () => {
+      favTab!.click();
+    });
+    await flush();
+    const favOnlyOptions = Array.from(fontList.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(favOnlyOptions.length).toBe(1);
+    expect(favOnlyOptions[0].textContent).toContain('JetBrains Mono');
+
+    // Retirer des favoris puis revenir sur Toutes
+    const unstarBtn = rightInspector.querySelector<HTMLButtonElement>(
+      'button[aria-label="Retirer JetBrains Mono des favoris"]'
+    )!;
+    await act(async () => {
+      unstarBtn.click();
+    });
+    await flush();
+    expect(fontList.querySelectorAll('[role="option"]').length).toBe(0);
+
+    const allTab = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+      (b) => b.textContent?.trim() === 'Toutes'
+    )!;
+    await act(async () => {
+      allTab.click();
+    });
+    await flush();
+    expect(Array.from(fontList.querySelectorAll<HTMLElement>('[role="option"]'))[0].textContent).toContain(
+      'EB Garamond'
+    );
 
     // Filtrer par catégorie Display puis rechercher "Playfair"
     const displayTab = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
@@ -2147,7 +2199,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const filteredOptions = Array.from(fontList.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    const filteredOptions = Array.from(fontList.querySelectorAll<HTMLElement>('[role="option"]'));
     expect(filteredOptions.length).toBe(1);
     expect(filteredOptions[0].textContent).toContain('Playfair Display');
 
@@ -2231,4 +2283,5 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     container.remove();
   }, 15000);
 });
+
 
