@@ -2076,8 +2076,159 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 15000);
+
+  it('browses and live-previews Google Fonts from index.html in RightInspector and applies font to text and styles', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    // Trouver le RightInspector (deuxième <aside>) et ouvrir l'onglet Typo depuis la vue Page active
+    const asides = Array.from(container.querySelectorAll('aside'));
+    const rightInspector = asides[asides.length - 1];
+    expect(rightInspector).toBeDefined();
+
+    const openTypoFromPageBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Parcourir & prévisualiser les polices')
+    );
+    expect(openTypoFromPageBtn).toBeDefined();
+    await act(async () => {
+      openTypoFromPageBtn!.click();
+    });
+    await flush();
+
+    const typoSection = rightInspector.querySelector('[aria-label="Sélecteur typographique Google Fonts"]');
+    expect(typoSection).not.toBeNull();
+
+    const fontList = rightInspector.querySelector('[aria-label="Liste des polices Google Fonts"]')!;
+    const allFontOptions = Array.from(fontList.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    expect(allFontOptions.length).toBeGreaterThanOrEqual(61);
+    expect(fontList.textContent).toContain('EB Garamond');
+    expect(fontList.textContent).toContain('Playfair Display');
+    expect(fontList.textContent).toContain('JetBrains Mono');
+    expect(fontList.textContent).not.toContain('Times New Roman');
+
+    // Filtrer par catégorie Display puis rechercher "Playfair"
+    const displayTab = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+      (b) => b.textContent?.trim() === 'Display'
+    );
+    expect(displayTab).toBeDefined();
+    await act(async () => {
+      displayTab!.click();
+    });
+    await flush();
+
+    const searchInput = rightInspector.querySelector<HTMLInputElement>(
+      'input[aria-label="Rechercher une police Google Fonts"]'
+    )!;
+    await act(async () => {
+      setInputVal(searchInput, 'Playfair');
+    });
+    await flush();
+
+    const filteredOptions = Array.from(fontList.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    expect(filteredOptions.length).toBe(1);
+    expect(filteredOptions[0].textContent).toContain('Playfair Display');
+
+    // Prévisualisation via focus/survol dans l'encart Aperçu typographique
+    await act(async () => {
+      filteredOptions[0].focus();
+    });
+    await flush();
+
+    const specimenBox = rightInspector.querySelector<HTMLElement>('[data-testid="google-font-specimen-box"]')!;
+    expect(specimenBox.style.fontFamily).toContain('Playfair Display');
+
+    // Appliquer la police sélectionnée au corps du livre
+    await act(async () => {
+      filteredOptions[0].click();
+    });
+    await flush();
+    expect(rightInspector.textContent).toContain('Playfair Display');
+
+    // Vérifier aussi l'aperçu personnalisé (texte, gras, italique)
+    const specimenInput = rightInspector.querySelector<HTMLInputElement>(
+      'input[aria-label="Texte d\'aperçu typographique"]'
+    )!;
+    await act(async () => {
+      setInputVal(specimenInput, 'Mon Titre Éditorial');
+    });
+    await flush();
+    expect(specimenBox.textContent).toContain('Mon Titre Éditorial');
+
+    const boldPreviewBtn = rightInspector.querySelector<HTMLButtonElement>(
+      'button[aria-label="Prévisualiser en gras"]'
+    )!;
+    await act(async () => {
+      boldPreviewBtn.click();
+    });
+    await flush();
+    expect(specimenBox.style.fontWeight).toBe('700');
+
+    // Vérifier aussi l'intégration dans l'onglet Propriétés lorsqu'une zone de texte est sélectionnée
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const leftPanel = container.querySelector('aside')!;
+    const addTextBtn = Array.from(leftPanel.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Zone de texte')
+    );
+    expect(addTextBtn).toBeDefined();
+    await act(async () => {
+      addTextBtn!.click();
+    });
+    await flush();
+
+    const propsTab = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.title === 'Propriétés'
+    );
+    expect(propsTab).toBeDefined();
+    await act(async () => {
+      propsTab!.click();
+    });
+    await flush();
+
+    const inlineToggleBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Parcourir & prévisualiser Google Fonts')
+    );
+    expect(inlineToggleBtn).toBeDefined();
+    await act(async () => {
+      inlineToggleBtn!.click();
+    });
+    await flush();
+    expect(rightInspector.querySelector('[aria-label="Liste des polices Google Fonts"]')).not.toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
 });
-
-
-
 

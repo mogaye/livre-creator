@@ -71,7 +71,7 @@ export type LeftSidebarTab =
   | 'bookmarks'
   | 'library';
 
-export type RightInspectorTab = 'properties' | 'styles' | 'layers';
+export type RightInspectorTab = 'properties' | 'typography' | 'styles' | 'layers';
 
 export type ActiveTool =
   | 'select'

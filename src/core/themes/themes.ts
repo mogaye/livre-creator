@@ -100,12 +100,28 @@ export const EDITORIAL_FONTS: FontOption[] = [
   { name: 'Courier New', cssFamily: '"Courier New", Courier, monospace', category: 'monospace', source: 'system' },
 ];
 
+export const GOOGLE_EDITORIAL_FONTS: FontOption[] = EDITORIAL_FONTS.filter(
+  (font) => font.source === 'google'
+);
+
 export function filterEditorialFonts(
   query: string,
   category: FontCategory | 'all' = 'all'
 ): FontOption[] {
   const q = query.trim().toLowerCase();
   return EDITORIAL_FONTS.filter((font) => {
+    const matchesCategory = category === 'all' || font.category === category;
+    const matchesQuery = !q || font.name.toLowerCase().includes(q);
+    return matchesCategory && matchesQuery;
+  });
+}
+
+export function filterGoogleFonts(
+  query: string,
+  category: FontCategory | 'all' = 'all'
+): FontOption[] {
+  const q = query.trim().toLowerCase();
+  return GOOGLE_EDITORIAL_FONTS.filter((font) => {
     const matchesCategory = category === 'all' || font.category === category;
     const matchesQuery = !q || font.name.toLowerCase().includes(q);
     return matchesCategory && matchesQuery;

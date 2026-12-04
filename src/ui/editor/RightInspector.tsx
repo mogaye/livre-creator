@@ -22,6 +22,7 @@ import {
   RotateCw,
   Sliders,
   Trash2,
+  Type,
   Unlock,
 } from 'lucide-react';
 import type {
@@ -50,9 +51,16 @@ import {
 } from '../../core/layout/units';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { updateStyleAndPropagate } from '../../core/editorial/editorialTools';
-import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
+import {
+  applyRunPatchToElement,
+  getFormattingSnapshot,
+  replaceRunsPreservingFirstStyle,
+  resolveActiveTextTarget,
+} from '../../core/editorial/formatting';
+import { findFontOptionByFamily } from '../../core/themes/themes';
 import { useBookStudio } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
+import { GoogleFontBrowser } from '../components/GoogleFontBrowser';
 import {
   filterIcons,
   formatIconDisplayName,
@@ -72,6 +80,7 @@ function tintHexWithWhite(hex: string, whiteRatio = 0.86): string {
 
 const RIGHT_TABS = [
   { id: 'properties', label: 'Propriétés', icon: Sliders },
+  { id: 'typography', label: 'Typo', icon: Type },
   { id: 'styles', label: 'Styles', icon: Paintbrush },
   { id: 'layers', label: 'Calques', icon: Layers },
 ] as const;
@@ -155,15 +164,20 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     duplicateSelectedElements,
     alignSelectedElements,
     reorderElementZ,
+    updateRunFormattingForBlock,
     applyStyleToBlock,
     saveToPersonalLibrary,
     setActiveModal,
     openDidacticModal,
+    showToast,
   } = useBookStudio();
 
   const [editingStyleId, setEditingStyleId] = useState<string>('body');
   const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null);
   const [iconSwapQuery, setIconSwapQuery] = useState('');
+  const [typoTargetMode, setTypoTargetMode] = useState<'auto' | 'body' | 'headings'>('auto');
+  const [showInlineFontBrowser, setShowInlineFontBrowser] = useState(false);
+  const [showStyleFontBrowser, setShowStyleFontBrowser] = useState(false);
   const swapCandidates = useMemo(() => filterIcons(iconSwapQuery, 'all').slice(0, 18), [iconSwapQuery]);
 
   const activePage = layout.pages[activePageIndex] ?? layout.pages[0];
@@ -171,6 +185,66 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId);
   const pageLayers = (activePage?.elements ?? []).slice().sort((a, b) => b.zIndex - a.zIndex);
+
+  const textTarget = resolveActiveTextTarget(doc, selectedElementIds, selectedBlockId);
+  const fmt = getFormattingSnapshot(doc, textTarget);
+  const hasSelectionTextTarget = textTarget.kind === 'element' || textTarget.kind === 'block';
+  const effectiveTypoScope: 'selection' | 'body' | 'headings' =
+    typoTargetMode === 'body'
+      ? 'body'
+      : typoTargetMode === 'headings'
+      ? 'headings'
+      : hasSelectionTextTarget
+      ? 'selection'
+      : 'body';
+
+  const activeTypoFont =
+    effectiveTypoScope === 'selection'
+      ? fmt.fontFamily
+      : effectiveTypoScope === 'headings'
+      ? doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily ?? doc.styles.body.fontFamily
+      : doc.styles.body?.fontFamily ?? fmt.fontFamily;
+
+  const activeTypoFontName =
+    findFontOptionByFamily(activeTypoFont)?.name ??
+    (activeTypoFont ? activeTypoFont.split(',')[0].replace(/["']/g, '') : 'EB Garamond');
+
+  const applyTypographyFont = (nextFont: string) => {
+    const labelName = findFontOptionByFamily(nextFont)?.name ?? nextFont.split(',')[0].replace(/["']/g, '');
+    if (effectiveTypoScope === 'selection') {
+      if (textTarget.kind === 'element') {
+        const elPatch = applyRunPatchToElement(textTarget.element, { fontFamily: nextFont });
+        if (elPatch) {
+          updateCanvasElement(textTarget.element.id, elPatch, `Police ${labelName}`);
+          showToast(`Police appliquée : ${labelName}`);
+        }
+        return;
+      }
+      if (textTarget.kind === 'block') {
+        updateRunFormattingForBlock(textTarget.block.id, { fontFamily: nextFont });
+        showToast(`Police appliquée : ${labelName}`);
+        return;
+      }
+    }
+    if (effectiveTypoScope === 'headings') {
+      mutateDoc((prev) => {
+        let next = prev;
+        for (const id of ['title', 'subtitle', 'h1', 'h2', 'h3']) {
+          if (next.styles[id]) {
+            next = updateStyleAndPropagate(next, id, { fontFamily: nextFont });
+          }
+        }
+        return next;
+      }, `Police des titres : ${labelName}`);
+      showToast(`Police des titres : ${labelName}`);
+      return;
+    }
+    mutateDoc(
+      (prev) => updateStyleAndPropagate(prev, 'body', { fontFamily: nextFont }),
+      `Police du corps : ${labelName}`
+    );
+    showToast(`Police du corps : ${labelName}`);
+  };
 
   const editingStyle = doc.styles[editingStyleId] ?? doc.styles.body;
   const zoomPct = Math.round(preferences.zoom * 100);
@@ -217,7 +291,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 key={tab.id}
                 onClick={() => setRightTab(tab.id)}
                 title={tab.label}
-                className={`flex-auto min-w-0 py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden transition ${
+                className={`flex-auto min-w-0 py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap overflow-hidden transition ${
                   active
                     ? 'bs-edit-primary font-semibold'
                     : 'text-[var(--bs-muted)] hover:bg-white/60 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
@@ -844,31 +918,66 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         />
                       </label>
                     </div>
-                    <label className="block">
-                      <span className="text-[10.5px] text-[var(--bs-muted)]">Police du contenu</span>
-                      <FontSelect
-                        ariaLabel="Police de l’encadré"
-                        value={
-                          selectedElement.calloutData.runs[0]?.fontFamily ??
-                          selectedElement.calloutData.fontFamily ??
-                          doc.styles.body.fontFamily
-                        }
-                        onChange={(nextFont) =>
-                          updateCanvasElement(
-                            selectedElement.id,
-                            {
-                              calloutData: {
-                                ...selectedElement.calloutData!,
-                                fontFamily: nextFont,
-                                runs: selectedElement.calloutData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                    <div className="space-y-1.5">
+                      <label className="block">
+                        <span className="text-[10.5px] text-[var(--bs-muted)]">Police du contenu</span>
+                        <FontSelect
+                          ariaLabel="Police de l’encadré"
+                          value={
+                            selectedElement.calloutData.runs[0]?.fontFamily ??
+                            selectedElement.calloutData.fontFamily ??
+                            doc.styles.body.fontFamily
+                          }
+                          onChange={(nextFont) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                calloutData: {
+                                  ...selectedElement.calloutData!,
+                                  fontFamily: nextFont,
+                                  runs: selectedElement.calloutData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                                },
                               },
-                            },
-                            'Police encadré'
-                          )
-                        }
-                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
-                      />
-                    </label>
+                              'Police encadré'
+                            )
+                          }
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineFontBrowser((v) => !v)}
+                        className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+                      >
+                        <Type className="w-3 h-3" />
+                        {showInlineFontBrowser
+                          ? 'Masquer le sélecteur Google Fonts'
+                          : 'Parcourir & prévisualiser Google Fonts'}
+                      </button>
+                      {showInlineFontBrowser && (
+                        <GoogleFontBrowser
+                          compact
+                          value={
+                            selectedElement.calloutData.runs[0]?.fontFamily ??
+                            selectedElement.calloutData.fontFamily ??
+                            doc.styles.body.fontFamily
+                          }
+                          onSelect={(nextFont) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                calloutData: {
+                                  ...selectedElement.calloutData!,
+                                  fontFamily: nextFont,
+                                  runs: selectedElement.calloutData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                                },
+                              },
+                              'Police encadré'
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                     <div className="grid grid-cols-4 gap-1">
                       {(
                         [
@@ -1052,6 +1161,40 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         ⇅ Symétrie V
                       </button>
                     </div>
+                    <div className="space-y-1.5 pt-1">
+                      <label className="block">
+                        <span className="text-[10.5px] text-[var(--bs-muted)]">Police du texte (Google Fonts)</span>
+                        <FontSelect
+                          ariaLabel="Police du texte dans la forme"
+                          value={selectedElement.shapeData.labelRuns?.[0]?.fontFamily ?? doc.styles.body.fontFamily}
+                          onChange={(nextFont) => {
+                            const patch = applyRunPatchToElement(selectedElement, { fontFamily: nextFont });
+                            if (patch) updateCanvasElement(selectedElement.id, patch, 'Police forme');
+                          }}
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineFontBrowser((v) => !v)}
+                        className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+                      >
+                        <Type className="w-3 h-3" />
+                        {showInlineFontBrowser
+                          ? 'Masquer le sélecteur Google Fonts'
+                          : 'Parcourir & prévisualiser Google Fonts'}
+                      </button>
+                      {showInlineFontBrowser && (
+                        <GoogleFontBrowser
+                          compact
+                          value={selectedElement.shapeData.labelRuns?.[0]?.fontFamily ?? doc.styles.body.fontFamily}
+                          onSelect={(nextFont) => {
+                            const patch = applyRunPatchToElement(selectedElement, { fontFamily: nextFont });
+                            if (patch) updateCanvasElement(selectedElement.id, patch, 'Police forme');
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1100,26 +1243,56 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       className="w-full px-2 py-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs outline-none"
                     />
 
-                    <label className="block">
-                      <span className="text-[10.5px] text-[var(--bs-muted)]">Police (Google Fonts inclus)</span>
-                      <FontSelect
-                        ariaLabel="Police de la zone de texte"
-                        value={selectedElement.textData.runs[0]?.fontFamily ?? doc.styles.body.fontFamily}
-                        onChange={(nextFont) =>
-                          updateCanvasElement(
-                            selectedElement.id,
-                            {
-                              textData: {
-                                ...selectedElement.textData!,
-                                runs: selectedElement.textData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                    <div className="space-y-1.5">
+                      <label className="block">
+                        <span className="text-[10.5px] text-[var(--bs-muted)]">Police (Google Fonts inclus)</span>
+                        <FontSelect
+                          ariaLabel="Police de la zone de texte"
+                          value={selectedElement.textData.runs[0]?.fontFamily ?? doc.styles.body.fontFamily}
+                          onChange={(nextFont) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                textData: {
+                                  ...selectedElement.textData!,
+                                  runs: selectedElement.textData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                                },
                               },
-                            },
-                            'Police texte libre'
-                          )
-                        }
-                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
-                      />
-                    </label>
+                              'Police texte libre'
+                            )
+                          }
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineFontBrowser((v) => !v)}
+                        className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+                      >
+                        <Type className="w-3 h-3" />
+                        {showInlineFontBrowser
+                          ? 'Masquer le sélecteur Google Fonts'
+                          : 'Parcourir & prévisualiser Google Fonts'}
+                      </button>
+                      {showInlineFontBrowser && (
+                        <GoogleFontBrowser
+                          compact
+                          value={selectedElement.textData.runs[0]?.fontFamily ?? doc.styles.body.fontFamily}
+                          onSelect={(nextFont) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              {
+                                textData: {
+                                  ...selectedElement.textData!,
+                                  runs: selectedElement.textData!.runs.map((r) => ({ ...r, fontFamily: nextFont })),
+                                },
+                              },
+                              'Police texte libre'
+                            )
+                          }
+                        />
+                      )}
+                    </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
@@ -2166,6 +2339,38 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </select>
                 </label>
 
+                {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
+                  selectedBlock.type
+                ) && (
+                  <div className="space-y-1.5 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                        Typographie (Google Fonts)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineFontBrowser((v) => !v)}
+                        className="text-[10.5px] font-semibold text-blue-600 hover:underline"
+                      >
+                        {showInlineFontBrowser ? 'Réduire' : 'Parcourir & prévisualiser'}
+                      </button>
+                    </div>
+                    <FontSelect
+                      ariaLabel="Police du bloc sélectionné"
+                      value={fmt.fontFamily}
+                      onChange={(nextFont) => updateRunFormattingForBlock(selectedBlock.id, { fontFamily: nextFont })}
+                      className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
+                    />
+                    {showInlineFontBrowser && (
+                      <GoogleFontBrowser
+                        compact
+                        value={fmt.fontFamily}
+                        onSelect={(nextFont) => updateRunFormattingForBlock(selectedBlock.id, { fontFamily: nextFont })}
+                      />
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
                     <span className="text-[11px] text-[var(--bs-muted)]">Espace avant (mm)</span>
@@ -2492,12 +2697,115 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   />
                   Masquer en-tête &amp; pied sur cette page
                 </label>
+
+                <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">
+                      Typographie (Google Fonts)
+                    </span>
+                    <Type className="w-3.5 h-3.5 text-blue-600" />
+                  </div>
+                  <div className="space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--bs-muted)]">Corps :</span>
+                      <span
+                        style={{ fontFamily: doc.styles.body?.fontFamily }}
+                        className="font-medium truncate text-[var(--bs-text)]"
+                      >
+                        {findFontOptionByFamily(doc.styles.body?.fontFamily)?.name ?? 'EB Garamond'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--bs-muted)]">Titres :</span>
+                      <span
+                        style={{ fontFamily: doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily }}
+                        className="font-medium truncate text-[var(--bs-text)]"
+                      >
+                        {findFontOptionByFamily(doc.styles.h1?.fontFamily ?? doc.styles.title?.fontFamily)?.name ??
+                          'Libre Baskerville'}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRightTab('typography')}
+                    className="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Type className="w-3.5 h-3.5" /> Parcourir &amp; prévisualiser les polices
+                  </button>
+                </div>
               </div>
             )}
           </>
         )}
 
-        {/* 2. ONGLET STYLES RÉUTILISABLES */}
+        {/* 2. ONGLET TYPOGRAPHIE (GOOGLE FONTS INDEX.HTML) */}
+        {rightTab === 'typography' && (
+          <div className="space-y-3" aria-label="Sélecteur typographique Google Fonts">
+            <div className="border-b border-[var(--bs-border)] pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                  Typographie · Google Fonts
+                </span>
+                <span className="text-[10px] font-medium text-blue-600">index.html</span>
+              </div>
+              <p className="text-[10.5px] text-[var(--bs-muted)] mt-0.5">
+                Survolez une police pour la prévisualiser en direct, puis cliquez pour l’appliquer.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] font-semibold text-[var(--bs-muted)]">Appliquer sur :</div>
+              <div className="grid grid-cols-3 gap-1">
+                {hasSelectionTextTarget && (
+                  <button
+                    type="button"
+                    onClick={() => setTypoTargetMode('auto')}
+                    className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                      effectiveTypoScope === 'selection'
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                    }`}
+                  >
+                    Sélection
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTypoTargetMode('body')}
+                  className={`${hasSelectionTextTarget ? '' : 'col-span-2 '}py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                    effectiveTypoScope === 'body'
+                      ? 'border-blue-600 bg-blue-600 text-white'
+                      : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                  }`}
+                >
+                  Corps du livre
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTypoTargetMode('headings')}
+                  className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                    effectiveTypoScope === 'headings'
+                      ? 'border-blue-600 bg-blue-600 text-white'
+                      : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                  }`}
+                >
+                  Titres
+                </button>
+              </div>
+              <div className="flex items-center justify-between px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 text-[10.5px]">
+                <span className="text-[var(--bs-muted)]">Police active :</span>
+                <span style={{ fontFamily: activeTypoFont }} className="font-semibold truncate max-w-[145px]">
+                  {activeTypoFontName}
+                </span>
+              </div>
+            </div>
+
+            <GoogleFontBrowser value={activeTypoFont} onSelect={applyTypographyFont} />
+          </div>
+        )}
+
+        {/* 3. ONGLET STYLES RÉUTILISABLES */}
         {rightTab === 'styles' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -2563,20 +2871,44 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   }
                   className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]"
                 />
-                <label className="block">
-                  <span className="text-[10px] text-[var(--bs-muted)]">Police (Google Fonts gratuits)</span>
-                  <FontSelect
-                    ariaLabel="Police du style"
-                    value={editingStyle.fontFamily}
-                    onChange={(nextFont) =>
-                      mutateDoc(
-                        (prev) => updateStyleAndPropagate(prev, editingStyle.id, { fontFamily: nextFont }),
-                        'Police du style'
-                      )
-                    }
-                    className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
-                  />
-                </label>
+                <div className="space-y-1.5">
+                  <label className="block">
+                    <span className="text-[10px] text-[var(--bs-muted)]">Police (Google Fonts gratuits)</span>
+                    <FontSelect
+                      ariaLabel="Police du style"
+                      value={editingStyle.fontFamily}
+                      onChange={(nextFont) =>
+                        mutateDoc(
+                          (prev) => updateStyleAndPropagate(prev, editingStyle.id, { fontFamily: nextFont }),
+                          'Police du style'
+                        )
+                      }
+                      className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowStyleFontBrowser((v) => !v)}
+                    className="w-full py-1 px-2 rounded border border-[var(--bs-border)] hover:border-blue-500 text-[10.5px] font-medium text-blue-600 bg-[var(--bs-surface)] flex items-center justify-center gap-1 transition"
+                  >
+                    <Type className="w-3 h-3" />
+                    {showStyleFontBrowser
+                      ? 'Masquer le sélecteur Google Fonts'
+                      : 'Parcourir & prévisualiser Google Fonts'}
+                  </button>
+                  {showStyleFontBrowser && (
+                    <GoogleFontBrowser
+                      compact
+                      value={editingStyle.fontFamily}
+                      onSelect={(nextFont) =>
+                        mutateDoc(
+                          (prev) => updateStyleAndPropagate(prev, editingStyle.id, { fontFamily: nextFont }),
+                          'Police du style'
+                        )
+                      }
+                    />
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
                     <span className="text-[10px] text-[var(--bs-muted)]">Taille (pt)</span>
