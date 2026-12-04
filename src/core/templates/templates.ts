@@ -424,7 +424,7 @@ export function buildTextbookPageElements(
 
   switch (modelNumber) {
     // -----------------------------------------------------------------------
-    // Modèle 1 (image_6d402275.png) — Double page sauge : colonne latérale + schéma
+    // Modèle 1 — Double page sauge : colonne latérale + schéma
     // -----------------------------------------------------------------------
     case 1: {
       const dark = '#1F3A26';
@@ -555,7 +555,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 2 (image_3f91db18.png) — 1 page : bleu cobalt / rouge / jaune
+    // Modèle 2 — 1 page : bleu cobalt / rouge / jaune
     // -----------------------------------------------------------------------
     case 2: {
       const blue = '#145EA8';
@@ -663,7 +663,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 3 (image_d665c923.png) — Double page cyan & orange
+    // Modèle 3 — Double page cyan & orange
     // -----------------------------------------------------------------------
     case 3: {
       const cyan = '#1FA8CC';
@@ -797,7 +797,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 4 (image_af3097af.png) — 1 page parchemin & brun classique
+    // Modèle 4 — 1 page parchemin & brun classique
     // -----------------------------------------------------------------------
     case 4: {
       const brown = '#5C4028';
@@ -880,7 +880,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 5 (image_a5d565e3.png) — Double page verte : 3 barres empilées + schéma
+    // Modèle 5 — Double page verte : 3 barres empilées + schéma
     // -----------------------------------------------------------------------
     case 5: {
       const dark = '#1A4D2E';
@@ -992,7 +992,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 6 (image_53a8de0f.png) — Double page sauge : colonne latérale + encadré compact
+    // Modèle 6 — Double page sauge : colonne latérale + encadré compact
     // -----------------------------------------------------------------------
     case 6: {
       const dark = '#1F3A26';
@@ -1097,7 +1097,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 7 (image_52b142da.png) — Double page grille circulaire (3+2 cercles)
+    // Modèle 7 — Double page grille circulaire (3+2 cercles)
     // -----------------------------------------------------------------------
     case 7: {
       const dark = '#1F3A26';
@@ -1266,7 +1266,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 8 (image_8aaafbdb.png) — Double page 3 colonnes comparatives
+    // Modèle 8 — Double page 3 colonnes comparatives
     // -----------------------------------------------------------------------
     case 8: {
       const dark = '#1F3A26';
@@ -1405,7 +1405,7 @@ export function buildTextbookPageElements(
     }
 
     // -----------------------------------------------------------------------
-    // Modèle 9 (image_cee739bb.png) — Double page sauge avec grand tableau 4×7 vierge
+    // Modèle 9 — Double page sauge avec grand tableau 4×7 vierge
     // -----------------------------------------------------------------------
     case 9: {
       const dark = '#1F3A26';

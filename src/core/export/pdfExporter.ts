@@ -225,7 +225,7 @@ async function renderFrontCoverPage(
   const wPt = mmToPt(wMm);
   const hPt = mmToPt(hMm);
   const coverPage = pdfDoc.addPage([wPt, hPt]);
-  const layoutKind: CoverLayoutKind = doc.cover.layoutKind ?? 'classic-band';
+  const layoutKind: CoverLayoutKind = doc.cover.layoutKind ?? 'midnight-poetic';
   const imageLayout = doc.cover.coverImageLayout ?? (layoutKind === 'full-image-cover' ? 'full-bleed' : 'contained');
 
   const bgRgb = hexToRgb(doc.cover.bgColor, theme.palette.primary);
@@ -256,17 +256,24 @@ async function renderFrontCoverPage(
       });
     }
   } else {
-    // Motifs géométriques selon le modèle choisi
-    if (layoutKind === 'sidebar-stripe' || layoutKind === 'editorial-clean') {
-      coverPage.drawRectangle({ x: 0, y: 0, width: mmToPt(layoutKind === 'sidebar-stripe' ? 16 : 6), height: hPt, color: accentRgb });
-    } else if (layoutKind === 'double-frame' || layoutKind === 'luxury-gold' || layoutKind === 'vintage-parchment') {
+    // Cadres et filets éditoriaux selon le modèle choisi
+    if (layoutKind === 'sage-notched' || layoutKind === 'parchment-archival' || layoutKind === 'double-frame' || layoutKind === 'vintage-parchment') {
+      coverPage.drawRectangle({
+        x: mmToPt(14),
+        y: mmToPt(14),
+        width: wPt - mmToPt(28),
+        height: hPt - mmToPt(28),
+        borderColor: accentRgb,
+        borderWidth: 0.9,
+      });
+    } else if (layoutKind === 'burgundy-filigree' || layoutKind === 'luxury-gold') {
       coverPage.drawRectangle({
         x: mmToPt(12),
         y: mmToPt(12),
         width: wPt - mmToPt(24),
         height: hPt - mmToPt(24),
         borderColor: accentRgb,
-        borderWidth: layoutKind === 'luxury-gold' ? 2.2 : 1.4,
+        borderWidth: 1.6,
       });
       coverPage.drawRectangle({
         x: mmToPt(16),
@@ -276,14 +283,37 @@ async function renderFrontCoverPage(
         borderColor: accentRgb,
         borderWidth: 0.7,
       });
+    } else if (layoutKind === 'noir-gold-line') {
+      coverPage.drawLine({
+        start: { x: mmToPt(20), y: hPt - mmToPt(36) },
+        end: { x: wPt - mmToPt(20), y: hPt - mmToPt(36) },
+        thickness: 0.8,
+        color: accentRgb,
+        opacity: 0.75,
+      });
+    } else if (layoutKind === 'cobalt-serif') {
+      coverPage.drawLine({
+        start: { x: wPt / 2 - mmToPt(28), y: hPt - mmToPt(24) },
+        end: { x: wPt / 2 + mmToPt(28), y: hPt - mmToPt(24) },
+        thickness: 0.7,
+        color: accentRgb,
+        opacity: 0.6,
+      });
+      coverPage.drawLine({
+        start: { x: wPt / 2 - mmToPt(28), y: mmToPt(34) },
+        end: { x: wPt / 2 + mmToPt(28), y: mmToPt(34) },
+        thickness: 0.7,
+        color: accentRgb,
+        opacity: 0.5,
+      });
+    } else if (layoutKind === 'sidebar-stripe' || layoutKind === 'editorial-clean') {
+      coverPage.drawRectangle({ x: 0, y: 0, width: mmToPt(layoutKind === 'sidebar-stripe' ? 16 : 6), height: hPt, color: accentRgb });
     } else if (layoutKind === 'split-bicolor') {
       coverPage.drawRectangle({ x: 0, y: 0, width: wPt, height: hPt * 0.42, color: accentRgb });
     } else if (layoutKind === 'school-rounded' || layoutKind === 'magazine-pop') {
       coverPage.drawRectangle({ x: 0, y: hPt - mmToPt(46), width: wPt, height: mmToPt(46), color: accentRgb });
     } else if (layoutKind === 'diagonal-modern') {
       coverPage.drawRectangle({ x: 0, y: 0, width: wPt, height: mmToPt(40), color: accentRgb, opacity: 0.9 });
-    } else {
-      coverPage.drawRectangle({ x: 0, y: hPt - mmToPt(28), width: wPt, height: mmToPt(6), color: accentRgb });
     }
 
     if (doc.cover.coverImageSrc) {
@@ -302,8 +332,82 @@ async function renderFrontCoverPage(
 
   const coverHeadingFont = pickFont(doc.cover.fontFamily, true, false, fonts);
   const coverBodyFont = pickFont(doc.cover.fontFamily, false, false, fonts);
+  const isCenteredLayout = [
+    'ivory-classical',
+    'noir-gold-line',
+    'cobalt-serif',
+    'midnight-poetic',
+    'code-slate',
+    'terracotta-minimal',
+    'sage-notched',
+    'burgundy-filigree',
+    'terracotta-editorial',
+    'parchment-archival',
+    'academic-crest',
+    'vintage-parchment',
+  ].includes(layoutKind);
 
-  // Libellé collection / édition
+  if (isCenteredLayout) {
+    const drawCenteredText = (txt: string, y: number, size: number, font: typeof coverHeadingFont, color: typeof textRgb, opacity = 1) => {
+      const safe = toWinAnsiSafe(txt);
+      const tw = font.widthOfTextAtSize(safe, size);
+      coverPage.drawText(safe, {
+        x: Math.max(mmToPt(18), (wPt - tw) / 2),
+        y,
+        size,
+        font,
+        color,
+        opacity,
+      });
+    };
+
+    if (layoutKind === 'noir-gold-line' && (doc.cover.author || doc.author)) {
+      drawCenteredText((doc.cover.author || doc.author).toUpperCase(), hPt - mmToPt(28), 11, coverBodyFont, accentRgb, 0.95);
+    } else if (doc.cover.editionLabel && layoutKind !== 'ivory-classical' && layoutKind !== 'terracotta-minimal') {
+      drawCenteredText(doc.cover.editionLabel.toUpperCase(), hPt - mmToPt(32), 9.5, coverBodyFont, accentRgb, 0.85);
+    }
+
+    const titleText = doc.cover.title || doc.title;
+    const titleSize = layoutKind === 'cobalt-serif' ? 36 : 30;
+    const titleLines = wrapTextToLines(titleText, wMm - 46, titleSize, true);
+    let ty = hPt * 0.58 + (titleLines.length - 1) * 16;
+    for (const line of titleLines) {
+      drawCenteredText(line.text, ty, titleSize, coverHeadingFont, textRgb);
+      ty -= titleSize + 8;
+    }
+
+    coverPage.drawLine({
+      start: { x: wPt / 2 - mmToPt(18), y: ty - 4 },
+      end: { x: wPt / 2 + mmToPt(18), y: ty - 4 },
+      thickness: 0.8,
+      color: accentRgb,
+      opacity: 0.65,
+    });
+
+    if (doc.cover.subtitle) {
+      const subLines = wrapTextToLines(doc.cover.subtitle, wMm - 52, 12.5, false);
+      let sy = ty - 22;
+      for (const line of subLines.slice(0, 3)) {
+        drawCenteredText(line.text, sy, 12.5, coverBodyFont, textRgb, 0.85);
+        sy -= 17;
+      }
+    }
+
+    const authorLine = layoutKind === 'ivory-classical'
+      ? `par ${doc.cover.author || doc.author}`
+      : (doc.cover.author || doc.author).toUpperCase();
+    if (authorLine) {
+      drawCenteredText(authorLine, mmToPt(30), 11.5, coverBodyFont, textRgb, 0.9);
+    }
+    const spineMm = calculateSpineWidthMm(bodyPagesTotal, doc.cover.paperWeightGsm, doc.cover.coverType);
+    const pubInfo = [doc.cover.publisher, `Dos : ${spineMm} mm`].filter(Boolean).join('  ·  ');
+    if (pubInfo) {
+      drawCenteredText(pubInfo, mmToPt(18), 8.5, coverBodyFont, textRgb, 0.7);
+    }
+    return coverPage;
+  }
+
+  // Mise en page alignée à gauche (Swiss poster & anciens modèles)
   if (doc.cover.editionLabel) {
     coverPage.drawText(toWinAnsiSafe(doc.cover.editionLabel.toUpperCase()), {
       x: mmToPt(22),
@@ -314,21 +418,20 @@ async function renderFrontCoverPage(
     });
   }
 
-  // Titre
-  const titleLines = wrapTextToLines(doc.cover.title || doc.title, wMm - 44, 30, true);
+  const titleSize = layoutKind === 'swiss-poster' ? 42 : 30;
+  const titleLines = wrapTextToLines(doc.cover.title || doc.title, wMm - 44, titleSize, true);
   let ty = hPt - mmToPt(66);
   for (const line of titleLines) {
     coverPage.drawText(toWinAnsiSafe(line.text), {
       x: mmToPt(22),
       y: ty,
-      size: 30,
+      size: titleSize,
       font: doc.cover.fontFamily ? coverHeadingFont : fonts.serifBold,
-      color: textRgb,
+      color: layoutKind === 'swiss-poster' ? accentRgb : textRgb,
     });
-    ty -= 36;
+    ty -= titleSize + 8;
   }
 
-  // Sous-titre
   if (doc.cover.subtitle) {
     const subLines = wrapTextToLines(doc.cover.subtitle, wMm - 44, 15, false);
     ty -= 6;
@@ -345,7 +448,6 @@ async function renderFrontCoverPage(
     }
   }
 
-  // Auteur + Éditeur en bas
   coverPage.drawLine({
     start: { x: mmToPt(22), y: mmToPt(40) },
     end: { x: wPt - mmToPt(22), y: mmToPt(40) },
@@ -417,13 +519,24 @@ async function renderBackCoverPage(
     });
   }
 
-  // Bandeau accent en haut
-  backPage.drawRectangle({ x: mmToPt(22), y: hPt - mmToPt(26), width: mmToPt(24), height: mmToPt(2), color: accentRgb });
+  const backKind = doc.cover.backLayoutKind ?? 'parchment-split';
+  if (backKind === 'midnight-press') {
+    backPage.drawRectangle({
+      x: mmToPt(12),
+      y: mmToPt(12),
+      width: wPt - mmToPt(24),
+      height: hPt - mmToPt(24),
+      borderColor: accentRgb,
+      borderWidth: 1,
+    });
+  } else {
+    backPage.drawRectangle({ x: mmToPt(22), y: hPt - mmToPt(26), width: mmToPt(24), height: mmToPt(1.2), color: accentRgb });
+  }
 
   const backHeadingFont = pickFont(doc.cover.fontFamily, true, false, fonts);
   const backBodyFont = pickFont(doc.cover.fontFamily, false, false, fonts);
 
-  const backTitle = doc.cover.backTitle || 'À propos de l’ouvrage';
+  const backTitle = doc.cover.backTitle || 'Résumé';
   backPage.drawText(toWinAnsiSafe(backTitle.toUpperCase()), {
     x: mmToPt(22),
     y: hPt - mmToPt(36),
@@ -432,11 +545,26 @@ async function renderBackCoverPage(
     color: accentRgb,
   });
 
-  // Résumé 4e de couverture
+  let curY = hPt - mmToPt(50);
+
+  if (doc.cover.backQuote) {
+    const quoteLines = wrapTextToLines(doc.cover.backQuote, wMm - 44, 15, true);
+    for (const ql of quoteLines.slice(0, 3)) {
+      backPage.drawText(toWinAnsiSafe(ql.text), {
+        x: mmToPt(22),
+        y: curY,
+        size: 15,
+        font: backHeadingFont,
+        color: textRgb,
+      });
+      curY -= 20;
+    }
+    curY -= 8;
+  }
+
   const blurb = doc.cover.backBlurb || doc.subtitle || '';
   if (blurb) {
     const paragraphs = blurb.split(/\r?\n/);
-    let curY = hPt - mmToPt(50);
     for (const para of paragraphs) {
       if (!para.trim()) {
         curY -= 12;
@@ -444,7 +572,7 @@ async function renderBackCoverPage(
       }
       const lines = wrapTextToLines(para, wMm - 44, 11.5, false);
       for (const ln of lines) {
-        if (curY < mmToPt(65)) break;
+        if (curY < mmToPt(85)) break;
         backPage.drawText(toWinAnsiSafe(ln.text), {
           x: mmToPt(22),
           y: curY,
@@ -456,6 +584,25 @@ async function renderBackCoverPage(
         curY -= 17;
       }
       curY -= 6;
+    }
+  }
+
+  if (doc.cover.backPressQuotes && doc.cover.backPressQuotes.length > 0 && curY > mmToPt(72)) {
+    curY -= 4;
+    for (const pq of doc.cover.backPressQuotes.slice(0, 3)) {
+      if (curY < mmToPt(62)) break;
+      const pqLines = wrapTextToLines(pq, wMm - 44, 10, false);
+      for (const pl of pqLines.slice(0, 2)) {
+        backPage.drawText(toWinAnsiSafe(pl.text), {
+          x: mmToPt(22),
+          y: curY,
+          size: 10,
+          font: fonts.serifItalic,
+          color: textRgb,
+          opacity: 0.88,
+        });
+        curY -= 14;
+      }
     }
   }
 
@@ -471,21 +618,37 @@ async function renderBackCoverPage(
     }
   }
 
-  // Éditeur en bas à gauche
+  // Auteur / Biographie / Éditeur en bas à gauche
+  if (doc.cover.backAuthorBio) {
+    const bioLines = wrapTextToLines(doc.cover.backAuthorBio, wMm - 102, 9, false);
+    let bioY = mmToPt(42);
+    for (const bl of bioLines.slice(0, 2)) {
+      backPage.drawText(toWinAnsiSafe(bl.text), {
+        x: mmToPt(22),
+        y: bioY,
+        size: 9,
+        font: backBodyFont,
+        color: textRgb,
+        opacity: 0.82,
+      });
+      bioY -= 12;
+    }
+  }
   if (doc.cover.publisher) {
     backPage.drawText(toWinAnsiSafe(doc.cover.publisher), {
       x: mmToPt(22),
-      y: mmToPt(26),
-      size: 11,
+      y: mmToPt(24),
+      size: 10.5,
       font: doc.cover.fontFamily ? backHeadingFont : fonts.sansBold,
       color: textRgb,
     });
   }
-  if (doc.cover.editionLabel) {
-    backPage.drawText(toWinAnsiSafe(doc.cover.editionLabel), {
+  const footerMeta = [doc.cover.editionLabel, doc.cover.backPriceLabel].filter(Boolean).join(' · ');
+  if (footerMeta) {
+    backPage.drawText(toWinAnsiSafe(footerMeta), {
       x: mmToPt(22),
-      y: mmToPt(19),
-      size: 9.5,
+      y: mmToPt(17),
+      size: 9,
       font: doc.cover.fontFamily ? backBodyFont : fonts.sans,
       color: textRgb,
       opacity: 0.8,

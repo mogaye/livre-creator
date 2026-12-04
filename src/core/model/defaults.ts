@@ -126,30 +126,39 @@ export function createDefaultSection(overrides: Partial<Section> = {}): Section 
   };
 }
 
-export function createDefaultCover(title: string, author: string, themeId = 'academique'): CoverDesign {
-  const theme = getThemeById(themeId);
+export function createDefaultCover(title: string, author: string, _themeId = 'academique'): CoverDesign {
   return {
     enabled: true,
-    templateId: 'editorial-classic',
-    layoutKind: 'classic-band',
+    templateId: 'midnight-poetic',
+    layoutKind: 'midnight-poetic',
+    backLayoutKind: 'midnight-press',
     title,
-    subtitle: 'Édition professionnelle & mise en page structurée',
+    subtitle: 'Édition littéraire & mise en page structurée',
     author,
-    publisher: 'Éditions BookStudio',
+    publisher: 'Éditions du Crépuscule',
     isbn: '978-2-490123-01-4',
     editionLabel: 'Nouvelle édition',
-    backTitle: 'À propos de l’ouvrage',
+    backTitle: 'Résumé',
     backBlurb:
-      'Un ouvrage conçu, structuré et mis en page avec BookStudio : l’alliance entre la précision typographique d’un éditeur de livres et la liberté créative d’un atelier graphique.',
+      'Entre silence et lumière, cet ouvrage explore avec justesse la précision typographique d’un éditeur de livres et la clarté d’un atelier graphique. Un récit soigné de bout en bout, prêt pour l’impression et la lecture.',
+    backQuote: '« Il y a des silences qui disent tout ce que les mots effleurent. »',
+    backAuthorBio: `${author || 'L’auteur'} signe ici un ouvrage pensé et composé avec exigence éditoriale.`,
+    backPressQuotes: [
+      '« Une écriture juste, d’une élégance rare. » — Le Monde',
+      '« On n’en ressort pas indemne. » — Télérama',
+      '« Une composition sobre et lumineuse. » — Livres Hebdo',
+    ],
+    backPriceLabel: '19,90 € TTC FRANCE',
     backCoverEnabled: true,
     showBarcode: true,
     coverImageLayout: 'contained',
     coverImageOverlayOpacity: 0.36,
     backCoverImageLayout: 'contained',
-    primaryColor: theme.palette.primary,
-    accentColor: theme.palette.accent,
-    textColor: '#FFFFFF',
-    bgColor: theme.palette.primary,
+    primaryColor: '#0F1F3D',
+    accentColor: '#C9B487',
+    textColor: '#EFEAE0',
+    bgColor: '#0F1F3D',
+    fontFamily: 'Cormorant Garamond',
     paperWeightGsm: 90,
     coverType: 'paperback',
     extraElements: [],

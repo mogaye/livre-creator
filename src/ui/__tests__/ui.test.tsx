@@ -392,6 +392,22 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.querySelector('.bs-win-matrix')).not.toBeNull();
     expect(container.querySelector('select[aria-label="Type de reliure"]')).not.toBeNull();
     expect(container.querySelector('input[aria-label="Grammage papier"]')).not.toBeNull();
+    expect(container.textContent).toContain('L’Écho du Silence');
+    expect(container.textContent).toContain('Jardin Secret');
+    expect(container.textContent).toContain('Lumière Collector');
+
+    const jardinBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Jardin Secret')
+    );
+    expect(jardinBtn).toBeDefined();
+    await act(async () => {
+      jardinBtn!.click();
+    });
+    const backLayoutSelect = container.querySelector(
+      'select[aria-label="Mise en page 4e de couverture"]'
+    ) as HTMLSelectElement | null;
+    expect(backLayoutSelect).not.toBeNull();
+    expect(backLayoutSelect!.value).toBe('parchment-split');
 
     const coverZoomIn = container.querySelector('button[aria-label="Zoomer l\'aperçu couverture"]') as HTMLButtonElement | null;
     const coverStage = container.querySelector('[data-testid="cover-preview-stage"]') as HTMLElement | null;

@@ -826,6 +826,17 @@ export interface PageMeta {
 }
 
 export type CoverLayoutKind =
+  | 'ivory-classical'
+  | 'noir-gold-line'
+  | 'cobalt-serif'
+  | 'midnight-poetic'
+  | 'swiss-poster'
+  | 'code-slate'
+  | 'terracotta-minimal'
+  | 'sage-notched'
+  | 'burgundy-filigree'
+  | 'terracotta-editorial'
+  | 'parchment-archival'
   | 'classic-band'
   | 'sidebar-stripe'
   | 'double-frame'
@@ -843,12 +854,20 @@ export type CoverLayoutKind =
   | 'editorial-clean'
   | 'full-image-cover';
 
+export type BackCoverLayoutKind =
+  | 'terracotta-quote'
+  | 'midnight-press'
+  | 'noir-excerpt'
+  | 'parchment-split'
+  | 'editorial-minimal';
+
 export type CoverImageLayout = 'contained' | 'full-bleed' | 'pure-image';
 
 export interface CoverDesign {
   enabled: boolean;
   templateId: string;
   layoutKind?: CoverLayoutKind;
+  backLayoutKind?: BackCoverLayoutKind;
   title: string;
   subtitle: string;
   author: string;
@@ -857,6 +876,10 @@ export interface CoverDesign {
   editionLabel: string;
   backBlurb: string;
   backTitle?: string;
+  backQuote?: string;
+  backAuthorBio?: string;
+  backPressQuotes?: string[];
+  backPriceLabel?: string;
   backCoverEnabled?: boolean;
   backCoverImageSrc?: string;
   backCoverImageLayout?: CoverImageLayout;

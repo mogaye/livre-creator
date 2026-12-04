@@ -27,6 +27,7 @@ import type {
 import { createId } from '../../core/model/defaults';
 import { calculateSpineWidthMm, clampZoom, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from '../../core/layout/units';
 import {
+  BACK_COVER_PRESETS,
   COVER_TEMPLATES,
   FOREWORD_PRESETS,
   HOWTOUSE_PRESETS,
@@ -473,7 +474,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </div>
               </div>
 
-              {/* Galerie 16 modèles visuels — grille matrice modèle 3 */}
+              {/* Galerie des 12 modèles éditoriaux — grille matrice */}
               <div>
                 <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-2">
                   Modèles de couverture proposés ({COVER_TEMPLATES.length})
@@ -481,19 +482,29 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="bs-win-matrix grid grid-cols-2 sm:grid-cols-3 gap-[1px] p-[1px] overflow-visible">
                   {COVER_TEMPLATES.map((tpl) => {
                     const selected = doc.cover.templateId === tpl.id;
+                    const genericTitles = new Set(['', 'Nouveau livre', 'Document sans titre', 'Document vierge']);
                     return (
                       <button
                         key={tpl.id}
+                        type="button"
                         onClick={() =>
                           updateCover(
                             {
                               enabled: true,
                               templateId: tpl.id,
                               layoutKind: tpl.layoutKind,
+                              backLayoutKind: tpl.backLayoutKind,
                               bgColor: tpl.bg,
                               primaryColor: tpl.bg,
                               accentColor: tpl.accent,
                               textColor: tpl.text,
+                              fontFamily: tpl.fontFamily,
+                              title: genericTitles.has((doc.cover.title || '').trim()) && tpl.sampleTitle
+                                ? tpl.sampleTitle
+                                : doc.cover.title,
+                              editionLabel: tpl.sampleEdition && (!doc.cover.editionLabel || doc.cover.editionLabel === 'Nouvelle édition')
+                                ? tpl.sampleEdition
+                                : doc.cover.editionLabel,
                               coverImageLayout: tpl.prefersImage ? 'full-bleed' : 'contained',
                             },
                             `Modèle ${tpl.name}`
@@ -509,12 +520,16 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                             ...doc.cover,
                             templateId: tpl.id,
                             layoutKind: tpl.layoutKind,
+                            backLayoutKind: tpl.backLayoutKind,
+                            title: tpl.sampleTitle || doc.cover.title,
+                            editionLabel: tpl.sampleEdition || doc.cover.editionLabel,
                             bgColor: tpl.bg,
                             accentColor: tpl.accent,
                             textColor: tpl.text,
+                            fontFamily: tpl.fontFamily,
                             coverImageLayout: tpl.prefersImage ? 'full-bleed' : 'contained',
                           }}
-                          className="w-full h-24 rounded-lg shadow-xs"
+                          className="w-full aspect-[2/3] rounded-[4px] shadow-xs"
                         />
                         <div className="px-0.5">
                           <div className="font-bold text-[10.5px] truncate">{tpl.name}</div>
@@ -729,23 +744,91 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   </label>
                 </div>
 
-                <label className="block">
-                  <span className="font-semibold">Titre de 4e de couverture (fin)</span>
-                  <input
-                    value={doc.cover.backTitle ?? 'À propos de l’ouvrage'}
-                    onChange={(e) => updateCover({ backTitle: e.target.value })}
-                    className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="font-semibold">Texte de présentation (4e de couverture)</span>
-                  <textarea
-                    rows={4}
-                    value={doc.cover.backBlurb}
-                    onChange={(e) => updateCover({ backBlurb: e.target.value })}
-                    className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
-                  />
-                </label>
+                <div className="pt-2 border-t border-[var(--bs-border)] space-y-2.5">
+                  <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                    4e de couverture (fin)
+                  </div>
+                  <label className="block">
+                    <span className="font-semibold">Mise en page 4e de couverture</span>
+                    <select
+                      aria-label="Mise en page 4e de couverture"
+                      value={doc.cover.backLayoutKind ?? 'parchment-split'}
+                      onChange={(e) => {
+                        updateCover({ backLayoutKind: e.target.value as typeof doc.cover.backLayoutKind }, 'Modèle 4e de couverture');
+                        setCoverView('back');
+                      }}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    >
+                      {BACK_COVER_PRESETS.map((bp) => (
+                        <option key={bp.id} value={bp.id}>
+                          {bp.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Titre de 4e de couverture</span>
+                    <input
+                      value={doc.cover.backTitle ?? 'Résumé'}
+                      onChange={(e) => updateCover({ backTitle: e.target.value })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Citation mise en avant (4e)</span>
+                    <input
+                      value={doc.cover.backQuote ?? ''}
+                      placeholder="« Il ne reste que l’aube pour réinventer le monde. »"
+                      onChange={(e) => updateCover({ backQuote: e.target.value })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Résumé / Extrait (4e de couverture)</span>
+                    <textarea
+                      rows={4}
+                      value={doc.cover.backBlurb}
+                      onChange={(e) => updateCover({ backBlurb: e.target.value })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Biographie de l’auteur (4e)</span>
+                    <textarea
+                      rows={2}
+                      value={doc.cover.backAuthorBio ?? ''}
+                      placeholder="Courte présentation de l’auteur…"
+                      onChange={(e) => updateCover({ backAuthorBio: e.target.value })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Échos de presse (1 citation par ligne)</span>
+                    <textarea
+                      rows={3}
+                      value={(doc.cover.backPressQuotes ?? []).join('\n')}
+                      placeholder="« Un roman d’une élégance rare. » — Le Monde"
+                      onChange={(e) =>
+                        updateCover({
+                          backPressQuotes: e.target.value
+                            .split(/\r?\n/)
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="font-semibold">Prix / Mention pied de 4e</span>
+                    <input
+                      value={doc.cover.backPriceLabel ?? ''}
+                      placeholder="19,90 € TTC FRANCE"
+                      onChange={(e) => updateCover({ backPriceLabel: e.target.value })}
+                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]"
+                    />
+                  </label>
+                </div>
               </div>
             </>
           )}
