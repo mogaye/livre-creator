@@ -1,7 +1,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import { importFileToDocument } from '../../core/import/documentImporter';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -1276,6 +1278,289 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   });
+
+  it('supports full keyboard interactions across Dashboard, NewProjectModal, and Editor', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const setInputVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    // 1) Accueil : '/' focalise la recherche, Escape la floute, 'n' ouvre Nouveau projet
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    });
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).toContain('Vous voulez écrire quoi ?');
+
+    // Escape ferme la modale Nouveau projet
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Vous voulez écrire quoi ?');
+
+    // Réouvrir avec 'n', filtrer, naviguer avec Entrée puis soumettre avec Ctrl+Enter
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    });
+    await flush();
+    const modalSearch = container.querySelector('input[aria-label="Vous voulez écrire quoi ?"]') as HTMLInputElement;
+    expect(modalSearch).not.toBeNull();
+    await act(async () => {
+      setInputVal(modalSearch, 'policier');
+    });
+    await flush();
+    await act(async () => {
+      modalSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await flush();
+
+    const titleInput = container.querySelector('input[aria-label="Nom du fichier / Titre du livre"]') as HTMLInputElement;
+    expect(titleInput).not.toBeNull();
+    await act(async () => {
+      setInputVal(titleInput, 'Clavier Complet');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    });
+    await flush();
+    expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
+    expect(container.textContent).toContain('Clavier Complet');
+
+    // 2) Feuille vierge : Entrée sur la feuille crée un paragraphe, Tab l'indente sans perdre le focus
+    const sheet = container.querySelector('.bs-page-sheet') as HTMLDivElement;
+    expect(sheet).not.toBeNull();
+    await act(async () => {
+      sheet.focus();
+      sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await flush();
+
+    const editableBlock = sheet.querySelector('[data-flow-block-id][contenteditable="true"]') as HTMLDivElement | null;
+    expect(editableBlock).not.toBeNull();
+    await act(async () => {
+      editableBlock!.innerHTML = 'Paragraphe clavier';
+      editableBlock!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    const wrapperBeforeTab = editableBlock!.parentElement as HTMLElement;
+    const indentBefore = Number.parseFloat(wrapperBeforeTab.style.paddingLeft || '0');
+    await act(async () => {
+      editableBlock!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    });
+    await flush();
+    const indentAfter = Number.parseFloat(
+      (sheet.querySelector('[data-flow-block-id][contenteditable="true"]')?.parentElement as HTMLElement)?.style
+        .paddingLeft || '0'
+    );
+    expect(indentAfter).toBeGreaterThan(indentBefore);
+
+    // 3) Ctrl+Entrée insère un saut de page (2 pages), PageDown/PageUp naviguent entre les pages
+    await act(async () => {
+      sheet.focus();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    });
+    await flush();
+    expect(container.querySelectorAll('.bs-page-sheet').length).toBeGreaterThanOrEqual(2);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).toContain('Page 2 /');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).toContain('Page 1 /');
+
+    // 4) Insérer une icône, Ctrl+A la sélectionne, Flèche droite la déplace, F5 lance la présentation, Escape ferme
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    await act(async () => {
+      insertionTab!.click();
+    });
+    const iconSearch = container.querySelector('input[aria-label="Rechercher une icône"]') as HTMLInputElement;
+    await act(async () => {
+      setInputVal(iconSearch, 'crayon');
+    });
+    const pencilBtn = container.querySelector('button[aria-label="Insérer l\'icône Pencil"]') as HTMLButtonElement;
+    await act(async () => {
+      pencilBtn.click();
+    });
+    await flush();
+
+    await act(async () => {
+      sheet.focus();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }));
+    });
+    const iconElNode = sheet.querySelector('svg.lucide-pencil')?.closest('div[tabindex="0"]') as HTMLElement | null;
+    expect(iconElNode).not.toBeNull();
+    const leftBefore = Number.parseFloat(iconElNode!.style.left || '0');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    });
+    await flush();
+    const leftAfter = Number.parseFloat(iconElNode!.style.left || '0');
+    expect(leftAfter).toBeGreaterThan(leftBefore);
+
+    // F5 -> Mode Présentation, Escape -> ferme Présentation
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).toContain('Mode Présentation');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Mode Présentation');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
+
+  it('imports TXT, HTML, CSV, and compressed PDF files and opens them directly in the editor', async () => {
+    // 1) Test unitaire importFileToDocument sur HTML imbriqué et CSV
+    const htmlFile = new File(
+      ['<div><h1>Chapitre HTML</h1><p>Paragraphe structuré importé.</p><ul><li>Élément 1</li></ul></div>'],
+      'mon_essai.html',
+      { type: 'text/html' }
+    );
+    const htmlRes = await importFileToDocument(htmlFile);
+    expect(htmlRes.document.title).toBe('mon_essai');
+    expect(htmlRes.document.flow.some((b) => b.type === 'heading' && b.runs[0]?.text === 'Chapitre HTML')).toBe(true);
+    expect(htmlRes.document.flow.some((b) => b.type === 'paragraph' && b.runs[0]?.text.includes('Paragraphe structuré'))).toBe(true);
+
+    const csvFile = new File(['Nom,Score\nAmina,18\nMoussa,19'], 'notes.csv', { type: 'text/csv' });
+    const csvRes = await importFileToDocument(csvFile);
+    expect(csvRes.importedStats.tables).toBe(1);
+
+    // 2) Test UI complet : importer un fichier TXT depuis l'accueil -> s'ouvre immédiatement dans l'éditeur
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const fileInput = container.querySelector('input[type="file"][aria-label="Importer un fichier"]') as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+    expect(fileInput!.className).toContain('sr-only');
+
+    const txtFile = new File(['# Chapitre Un\n\nTexte importé directement dans le studio.'], 'Mon_Roman_Importe.md', {
+      type: 'text/markdown',
+    });
+
+    await act(async () => {
+      Object.defineProperty(fileInput!, 'files', {
+        configurable: true,
+        value: [txtFile],
+      });
+      fileInput!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+
+    expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
+    expect(container.textContent).toContain('Mon_Roman_Importe');
+    expect(container.textContent).toContain('Texte importé directement dans le studio.');
+
+    // Revenir à l'accueil puis tester l'import d'un vrai PDF compressé (FlateDecode) via le bouton de Nouveau projet
+    const backBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.title?.includes('Retour') || b.getAttribute('aria-label')?.includes('Accueil') || b.textContent?.includes('Accueil')
+    );
+    if (backBtn) {
+      await act(async () => {
+        backBtn.click();
+      });
+      await flush();
+    }
+
+    // Générer un vrai PDF multi-pages avec stream FlateDecode via pdf-lib
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const page1 = pdfDoc.addPage([400, 600]);
+    page1.drawText('Chapitre 1 : Ouverture PDF', { x: 40, y: 520, size: 16, font });
+    page1.drawText('Contenu extrait du flux compresse.', { x: 40, y: 480, size: 12, font });
+    const pdfBytes = await pdfDoc.save();
+    const pdfFile = new File([new Uint8Array(pdfBytes)], 'Livre_Compresse.pdf', { type: 'application/pdf' });
+
+    // Ouvrir Nouveau projet -> cliquer sur Importer fichier -> déclenche le sélecteur et ferme la modale
+    if (container.querySelector('.bs-home-canvas')) {
+      const newProjBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes('Nouveau projet')
+      );
+      await act(async () => {
+        newProjBtn!.click();
+      });
+      await flush();
+
+      const modalImportBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('.fixed.inset-0 button')).find((b) =>
+        b.textContent?.includes('Importer fichier')
+      );
+      expect(modalImportBtn).toBeDefined();
+      let inputClicked = false;
+      const dashFileInput = container.querySelector('input[type="file"][aria-label="Importer un fichier"]') as HTMLInputElement;
+      const origClick = dashFileInput.click.bind(dashFileInput);
+      dashFileInput.click = () => {
+        inputClicked = true;
+        origClick();
+      };
+
+      await act(async () => {
+        modalImportBtn!.click();
+      });
+      await flush();
+      expect(inputClicked).toBe(true);
+
+      await act(async () => {
+        Object.defineProperty(dashFileInput, 'files', {
+          configurable: true,
+          value: [pdfFile],
+        });
+        dashFileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await flush();
+
+      expect(container.querySelector('.bs-edit-shell')).not.toBeNull();
+      expect(container.textContent).toContain('Livre_Compresse');
+    } else {
+      const pdfRes = await importFileToDocument(pdfFile);
+      expect(pdfRes.document.title).toBe('Livre_Compresse');
+      expect(pdfRes.document.importedPdf?.pageCount).toBe(1);
+    }
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 15000);
 });
 
 

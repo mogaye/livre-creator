@@ -108,18 +108,44 @@ function extractOutlines(pdfDoc: PDFDocument): BookTocEntryOverride[] {
   return entries;
 }
 
-async function tryInflateStream(rawBytes: Uint8Array): Promise<Uint8Array | null> {
+async function tryInflateWithFormat(
+  rawBytes: Uint8Array,
+  format: 'deflate' | 'deflate-raw'
+): Promise<Uint8Array | null> {
   if (typeof DecompressionStream === 'undefined') return null;
+  let ds: DecompressionStream;
   try {
-    const ds = new DecompressionStream('deflate');
-    const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(rawBytes));
-    await writer.close();
-    const res = await new Response(ds.readable).arrayBuffer();
-    return new Uint8Array(res);
+    ds = new DecompressionStream(format);
   } catch {
     return null;
   }
+  const writer = ds.writable.getWriter();
+  const readPromise = new Response(ds.readable).arrayBuffer();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const writeAndClose = (async () => {
+      await writer.write(new Uint8Array(rawBytes));
+      await writer.close();
+    })();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('Decompression timeout')), 1500);
+    });
+    const [, buf] = await Promise.race([
+      Promise.all([writeAndClose, readPromise]),
+      timeoutPromise,
+    ]);
+    return new Uint8Array(buf);
+  } catch {
+    void writer.abort().catch(() => {});
+    void readPromise.catch(() => {});
+    return null;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
+async function tryInflateStream(rawBytes: Uint8Array): Promise<Uint8Array | null> {
+  return (await tryInflateWithFormat(rawBytes, 'deflate')) ?? tryInflateWithFormat(rawBytes, 'deflate-raw');
 }
 
 function parseTextOperatorsFromStream(decoded: string): string[] {

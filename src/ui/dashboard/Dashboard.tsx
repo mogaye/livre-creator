@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Archive,
@@ -229,8 +229,11 @@ export const Dashboard: React.FC = () => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const { isFullscreen, toggleFullscreen } = useFullscreen(showToast);
 
   const layoutStats = useMemo(() => {
@@ -300,20 +303,24 @@ export const Dashboard: React.FC = () => {
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
+    setIsImporting(true);
+    showToast(`Importation de « ${file.name} »…`);
     try {
       const res = await importFileToDocument(file);
+      await createNewProject(res.document);
       if (res.warnings.length > 0) {
-        showToast(`Importé avec ${res.warnings.length} avertissement(s) de conversion`);
+        showToast(`Importé avec ${res.warnings.length} avertissement(s) : « ${res.document.title} »`);
       } else {
         showToast(`Document « ${res.document.title} » importé (${res.importedStats.blocks} blocs)`);
       }
-      await createNewProject(res.document);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur lors de l’importation');
     } finally {
-      e.target.value = '';
+      setIsImporting(false);
+      input.value = '';
     }
   };
 
@@ -338,14 +345,160 @@ export const Dashboard: React.FC = () => {
 
   const storagePct = Math.min(100, Math.max(2, (storageInfo.usedBytes / Math.max(1, storageInfo.quotaBytes)) * 100));
 
+  const focusSearchField = () => {
+    const desktop = searchInputRef.current;
+    const mobile = mobileSearchInputRef.current;
+    const target = desktop && desktop.offsetParent !== null ? desktop : mobile || desktop;
+    target?.focus();
+    target?.select?.();
+  };
+
+  const handleProjectCardKeyDown = (e: React.KeyboardEvent<HTMLElement>, p: BookDocument) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openProject(p);
+      return;
+    }
+    if (e.key === 'F2') {
+      e.preventDefault();
+      setRenamingId(p.id);
+      setRenameValue(p.title);
+      return;
+    }
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      void removeProject(p.id);
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-project-card="true"]'));
+      const idx = cards.indexOf(e.currentTarget);
+      if (idx === -1) return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+      const next = cards[Math.max(0, Math.min(cards.length - 1, idx + delta))];
+      next?.focus();
+    }
+  };
+
+  useEffect(() => {
+    if (showNewModal) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+
+      if (e.key === 'F11') {
+        e.preventDefault();
+        void toggleFullscreen();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'f')) {
+        e.preventDefault();
+        focusSearchField();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (openMenuId) {
+          setOpenMenuId(null);
+        } else if (renamingId) {
+          setRenamingId(null);
+        } else if (showModels) {
+          setShowModels(false);
+        } else if (searchQuery) {
+          setSearchQuery('');
+        } else if (isTyping) {
+          target?.blur?.();
+        }
+        return;
+      }
+
+      if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const k = e.key.toLowerCase();
+      if (e.key === '/') {
+        e.preventDefault();
+        focusSearchField();
+        return;
+      }
+      if (k === 'n') {
+        e.preventDefault();
+        setInitialCategory('all');
+        setShowNewModal(true);
+        return;
+      }
+      if (k === 'm') {
+        e.preventDefault();
+        setShowModels((v) => !v);
+        return;
+      }
+      if (k === 'i') {
+        e.preventDefault();
+        fileInputRef.current?.click();
+        return;
+      }
+      if (k === 'f') {
+        e.preventDefault();
+        void toggleFullscreen();
+        return;
+      }
+      if (k === 't') {
+        e.preventDefault();
+        updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' });
+        return;
+      }
+      if (k === 'v') {
+        e.preventDefault();
+        setViewMode((m) => (m === 'grid' ? 'list' : 'grid'));
+        return;
+      }
+      if (k === 'r' && resumeCandidate) {
+        e.preventDefault();
+        resumeProject(resumeCandidate.project, resumeCandidate.pageIndex);
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !target?.closest('[data-project-card="true"]')) {
+        const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-project-card="true"]'));
+        if (cards.length > 0 && target?.tagName !== 'BUTTON') {
+          e.preventDefault();
+          (e.key === 'ArrowDown' ? cards[0] : cards[cards.length - 1]).focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    showNewModal,
+    openMenuId,
+    renamingId,
+    showModels,
+    searchQuery,
+    preferences.uiTheme,
+    resumeCandidate,
+    toggleFullscreen,
+    updatePreferences,
+    resumeProject,
+  ]);
+
   return (
     <div className="min-h-screen flex flex-col bs-home-canvas">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".docx,.pdf,.txt,.md,.rtf,.csv,.json"
+        aria-label="Importer un fichier"
+        accept=".docx,.pdf,.txt,.text,.md,.markdown,.rtf,.csv,.tsv,.html,.htm,.json"
         onChange={handleImportFile}
-        className="hidden"
+        className="sr-only"
       />
 
       {/* En-tête accueil effet verre dépoli & relief tactile */}
@@ -367,6 +520,7 @@ export const Dashboard: React.FC = () => {
             <div className="hidden md:flex flex-1 max-w-md relative">
               <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -420,6 +574,7 @@ export const Dashboard: React.FC = () => {
           <div className="md:hidden relative">
             <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={mobileSearchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -535,11 +690,12 @@ export const Dashboard: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isImporting}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
               >
                 <Upload className="w-3.5 h-3.5 text-blue-600" />
-                Importer fichier
+                {isImporting ? 'Importation…' : 'Importer fichier'}
               </button>
             </div>
           </div>
@@ -824,7 +980,10 @@ export const Dashboard: React.FC = () => {
                 return (
                   <article
                     key={p.id}
-                    className="group relative rounded-3xl bs-home-card bs-home-card-hover overflow-hidden flex flex-col"
+                    tabIndex={0}
+                    data-project-card="true"
+                    onKeyDown={(e) => handleProjectCardKeyDown(e, p)}
+                    className="group relative rounded-3xl bs-home-card bs-home-card-hover overflow-hidden flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <div
                       onClick={() => openProject(p)}
@@ -1046,7 +1205,10 @@ export const Dashboard: React.FC = () => {
                     return (
                       <tr
                         key={p.id}
-                        className="border-b border-slate-200/50 dark:border-slate-700/40 last:border-b-0 hover:bg-blue-500/5 transition-colors"
+                        tabIndex={0}
+                        data-project-card="true"
+                        onKeyDown={(e) => handleProjectCardKeyDown(e, p)}
+                        className="border-b border-slate-200/50 dark:border-slate-700/40 last:border-b-0 hover:bg-blue-500/5 transition-colors outline-none focus-visible:bg-blue-500/10"
                       >
                         <td className="py-3 px-4 font-semibold">
                           <div className="flex items-center gap-2">
@@ -1178,8 +1340,8 @@ export const Dashboard: React.FC = () => {
           initialCategory={initialCategory}
           onClose={() => setShowNewModal(false)}
           onImportClick={() => {
-            setShowNewModal(false);
             fileInputRef.current?.click();
+            setShowNewModal(false);
           }}
         />
       )}

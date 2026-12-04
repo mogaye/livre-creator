@@ -135,7 +135,8 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   };
 
   const handleImportPdfBook = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -181,7 +182,7 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Impossible de lire ce PDF');
     } finally {
-      e.target.value = '';
+      input.value = '';
     }
   };
 
@@ -231,9 +232,9 @@ export const CoverStudio: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bs-edit-shell text-[var(--bs-text)] flex flex-col overflow-hidden">
-      <input ref={frontImgRef} type="file" accept="image/*" onChange={handleUploadImage('front')} className="hidden" />
-      <input ref={backImgRef} type="file" accept="image/*" onChange={handleUploadImage('back')} className="hidden" />
-      <input ref={pdfImportRef} type="file" accept=".pdf" onChange={handleImportPdfBook} className="hidden" />
+      <input ref={frontImgRef} type="file" accept="image/*" onChange={handleUploadImage('front')} className="sr-only" />
+      <input ref={backImgRef} type="file" accept="image/*" onChange={handleUploadImage('back')} className="sr-only" />
+      <input ref={pdfImportRef} type="file" accept=".pdf,application/pdf" onChange={handleImportPdfBook} className="sr-only" />
 
       {/* En-tête pleine page */}
       <header className="h-14 border-b bs-win-header px-5 flex items-center justify-between gap-3 shrink-0">

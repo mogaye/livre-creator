@@ -15,12 +15,42 @@ export interface ImportResult {
   };
 }
 
+async function readFileText(file: File): Promise<string> {
+  if (typeof file.text === 'function') {
+    return file.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Impossible de lire le fichier texte'));
+    reader.readAsText(file);
+  });
+}
+
+async function readFileArrayBuffer(file: File): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === 'function') {
+    return file.arrayBuffer();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Impossible de lire le contenu binaire du fichier'));
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Impossible de lire le fichier'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
 export async function importFileToDocument(file: File): Promise<ImportResult> {
   const lower = file.name.toLowerCase();
   const baseTitle = file.name.replace(/\.[^.]+$/, '') || 'Document importé';
 
   if (lower.endsWith('.json')) {
-    const text = await file.text();
+    const text = await readFileText(file);
     const parsed = JSON.parse(text) as BookDocument;
     if (!parsed.sections || !parsed.flow) {
       throw new Error('Ce fichier JSON ne correspond pas à un projet BookStudio valide.');
@@ -42,25 +72,49 @@ export async function importFileToDocument(file: File): Promise<ImportResult> {
   }
 
   if (lower.endsWith('.docx')) {
-    const buffer = await file.arrayBuffer();
-    const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
-    const warnings = result.messages.map((m) => m.message);
-    return htmlToBookDocument(baseTitle, result.value, warnings);
+    const buffer = await readFileArrayBuffer(file);
+    const mammothMod = mammoth as unknown as {
+      convertToHtml?: typeof mammoth.convertToHtml;
+      default?: { convertToHtml?: typeof mammoth.convertToHtml };
+    };
+    const convertToHtml = mammothMod?.convertToHtml ?? mammothMod?.default?.convertToHtml;
+    if (typeof convertToHtml !== 'function') {
+      throw new Error('Lecteur DOCX indisponible dans ce navigateur.');
+    }
+    const result = await convertToHtml({ arrayBuffer: buffer });
+    const warnings = (result.messages ?? []).map((m) => m.message);
+    return htmlToBookDocument(baseTitle, result.value ?? '', warnings);
   }
 
-  if (lower.endsWith('.csv')) {
-    const text = await file.text();
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+    const html = await readFileText(file);
+    return htmlToBookDocument(baseTitle, html, []);
+  }
+
+  if (lower.endsWith('.csv') || lower.endsWith('.tsv')) {
+    const text = await readFileText(file);
     return csvToBookDocument(baseTitle, text);
   }
 
-  if (lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.rtf')) {
-    const raw = await file.text();
+  if (
+    lower.endsWith('.txt') ||
+    lower.endsWith('.text') ||
+    lower.endsWith('.md') ||
+    lower.endsWith('.markdown') ||
+    lower.endsWith('.rtf') ||
+    file.type.startsWith('text/')
+  ) {
+    const raw = await readFileText(file);
     const cleaned = lower.endsWith('.rtf') ? stripBasicRtf(raw) : raw;
-    return markdownOrTextToBookDocument(baseTitle, cleaned, lower.endsWith('.rtf') ? ['Mise en forme RTF complexe convertie en texte structuré.'] : []);
+    return markdownOrTextToBookDocument(
+      baseTitle,
+      cleaned,
+      lower.endsWith('.rtf') ? ['Mise en forme RTF complexe convertie en texte structuré.'] : []
+    );
   }
 
-  if (lower.endsWith('.pdf')) {
-    const buffer = new Uint8Array(await file.arrayBuffer());
+  if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+    const buffer = new Uint8Array(await readFileArrayBuffer(file));
     const analysis = await analyzePdfBook(buffer, baseTitle);
     const parsed = markdownOrTextToBookDocument(baseTitle, analysis.extractedMarkdown, []);
     const struct = createDefaultBookStructure(parsed.document);
@@ -94,6 +148,19 @@ export async function importFileToDocument(file: File): Promise<ImportResult> {
   throw new Error(`Format non pris en charge pour l’importation directe : ${file.name}`);
 }
 
+const CONTAINER_HTML_TAGS = new Set([
+  'div',
+  'section',
+  'article',
+  'main',
+  'header',
+  'footer',
+  'aside',
+  'blockquote',
+  'figure',
+  'figcaption',
+]);
+
 function htmlToBookDocument(title: string, html: string, warnings: string[]): ImportResult {
   const doc = createBlankDocument(title, 'documents-personnalises', 'academique', 'Auteur importé');
   const secId = doc.sections[0].id;
@@ -103,114 +170,154 @@ function htmlToBookDocument(title: string, html: string, warnings: string[]): Im
   let tables = 0;
   let images = 0;
 
-  if (typeof DOMParser !== 'undefined') {
-    const parser = new DOMParser();
-    const dom = parser.parseFromString(html, 'text/html');
-    const nodes = Array.from(dom.body.children);
+  const visitElement = (el: Element) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'script' || tag === 'style' || tag === 'noscript') return;
 
-    for (const el of nodes) {
-      const tag = el.tagName.toLowerCase();
-      if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
-        const level = Number(tag.slice(1)) as 1 | 2 | 3 | 4;
-        const text = el.textContent?.trim() || 'Sans titre';
-        const blkId = createId('blk');
-        if (level === 1) {
-          const chapId = createId('chap');
-          currentChapterId = chapId;
-          chapters.push({
-            id: chapId,
-            number: String(chapters.length + 1),
-            title: text,
-            color: '#1E3A5F',
-            sectionId: secId,
-            startBlockId: blkId,
-          });
-        }
-        flow.push({
-          id: blkId,
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
+      const level = Number(tag.slice(1)) as 1 | 2 | 3 | 4;
+      const text = el.textContent?.trim() || 'Sans titre';
+      const blkId = createId('blk');
+      if (level === 1) {
+        const chapId = createId('chap');
+        currentChapterId = chapId;
+        chapters.push({
+          id: chapId,
+          number: String(chapters.length + 1),
+          title: text,
+          color: '#1E3A5F',
           sectionId: secId,
-          chapterId: currentChapterId,
-          type: 'heading',
-          level,
-          styleId: `heading-${level}`,
-          runs: [{ text }],
+          startBlockId: blkId,
         });
-      } else if (tag === 'ul' || tag === 'ol') {
-        const listType = tag === 'ol' ? 'decimal' : 'bullet';
-        for (const li of Array.from(el.querySelectorAll('li'))) {
-          const txt = li.textContent?.trim();
-          if (txt) {
-            flow.push({
-              id: createId('blk'),
-              sectionId: secId,
-              chapterId: currentChapterId,
-              type: 'list-item',
-              listType,
-              styleId: 'body',
-              runs: [{ text: txt }],
-            });
-          }
-        }
-      } else if (tag === 'table') {
-        const rows: TableCell[][] = Array.from(el.querySelectorAll('tr')).map((tr, rIdx) =>
-          Array.from(tr.querySelectorAll('th,td')).map((cell) => ({
-            id: createId('cell'),
-            runs: [{ text: cell.textContent?.trim() || '', bold: rIdx === 0 || cell.tagName.toLowerCase() === 'th' }],
-            bold: rIdx === 0 || cell.tagName.toLowerCase() === 'th',
-          }))
-        );
-        if (rows.length > 0) {
-          tables += 1;
-          const tableData: TableData = {
-            rows,
-            preset: 'academic',
-            headerRows: 1,
-            repeatHeader: true,
-            keepTogether: true,
-            borderColor: '#CBD5E1',
-            cellPaddingMm: 2,
-          };
+      }
+      flow.push({
+        id: blkId,
+        sectionId: secId,
+        chapterId: currentChapterId,
+        type: 'heading',
+        level,
+        styleId: `heading-${level}`,
+        runs: [{ text }],
+      });
+      return;
+    }
+
+    if (tag === 'ul' || tag === 'ol') {
+      const listType = tag === 'ol' ? 'decimal' : 'bullet';
+      for (const li of Array.from(el.querySelectorAll('li'))) {
+        const txt = li.textContent?.trim();
+        if (txt) {
           flow.push({
             id: createId('blk'),
             sectionId: secId,
             chapterId: currentChapterId,
-            type: 'table',
+            type: 'list-item',
+            listType,
             styleId: 'body',
-            runs: [],
-            table: tableData,
-          });
-        }
-      } else {
-        const img = el.querySelector('img');
-        if (img?.src) {
-          images += 1;
-          flow.push({
-            id: createId('blk'),
-            sectionId: secId,
-            chapterId: currentChapterId,
-            type: 'image-inline',
-            styleId: 'body',
-            runs: [],
-            image: {
-              src: img.src,
-              alt: img.alt || 'Image importée',
-              widthPct: 75,
-              frame: 'rounded',
-            },
-          });
-        }
-        const text = el.textContent?.trim();
-        if (text) {
-          flow.push({
-            id: createId('blk'),
-            sectionId: secId,
-            chapterId: currentChapterId,
-            type: 'paragraph',
-            styleId: 'body',
-            runs: [{ text }],
+            runs: [{ text: txt }],
           });
         }
       }
+      return;
+    }
+
+    if (tag === 'table') {
+      const rows: TableCell[][] = Array.from(el.querySelectorAll('tr')).map((tr, rIdx) =>
+        Array.from(tr.querySelectorAll('th,td')).map((cell) => ({
+          id: createId('cell'),
+          runs: [{ text: cell.textContent?.trim() || '', bold: rIdx === 0 || cell.tagName.toLowerCase() === 'th' }],
+          bold: rIdx === 0 || cell.tagName.toLowerCase() === 'th',
+        }))
+      );
+      if (rows.length > 0) {
+        tables += 1;
+        const tableData: TableData = {
+          rows,
+          preset: 'academic',
+          headerRows: 1,
+          repeatHeader: true,
+          keepTogether: true,
+          borderColor: '#CBD5E1',
+          cellPaddingMm: 2,
+        };
+        flow.push({
+          id: createId('blk'),
+          sectionId: secId,
+          chapterId: currentChapterId,
+          type: 'table',
+          styleId: 'body',
+          runs: [],
+          table: tableData,
+        });
+      }
+      return;
+    }
+
+    if (tag === 'img') {
+      const src = (el as HTMLImageElement).src || el.getAttribute('src');
+      if (src) {
+        images += 1;
+        flow.push({
+          id: createId('blk'),
+          sectionId: secId,
+          chapterId: currentChapterId,
+          type: 'image-inline',
+          styleId: 'body',
+          runs: [],
+          image: {
+            src,
+            alt: el.getAttribute('alt') || 'Image importée',
+            widthPct: 75,
+            frame: 'rounded',
+          },
+        });
+      }
+      return;
+    }
+
+    if (CONTAINER_HTML_TAGS.has(tag) && el.children.length > 0) {
+      for (const child of Array.from(el.children)) {
+        visitElement(child);
+      }
+      return;
+    }
+
+    const img = el.querySelector('img');
+    if (img?.src) {
+      images += 1;
+      flow.push({
+        id: createId('blk'),
+        sectionId: secId,
+        chapterId: currentChapterId,
+        type: 'image-inline',
+        styleId: 'body',
+        runs: [],
+        image: {
+          src: img.src,
+          alt: img.alt || 'Image importée',
+          widthPct: 75,
+          frame: 'rounded',
+        },
+      });
+    }
+    const text = el.textContent?.trim();
+    if (text) {
+      flow.push({
+        id: createId('blk'),
+        sectionId: secId,
+        chapterId: currentChapterId,
+        type: 'paragraph',
+        styleId: 'body',
+        runs: [{ text }],
+      });
+    }
+  };
+
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const dom = parser.parseFromString(html, 'text/html');
+    for (const el of Array.from(dom.body.children)) {
+      visitElement(el);
     }
   }
 

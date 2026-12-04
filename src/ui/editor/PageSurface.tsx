@@ -685,6 +685,11 @@ export const PageSurface: React.FC<{
 
   const handleSheetKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!interactive || isDrawingMode || e.target !== sheetRef.current) return;
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      createDirectParagraphOnSheet('');
+      return;
+    }
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       createDirectParagraphOnSheet(e.key);
@@ -827,6 +832,10 @@ export const PageSurface: React.FC<{
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
               editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
+              onSelectElement={() => {
+                setActivePageIndex(page.pageIndex);
+                toggleElementSelection(el.id, false);
+              }}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
@@ -1065,6 +1074,10 @@ export const PageSurface: React.FC<{
               }}
               onDeleteBlock={() => deleteBlock(slice.block.id)}
               onMoveBlock={(dir) => moveFlowBlock(slice.block.id, dir)}
+              onIndentBlock={(deltaMm) => {
+                const nextIndent = Math.max(0, Math.min(48, (slice.block.leftIndentMm ?? 0) + deltaMm));
+                updateBlock(slice.block.id, { leftIndentMm: nextIndent }, 'Retrait paragraphe');
+              }}
               onDetachBlock={() =>
                 detachFlowBlockToCanvas(slice.block.id, {
                   pageIndex: page.pageIndex,
@@ -1169,6 +1182,10 @@ export const PageSurface: React.FC<{
               selected={selectedElementIds.includes(el.id)}
               editing={editingElementId === el.id}
               editingCalloutPart={editingElementId === el.id ? editingCalloutPart : null}
+              onSelectElement={() => {
+                setActivePageIndex(page.pageIndex);
+                toggleElementSelection(el.id, false);
+              }}
               onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
@@ -1246,6 +1263,7 @@ const FlowSliceNode: React.FC<{
   onPasteBlocksAtCaret: (absOffset: number, blocks: FlowBlock[], chapters: Chapter[]) => void;
   onDeleteBlock: () => void;
   onMoveBlock: (dir: 'up' | 'down') => void;
+  onIndentBlock: (deltaMm: number) => void;
   onDetachBlock: () => void;
   onUpdateCallout: (patch: Partial<NonNullable<FlowBlock['callout']>>) => void;
   onUpdateTable: (table: NonNullable<FlowBlock['table']>) => void;
@@ -1274,6 +1292,7 @@ const FlowSliceNode: React.FC<{
   onPasteBlocksAtCaret,
   onDeleteBlock,
   onMoveBlock,
+  onIndentBlock,
   onDetachBlock,
   onUpdateCallout,
   onUpdateTable,
@@ -1661,6 +1680,12 @@ const FlowSliceNode: React.FC<{
     const el = editableRef.current;
     if (!el) return;
 
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      onIndentBlock(e.shiftKey ? -6 : 6);
+      return;
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
@@ -1677,6 +1702,40 @@ const FlowSliceNode: React.FC<{
       pendingCaretRef.current = caretInSlice + 1;
       onChangeRuns(nextRuns.length > 0 ? nextRuns : [{ text: '\n' }]);
       return;
+    }
+
+    if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const sel = window.getSelection();
+      const isCollapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      const rawCaret = getCaretCharOffset(el);
+      if (isCollapsed && rawCaret === 0 && slice.isFirstSlice) {
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-flow-block-id]'));
+        const idx = nodes.indexOf(el);
+        if (idx > 0) {
+          e.preventDefault();
+          const prevEl = nodes[idx - 1];
+          prevEl.focus();
+          setCaretCharOffset(prevEl, (prevEl.textContent ?? '').length);
+        }
+        return;
+      }
+    }
+
+    if (e.key === 'ArrowDown' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const sel = window.getSelection();
+      const isCollapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      const rawCaret = getCaretCharOffset(el);
+      if (isCollapsed && rawCaret !== null && rawCaret >= slicePlainLen && slice.isLastSlice) {
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-flow-block-id]'));
+        const idx = nodes.indexOf(el);
+        if (idx >= 0 && idx < nodes.length - 1) {
+          e.preventDefault();
+          const nextEl = nodes[idx + 1];
+          nextEl.focus();
+          setCaretCharOffset(nextEl, 0);
+        }
+        return;
+      }
     }
 
     if (e.key === 'Backspace') {
@@ -1807,6 +1866,7 @@ const CanvasElementNode: React.FC<{
   selected: boolean;
   editing: boolean;
   editingCalloutPart: 'title' | 'body' | null;
+  onSelectElement: () => void;
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
@@ -1822,6 +1882,7 @@ const CanvasElementNode: React.FC<{
   selected,
   editing,
   editingCalloutPart,
+  onSelectElement,
   onStartDrag,
   onStartResize,
   onStartRotate,
@@ -1858,7 +1919,32 @@ const CanvasElementNode: React.FC<{
 
   return (
     <div
+      tabIndex={interactive ? 0 : undefined}
       onPointerDown={onStartDrag}
+      onKeyDown={(e) => {
+        if (!interactive) return;
+        if (editing) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onFinishEdit();
+          }
+          return;
+        }
+        if (e.target !== e.currentTarget) return;
+        if (e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          onSelectElement();
+          return;
+        }
+        if (e.key === 'Enter' || e.key === 'F2') {
+          e.preventDefault();
+          e.stopPropagation();
+          onSelectElement();
+          onDoubleClick(e as unknown as React.MouseEvent<HTMLDivElement>);
+        }
+      }}
       onBlur={(e) => {
         if (editing && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
           onFinishEdit();
@@ -1877,8 +1963,8 @@ const CanvasElementNode: React.FC<{
         zIndex: el.zIndex + 10,
         transform: el.rotationDeg ? `rotate(${el.rotationDeg}deg)` : undefined,
       }}
-      className={`absolute ${animCls} ${interactive ? (editing ? 'cursor-text' : 'cursor-move') : ''} ${
-        selected && interactive ? 'ring-2 ring-blue-600' : ''
+      className={`absolute outline-none ${animCls} ${interactive ? (editing ? 'cursor-text' : 'cursor-move') : ''} ${
+        selected && interactive ? 'ring-2 ring-blue-600' : 'focus-visible:ring-2 focus-visible:ring-blue-400'
       }`}
     >
       {/* Contenu visuel avec opacité et ombre indépendantes des poignées */}

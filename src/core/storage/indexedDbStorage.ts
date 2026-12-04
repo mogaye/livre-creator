@@ -11,24 +11,59 @@ const ACTIVE_DRAFT_KEY = 'bookstudio-active-draft-v1';
 const ACTIVE_SESSION_KEY = 'bookstudio-active-session-v1';
 const PROJECTS_FALLBACK_KEY = 'bookstudio-projects-fallback-v1';
 
+const IDB_TIMEOUT_MS = 2500;
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB indisponible'));
       return;
     }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
-        db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(STORE_LIBRARY)) {
-        db.createObjectStore(STORE_LIBRARY, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Erreur ouverture IndexedDB'));
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Délai d’ouverture IndexedDB dépassé'));
+    }, IDB_TIMEOUT_MS);
+
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
+          db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(STORE_LIBRARY)) {
+          db.createObjectStore(STORE_LIBRARY, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => {
+        if (settled) {
+          req.result.close();
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(req.error ?? new Error('Erreur ouverture IndexedDB'));
+      };
+      req.onblocked = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error('IndexedDB bloqué'));
+      };
+    } catch (err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error('Erreur IndexedDB'));
+    }
   });
 }
 
@@ -39,13 +74,68 @@ async function withStore<T>(
 ): Promise<T> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, mode);
-    const store = tx.objectStore(storeName);
-    const req = action(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Erreur transaction IndexedDB'));
-    tx.oncomplete = () => db.close();
-    tx.onabort = () => db.close();
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      reject(new Error('Délai transaction IndexedDB dépassé'));
+    }, IDB_TIMEOUT_MS);
+
+    const finishResolve = (val: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const finishReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error('Erreur transaction IndexedDB'));
+    };
+
+    try {
+      const tx = db.transaction(storeName, mode);
+      const store = tx.objectStore(storeName);
+      const req = action(store);
+      req.onsuccess = () => finishResolve(req.result);
+      req.onerror = () => finishReject(req.error ?? new Error('Erreur requête IndexedDB'));
+      tx.oncomplete = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+      };
+      tx.onabort = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        finishReject(tx.error ?? new Error('Transaction IndexedDB annulée'));
+      };
+      tx.onerror = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        finishReject(tx.error ?? new Error('Erreur transaction IndexedDB'));
+      };
+    } catch (err) {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      finishReject(err);
+    }
   });
 }
 

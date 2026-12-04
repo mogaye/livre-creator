@@ -43,6 +43,7 @@ import {
   getBookTypeProfile,
   type BookTypeProfile,
 } from '../core/editorial/bookTypeProfiles';
+import { toggleNativeFullscreen } from '../core/editorial/fullscreen';
 
 export type RibbonTabId =
   | 'accueil'
@@ -731,11 +732,24 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const createNewProject = useCallback(
     async (project: BookDocument) => {
-      await saveProject(project);
-      await refreshProjects();
-      openProject(project, 0);
+      const normalized: BookDocument = {
+        ...project,
+        updatedAt: project.updatedAt || new Date().toISOString(),
+      };
+      setProjects((prev) => {
+        const next = [normalized, ...prev.filter((p) => p.id !== normalized.id)];
+        return next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      openProject(normalized, 0);
+      try {
+        await saveProject(normalized);
+        const est = await estimateStorageBytes();
+        setStorageInfo(est);
+      } catch {
+        // Le projet reste ouvert dans l'éditeur et sauvegardé dans le secours local
+      }
     },
-    [openProject, refreshProjects]
+    [openProject]
   );
 
   const duplicateProject = useCallback(
@@ -1344,15 +1358,89 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     if (screen !== 'editor') return;
 
+    const scrollToPage = (idx: number) => {
+      setActivePageIndex(idx);
+      document.getElementById(`bs-page-${idx}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    const toggleBlockRunFormat = (prop: 'bold' | 'italic' | 'underline') => {
+      if (selectedBlockId) {
+        const blk = latestDocRef.current.flow.find((b) => b.id === selectedBlockId);
+        if (!blk) return;
+        const allSet = blk.runs.length > 0 && blk.runs.every((r) => Boolean(r[prop]));
+        updateRunFormattingForBlock(selectedBlockId, { [prop]: !allSet });
+        return;
+      }
+      if (selectedElementIds.length === 1) {
+        const el = latestDocRef.current.elements.find((item) => item.id === selectedElementIds[0]);
+        if (!el || el.locked) return;
+        if (el.type === 'text' && el.textData) {
+          const runs = el.textData.runs.length ? el.textData.runs : [{ text: '' }];
+          const allSet = runs.every((r) => Boolean(r[prop]));
+          mutateDoc(
+            (prev) => ({
+              ...prev,
+              elements: prev.elements.map((item) =>
+                item.id === el.id && item.textData
+                  ? { ...item, textData: { ...item.textData, runs: runs.map((r) => ({ ...r, [prop]: !allSet })) } }
+                  : item
+              ),
+            }),
+            'Mise en forme texte'
+          );
+        } else if (el.type === 'callout' && el.calloutData) {
+          const runs = el.calloutData.runs.length ? el.calloutData.runs : [{ text: '' }];
+          const allSet = runs.every((r) => Boolean(r[prop]));
+          mutateDoc(
+            (prev) => ({
+              ...prev,
+              elements: prev.elements.map((item) =>
+                item.id === el.id && item.calloutData
+                  ? { ...item, calloutData: { ...item.calloutData, runs: runs.map((r) => ({ ...r, [prop]: !allSet })) } }
+                  : item
+              ),
+            }),
+            'Mise en forme encadré'
+          );
+        }
+      }
+    };
+
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const isEditingText = Boolean(
-        target &&
-          (target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.isContentEditable ||
-            target.closest?.('[contenteditable="true"]'))
+      const isInputField = Boolean(
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
       );
+      const isRichEditable = Boolean(
+        target && (target.isContentEditable || target.closest?.('[contenteditable="true"]'))
+      );
+      const isEditingText = isInputField || isRichEditable;
+      const isSheetFocused = Boolean(target?.classList?.contains('bs-page-sheet'));
+
+      if (e.key === 'F11') {
+        e.preventDefault();
+        void toggleNativeFullscreen(document);
+        return;
+      }
+
+      if (e.key === 'F5' && activeModal === 'none') {
+        e.preventDefault();
+        setActiveModal('presentation');
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (activeModal !== 'none') {
+          setActiveModal('none');
+        } else if (editingElementId) {
+          setEditingElementId(null);
+        } else {
+          setSelectedElementIds([]);
+          setSelectedBlockId(null);
+          setActiveTool('select');
+        }
+        return;
+      }
 
       if (e.ctrlKey || e.metaKey) {
         const key = e.key.toLowerCase();
@@ -1362,12 +1450,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           showToast('Document enregistré');
           return;
         }
-        if (key === 'f') {
-          e.preventDefault();
-          setActiveModal('find-replace');
-          return;
-        }
-        if (key === 'h') {
+        if (key === 'f' || key === 'h') {
           e.preventDefault();
           setActiveModal('find-replace');
           return;
@@ -1392,9 +1475,81 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           resetZoom();
           return;
         }
+
+        if (activeModal !== 'none') return;
+
+        if (key === 'b' && !isInputField) {
+          e.preventDefault();
+          if (isRichEditable && typeof document.execCommand === 'function') {
+            document.execCommand('bold');
+          } else {
+            toggleBlockRunFormat('bold');
+          }
+          return;
+        }
+        if (key === 'i' && !isInputField) {
+          e.preventDefault();
+          if (isRichEditable && typeof document.execCommand === 'function') {
+            document.execCommand('italic');
+          } else {
+            toggleBlockRunFormat('italic');
+          }
+          return;
+        }
+        if (key === 'u' && !isInputField) {
+          e.preventDefault();
+          if (isRichEditable && typeof document.execCommand === 'function') {
+            document.execCommand('underline');
+          } else {
+            toggleBlockRunFormat('underline');
+          }
+          return;
+        }
+
+        if (e.shiftKey && !isInputField && (key === 'l' || key === 'e' || key === 'r' || key === 'j')) {
+          const alignMap: Record<string, 'left' | 'center' | 'right' | 'justify'> = {
+            l: 'left',
+            e: 'center',
+            r: 'right',
+            j: 'justify',
+          };
+          const nextAlign = alignMap[key];
+          if (selectedBlockId && nextAlign) {
+            e.preventDefault();
+            mutateDoc(
+              (prev) => ({
+                ...prev,
+                flow: prev.flow.map((b) => (b.id === selectedBlockId ? { ...b, align: nextAlign } : b)),
+              }),
+              `Alignement ${nextAlign}`
+            );
+            return;
+          }
+        }
+
+        if (e.key === 'Enter' && !isInputField) {
+          e.preventDefault();
+          const curPage = layout.pages[activePageIndex];
+          const secId = curPage?.sectionId ?? latestDocRef.current.sections[0]?.id ?? 'sec-1';
+          insertBlockAfter(
+            selectedBlockId,
+            {
+              id: createId('blk'),
+              sectionId: secId,
+              type: 'page-break',
+              styleId: 'body',
+              runs: [],
+            },
+            'Saut de page'
+          );
+          showToast('Saut de page inséré');
+          return;
+        }
+
         if (key === 'z' && !isEditingText) {
           e.preventDefault();
-          undo();
+          if (e.shiftKey) redo();
+          else undo();
           return;
         }
         if (key === 'y' && !isEditingText) {
@@ -1403,6 +1558,16 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return;
         }
         if (!isEditingText) {
+          if (key === 'a') {
+            const pageEls = layout.pages[activePageIndex]?.elements ?? [];
+            if (pageEls.length > 0) {
+              e.preventDefault();
+              setSelectedBlockId(null);
+              setSelectedElementIds(pageEls.map((el) => el.id));
+              showToast(`${pageEls.length} élément(s) sélectionné(s)`);
+            }
+            return;
+          }
           if (key === 'c' && selectedElementIds.length > 0) {
             e.preventDefault();
             copySelectedElements();
@@ -1425,25 +1590,92 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
           if (key === 'g') {
             e.preventDefault();
-            groupSelectedElements();
+            if (e.shiftKey) ungroupSelectedElements();
+            else groupSelectedElements();
             return;
           }
-        }
-      }
-
-      if (e.key === 'Escape') {
-        if (activeModal !== 'none') {
-          setActiveModal('none');
-        } else {
-          setSelectedElementIds([]);
-          setActiveTool('select');
+          if ((e.key === '[' || e.key === ']') && selectedElementIds.length === 1) {
+            e.preventDefault();
+            if (e.key === '[') reorderElementZ(selectedElementIds[0], e.shiftKey ? 'back' : 'backward');
+            else reorderElementZ(selectedElementIds[0], e.shiftKey ? 'front' : 'forward');
+            return;
+          }
         }
         return;
       }
 
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingText && selectedElementIds.length > 0) {
+      if (activeModal !== 'none') return;
+
+      if (e.key === 'F2' && !isEditingText && selectedElementIds.length === 1) {
+        const el = latestDocRef.current.elements.find((item) => item.id === selectedElementIds[0]);
+        if (el) {
+          e.preventDefault();
+          if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
+          else if (el.type === 'table') setActiveModal('table-edit');
+          else if (el.type === 'chart') setActiveModal('chart-edit');
+          else if (el.type === 'equation') setActiveModal('equation');
+        }
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingText) {
+        if (selectedElementIds.length > 0) {
+          e.preventDefault();
+          deleteSelectedElements();
+          return;
+        }
+        if (!isSheetFocused && selectedBlockId) {
+          e.preventDefault();
+          deleteBlock(selectedBlockId);
+          return;
+        }
+      }
+
+      if (!isEditingText && selectedElementIds.length > 0 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
-        deleteSelectedElements();
+        const step = e.shiftKey ? 5 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        const selSet = new Set(selectedElementIds);
+        mutateDoc(
+          (prev) => ({
+            ...prev,
+            elements: prev.elements.map((el) =>
+              selSet.has(el.id) && !el.locked
+                ? {
+                    ...el,
+                    xMm: Number((el.xMm + dx).toFixed(1)),
+                    yMm: Number((el.yMm + dy).toFixed(1)),
+                  }
+                : el
+            ),
+          }),
+          'Déplacer objet (clavier)'
+        );
+        return;
+      }
+
+      if (!isEditingText && layout.pages.length > 1) {
+        if (e.key === 'PageDown' || ((e.altKey || !isSheetFocused) && e.key === 'ArrowRight')) {
+          e.preventDefault();
+          scrollToPage(Math.min(layout.pages.length - 1, activePageIndex + 1));
+          return;
+        }
+        if (e.key === 'PageUp' || ((e.altKey || !isSheetFocused) && e.key === 'ArrowLeft')) {
+          e.preventDefault();
+          scrollToPage(Math.max(0, activePageIndex - 1));
+          return;
+        }
+        if (e.key === 'Home' && !isSheetFocused) {
+          e.preventDefault();
+          scrollToPage(0);
+          return;
+        }
+        if (e.key === 'End' && !isSheetFocused) {
+          e.preventDefault();
+          scrollToPage(layout.pages.length - 1);
+          return;
+        }
       }
     };
 
@@ -1452,8 +1684,12 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [
     screen,
     activeModal,
-    selectedElementIds.length,
+    editingElementId,
+    selectedBlockId,
+    selectedElementIds,
     clipboardElements.length,
+    activePageIndex,
+    layout.pages,
     saveNow,
     showToast,
     zoomIn,
@@ -1461,11 +1697,17 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     resetZoom,
     undo,
     redo,
+    mutateDoc,
+    updateRunFormattingForBlock,
+    insertBlockAfter,
+    deleteBlock,
     copySelectedElements,
     cutSelectedElements,
     pasteElements,
     duplicateSelectedElements,
     groupSelectedElements,
+    ungroupSelectedElements,
+    reorderElementZ,
     deleteSelectedElements,
   ]);
 

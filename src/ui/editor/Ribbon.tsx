@@ -42,6 +42,8 @@ export const Ribbon: React.FC = () => {
         .map((id) => RIBBON_TABS.find((t) => t.id === id))
         .filter((t): t is { id: RibbonTabId; label: string } => Boolean(t));
 
+  const tabRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+
   const handleTabClick = (tabId: RibbonTabId) => {
     if (activeRibbonTab === tabId && isToolsDrawerOpen) {
       // Re-cliquer sur l'onglet ouvert replie le tiroir latéral pour dégager le centre
@@ -74,15 +76,36 @@ export const Ribbon: React.FC = () => {
     );
   }
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (visibleTabs.length === 0) return;
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % visibleTabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = visibleTabs.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const targetTab = visibleTabs[nextIdx];
+    setActiveRibbonTab(targetTab.id);
+    setLeftDockMode('tools');
+    setRibbonCollapsed(false);
+    updatePreferences({ leftPanelOpen: true });
+    tabRefs.current[nextIdx]?.focus();
+  };
+
   return (
-    <nav className="contents">
-      {visibleTabs.map((tab) => {
+    <nav className="contents" aria-label="Onglets du ruban">
+      {visibleTabs.map((tab, idx) => {
         const active = activeRibbonTab === tab.id && isToolsDrawerOpen;
         return (
           <button
             key={tab.id}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             onClick={() => handleTabClick(tab.id)}
+            onKeyDown={(e) => handleTabKeyDown(e, idx)}
             title={
               active
                 ? `Replier les composants « ${tab.label} »`

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookPlus,
@@ -36,9 +36,11 @@ export const NewProjectModal: React.FC<{
 }> = ({ initialCategory = 'all', onClose, onImportClick }) => {
   const { createNewProject } = useBookStudio();
 
-  // Étape : recherche parmi les 500 types OU saisie du nom de fichier et infos
+  // Étape : recherche parmi les types OU saisie du nom de fichier et infos
   const [step, setStep] = useState<'search' | 'details'>('search');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Mode sélectionné (un des types, un sujet libre saisi, ou Document vierge)
   const [selectedBookType, setSelectedBookType] = useState<BookTypeCatalogEntry | null>(null);
@@ -130,8 +132,7 @@ export const NewProjectModal: React.FC<{
     setStep('details');
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitProject = async () => {
     const fallbackTitle = isBlankMode
       ? 'Document vierge'
       : selectedBookType?.label || 'Nouvel ouvrage';
@@ -153,6 +154,99 @@ export const NewProjectModal: React.FC<{
     doc.cover.publisher = finalPublisher;
     await createNewProject(doc);
     onClose();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitProject();
+  };
+
+  useEffect(() => {
+    setActiveIndex(searchQuery.trim() && filteredBookTypes.length > 0 ? 0 : -1);
+  }, [searchQuery, filteredBookTypes.length]);
+
+  useEffect(() => {
+    if (activeIndex >= 0) {
+      optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (step === 'details') {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          void submitProject();
+          return;
+        }
+        if (e.altKey && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setStep('search');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const moveGridHighlight = (delta: number) => {
+    const len = filteredBookTypes.length;
+    if (len === 0) return -1;
+    let next: number;
+    if (activeIndex < 0) {
+      next = delta >= 0 ? 0 : len - 1;
+    } else {
+      next = Math.max(0, Math.min(len - 1, activeIndex + delta));
+    }
+    setActiveIndex(next);
+    return next;
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const colStep = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 3 : typeof window !== 'undefined' && window.innerWidth >= 640 ? 2 : 1;
+    if (e.key === 'ArrowDown') {
+      if (filteredBookTypes.length === 0) return;
+      e.preventDefault();
+      moveGridHighlight(activeIndex < 0 ? 1 : colStep);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (filteredBookTypes.length === 0) return;
+      e.preventDefault();
+      if (activeIndex >= 0 && activeIndex < colStep) {
+        setActiveIndex(-1);
+      } else {
+        moveGridHighlight(-colStep);
+      }
+      return;
+    }
+    if (e.key === 'ArrowRight' && activeIndex >= 0) {
+      e.preventDefault();
+      moveGridHighlight(1);
+      return;
+    }
+    if (e.key === 'ArrowLeft' && activeIndex >= 0) {
+      e.preventDefault();
+      moveGridHighlight(-1);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeIndex >= 0 && filteredBookTypes[activeIndex]) {
+        selectBookType(filteredBookTypes[activeIndex]);
+      } else if (filteredBookTypes.length > 0 && searchQuery.trim().length > 0) {
+        selectBookType(filteredBookTypes[0]);
+      } else if (searchQuery.trim().length > 0) {
+        selectCustomFromQuery();
+      } else if (filteredBookTypes.length > 0) {
+        selectBookType(filteredBookTypes[0]);
+      }
+    }
   };
 
   return (
@@ -219,6 +313,7 @@ export const NewProjectModal: React.FC<{
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
                   aria-label="Vous voulez écrire quoi ?"
                   placeholder="Vous voulez écrire quoi ? (ex : roman policier, manuel de maths, cahier d’exercices, guide…)"
                   className="w-full pl-11 pr-10 py-3 rounded-2xl bs-win-inset text-sm outline-none focus:ring-2 focus:ring-blue-500/35 transition"
@@ -239,23 +334,57 @@ export const NewProjectModal: React.FC<{
             <div className="flex-1 overflow-y-auto bs-no-scrollbar px-6 py-4 space-y-4">
               {filteredBookTypes.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {filteredBookTypes.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onClick={() => selectBookType(entry)}
-                      className="text-left px-3.5 py-2.5 rounded-2xl bs-win-tile flex items-center gap-3 transition hover:ring-2 hover:ring-blue-500/35"
-                    >
-                      <span
-                        className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white flex items-center justify-center shrink-0 shadow-sm`}
+                  {filteredBookTypes.map((entry, idx) => {
+                    const isHighlighted = idx === activeIndex;
+                    return (
+                      <button
+                        key={entry.id}
+                        ref={(el) => {
+                          optionRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        data-book-type-option="true"
+                        aria-selected={isHighlighted}
+                        onClick={() => selectBookType(entry)}
+                        onKeyDown={(e) => {
+                          const colStep = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 3 : typeof window !== 'undefined' && window.innerWidth >= 640 ? 2 : 1;
+                          if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            const n = Math.min(filteredBookTypes.length - 1, idx + 1);
+                            setActiveIndex(n);
+                            optionRefs.current[n]?.focus();
+                          } else if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            const n = Math.max(0, idx - 1);
+                            setActiveIndex(n);
+                            optionRefs.current[n]?.focus();
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            const n = Math.min(filteredBookTypes.length - 1, idx + colStep);
+                            setActiveIndex(n);
+                            optionRefs.current[n]?.focus();
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            const n = Math.max(0, idx - colStep);
+                            setActiveIndex(n);
+                            optionRefs.current[n]?.focus();
+                          }
+                        }}
+                        className={`text-left px-3.5 py-2.5 rounded-2xl bs-win-tile flex items-center gap-3 transition hover:ring-2 hover:ring-blue-500/35 outline-none ${
+                          isHighlighted ? 'ring-2 ring-blue-500 bg-blue-500/10' : ''
+                        }`}
                       >
-                        <BookTypeIcon iconKey={entry.iconKey} className="w-4 h-4" />
-                      </span>
-                      <span className="text-xs font-semibold leading-snug line-clamp-2">
-                        {entry.label}
-                      </span>
-                    </button>
-                  ))}
+                        <span
+                          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white flex items-center justify-center shrink-0 shadow-sm`}
+                        >
+                          <BookTypeIcon iconKey={entry.iconKey} className="w-4 h-4" />
+                        </span>
+                        <span className="text-xs font-semibold leading-snug line-clamp-2">
+                          {entry.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="rounded-2xl bs-win-card p-6 text-center space-y-3">
