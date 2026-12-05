@@ -5,19 +5,27 @@ import {
   AlignCenterVertical,
   ArrowDown,
   ArrowUp,
+  Bookmark,
   BringToFront,
   Clipboard,
   Copy,
   Edit3,
+  Eye,
+  EyeOff,
+  FilePlus,
   FilePlus2,
+  Grid,
   Group,
   Lock,
+  Magnet,
   Move,
   Palette,
+  Ruler,
   Scissors,
   SendToBack,
   SlidersHorizontal,
   Square,
+  Star,
   TextSelect,
   Trash2,
   Type,
@@ -25,19 +33,29 @@ import {
   Unlock,
 } from 'lucide-react';
 import { createId } from '../../core/model/defaults';
-import { setSelectionCharRange } from '../../core/editorial/inlineRichText';
+import { reorderChapters } from '../../core/editorial/editorialTools';
+import { getSelectionCharRange, setSelectionCharRange } from '../../core/editorial/inlineRichText';
 import { useBookStudio } from '../../state/useBookStudio';
 
 export interface ContextMenuState {
   x: number;
   y: number;
-  kind: 'element' | 'flow' | 'sheet';
+  kind: 'element' | 'flow' | 'sheet' | 'ruler' | 'page-thumb' | 'chapter';
   pageIndex: number;
   elementId?: string;
   blockId?: string;
+  chapterId?: string;
+  rulerAxis?: 'x' | 'y';
+  rulerMm?: number;
+  guideIndex?: number;
   editableEl?: HTMLElement | null;
   selectionRange?: { start: number; end: number } | null;
   openerEl?: HTMLElement | null;
+}
+
+export function openGlobalContextMenu(menu: ContextMenuState) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<ContextMenuState>('bs:set-context-menu', { detail: menu }));
 }
 
 interface MenuEntry {
@@ -85,12 +103,16 @@ export const EditorContextMenu: React.FC<{
   const {
     doc,
     layout,
+    preferences,
     selectedElementIds,
     editingElementId,
+    setActivePageIndex,
     setEditingElementId,
     setSelectedBlockId,
     setSelectedElementIds,
+    mutateDoc,
     updateCanvasElement,
+    addCanvasElement,
     deleteSelectedElements,
     copySelectedElements,
     cutSelectedElements,
@@ -101,6 +123,7 @@ export const EditorContextMenu: React.FC<{
     ungroupSelectedElements,
     alignSelectedElements,
     reorderElementZ,
+    updateBlock,
     insertBlockAfter,
     moveFlowBlock,
     detachFlowBlockToCanvas,
@@ -120,8 +143,8 @@ export const EditorContextMenu: React.FC<{
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const rect = menuRef.current?.getBoundingClientRect();
-    const mw = rect?.width || 248;
-    const mh = rect?.height || 360;
+    const mw = rect?.width || 256;
+    const mh = rect?.height || 380;
     const left = Math.max(8, Math.min(menu.x, vw - mw - 8));
     const top = Math.max(8, Math.min(menu.y, vh - mh - 8));
     setPos({ left, top });
@@ -208,6 +231,83 @@ export const EditorContextMenu: React.FC<{
     onClose();
   };
 
+  const togglePageMetaFlag = (pageIdx: number, key: 'isHidden' | 'isBookmarked' | 'isFavorite' | 'hideHeader' | 'hideFooter') => {
+    const secId = layout.pages[pageIdx]?.sectionId ?? doc.sections[0].id;
+    mutateDoc((prev) => {
+      const metas = [...prev.pageMetas];
+      while (metas.length <= pageIdx) {
+        metas.push({ id: `page-${metas.length + 1}`, sectionId: secId });
+      }
+      metas[pageIdx] = { ...metas[pageIdx], [key]: !metas[pageIdx][key] };
+      return { ...prev, pageMetas: metas };
+    }, 'Mettre à jour la page');
+  };
+
+  const addStandalonePage = () => {
+    const nextIdx = layout.pages.length;
+    const secId = layout.pages[menu.pageIndex]?.sectionId ?? doc.sections[0].id;
+    mutateDoc((prev) => {
+      const metas = [...prev.pageMetas];
+      while (metas.length <= nextIdx) {
+        metas.push({ id: `page-${metas.length + 1}`, sectionId: secId });
+      }
+      metas[nextIdx] = { ...metas[nextIdx], isStandalone: true, label: `Page ${nextIdx + 1}` };
+      return { ...prev, pageMetas: metas };
+    }, 'Ajouter une page');
+    setActivePageIndex(nextIdx);
+    showToast(`Page ${nextIdx + 1} ajoutée`);
+  };
+
+  const duplicatePage = (pageIdx: number) => {
+    const targetIdx = layout.pages.length;
+    const secId = layout.pages[pageIdx]?.sectionId ?? doc.sections[0].id;
+    mutateDoc((prev) => {
+      const elems = prev.elements
+        .filter((e) => e.pageIndex === pageIdx)
+        .map((e) => ({
+          ...structuredClone(e),
+          id: createId('el'),
+          pageIndex: targetIdx,
+          pageId: `page-${targetIdx + 1}`,
+        }));
+      const metas = [...prev.pageMetas];
+      while (metas.length <= targetIdx) {
+        metas.push({ id: `page-${metas.length + 1}`, sectionId: secId });
+      }
+      return {
+        ...prev,
+        pageMetas: metas,
+        elements: [...prev.elements, ...elems],
+      };
+    }, `Dupliquer page ${pageIdx + 1}`);
+    showToast(`Page ${pageIdx + 1} dupliquée`);
+  };
+
+  const deletePageAt = (pageIdx: number) => {
+    if (layout.pages.length <= 1) return;
+    mutateDoc((prev) => {
+      const remainingElems = prev.elements
+        .filter((e) => e.pageIndex !== pageIdx)
+        .map((e) => (e.pageIndex > pageIdx ? { ...e, pageIndex: e.pageIndex - 1 } : e));
+      const sliceBlockIds = new Set(layout.pages[pageIdx]?.flowSlices.map((s) => s.block.id) ?? []);
+      const nextFlow =
+        sliceBlockIds.size > 0 && prev.flow.length > sliceBlockIds.size
+          ? prev.flow.filter((b) => !sliceBlockIds.has(b.id))
+          : prev.flow;
+      const nextMetas = prev.pageMetas.filter((_, idx) => idx !== pageIdx);
+      return {
+        ...prev,
+        flow: nextFlow,
+        elements: remainingElems,
+        pageMetas: nextMetas,
+      };
+    }, `Supprimer page ${pageIdx + 1}`);
+    const nextLen = Math.max(1, layout.pages.length - 1);
+    if (menu.pageIndex >= nextLen) {
+      setActivePageIndex(nextLen - 1);
+    }
+  };
+
   const items: MenuItemOrSeparator[] = [];
 
   if (menu.kind === 'element' && menu.elementId) {
@@ -272,9 +372,9 @@ export const EditorContextMenu: React.FC<{
     if (isTextEditable) {
       items.push({
         id: 'el-edit',
-        label: isEditingThis ? 'Quitter l’édition' : 'Modifier le texte',
+        label: isEditingThis ? 'Quitter l’édition (déplacer)' : 'Modifier le texte',
         shortcut: isEditingThis ? 'Échap' : 'F2',
-        icon: <Edit3 className="w-3.5 h-3.5" />,
+        icon: isEditingThis ? <Move className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />,
         onSelect: () => {
           if (isEditingThis) {
             setEditingElementId(null);
@@ -359,11 +459,11 @@ export const EditorContextMenu: React.FC<{
 
     items.push({ type: 'separator', id: 'sep-style' });
 
-    if (el.type === 'callout' || el.type === 'text' || el.type === 'equation') {
+    if (el.type === 'callout' || el.type === 'text' || el.type === 'shape' || el.type === 'equation') {
       items.push(
         {
           id: 'el-font-inc',
-          label: 'Agrandir le texte',
+          label: 'Agrandir le texte (A+)',
           icon: <Type className="w-3.5 h-3.5" />,
           onSelect: () => {
             if (el.type === 'callout' && el.calloutData) {
@@ -379,6 +479,14 @@ export const EditorContextMenu: React.FC<{
                 { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.min(48, cur + 1) })) } },
                 'Taille texte +'
               );
+            } else if (el.type === 'shape' && el.shapeData) {
+              const runs = el.shapeData.labelRuns?.length ? el.shapeData.labelRuns : [{ text: '' }];
+              const cur = runs[0]?.fontSizePt ?? 11;
+              updateCanvasElement(
+                el.id,
+                { shapeData: { ...el.shapeData, labelRuns: runs.map((r) => ({ ...r, fontSizePt: Math.min(48, cur + 1) })) } },
+                'Taille texte +'
+              );
             } else if (el.type === 'equation' && el.equationData) {
               updateCanvasElement(
                 el.id,
@@ -391,7 +499,7 @@ export const EditorContextMenu: React.FC<{
         },
         {
           id: 'el-font-dec',
-          label: 'Réduire le texte',
+          label: 'Réduire le texte (A-)',
           icon: <Type className="w-3.5 h-3.5" />,
           onSelect: () => {
             if (el.type === 'callout' && el.calloutData) {
@@ -405,6 +513,14 @@ export const EditorContextMenu: React.FC<{
               updateCanvasElement(
                 el.id,
                 { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.max(7, cur - 1) })) } },
+                'Taille texte -'
+              );
+            } else if (el.type === 'shape' && el.shapeData) {
+              const runs = el.shapeData.labelRuns?.length ? el.shapeData.labelRuns : [{ text: '' }];
+              const cur = runs[0]?.fontSizePt ?? 11;
+              updateCanvasElement(
+                el.id,
+                { shapeData: { ...el.shapeData, labelRuns: runs.map((r) => ({ ...r, fontSizePt: Math.max(7, cur - 1) })) } },
                 'Taille texte -'
               );
             } else if (el.type === 'equation' && el.equationData) {
@@ -423,7 +539,7 @@ export const EditorContextMenu: React.FC<{
     items.push(
       {
         id: 'el-border',
-        label: hasBorder ? 'Retirer le contour' : 'Ajouter un contour',
+        label: hasBorder ? 'Sans contour (retirer)' : '+Contour (ajouter)',
         icon: <Square className="w-3.5 h-3.5" />,
         onSelect: () => {
           const nextColor =
@@ -444,7 +560,7 @@ export const EditorContextMenu: React.FC<{
       },
       {
         id: 'el-fill',
-        label: isTransp ? 'Fond opaque' : 'Fond transparent',
+        label: isTransp ? 'Fond opaque (remplir)' : 'Fond transparent (Transp.)',
         icon: <Palette className="w-3.5 h-3.5" />,
         onSelect: () => {
           updateCanvasElement(
@@ -463,6 +579,26 @@ export const EditorContextMenu: React.FC<{
         icon: <BringToFront className="w-3.5 h-3.5" />,
         onSelect: () => {
           reorderElementZ(el.id, 'front');
+          onClose();
+        },
+      },
+      {
+        id: 'el-z-forward',
+        label: 'Avancer d’un plan',
+        shortcut: 'Ctrl+]',
+        icon: <ArrowUp className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          reorderElementZ(el.id, 'forward');
+          onClose();
+        },
+      },
+      {
+        id: 'el-z-backward',
+        label: 'Reculer d’un plan',
+        shortcut: 'Ctrl+[',
+        icon: <ArrowDown className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          reorderElementZ(el.id, 'backward');
           onClose();
         },
       },
@@ -493,6 +629,15 @@ export const EditorContextMenu: React.FC<{
         disabled: Boolean(el.locked),
         onSelect: () => {
           alignSelectedElements('middle');
+          onClose();
+        },
+      },
+      {
+        id: 'el-visibility',
+        label: el.visible ? 'Masquer ce calque' : 'Afficher ce calque',
+        icon: el.visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          updateCanvasElement(el.id, { visible: !el.visible }, el.visible ? 'Masquer calque' : 'Afficher calque');
           onClose();
         },
       }
@@ -547,10 +692,262 @@ export const EditorContextMenu: React.FC<{
         },
       }
     );
+  } else if (menu.kind === 'ruler') {
+    const axisLabel = menu.rulerAxis === 'x' ? 'vertical' : 'horizontal';
+    const guides = preferences.guides ?? { xMm: [], yMm: [] };
+    const hasGuides = guides.xMm.length > 0 || guides.yMm.length > 0;
+
+    if (menu.rulerAxis && menu.guideIndex !== undefined) {
+      items.push({
+        id: 'ruler-del-guide',
+        label: 'Supprimer ce repère',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        onSelect: () => {
+          updatePreferences({
+            guides:
+              menu.rulerAxis === 'x'
+                ? { ...guides, xMm: guides.xMm.filter((_, i) => i !== menu.guideIndex) }
+                : { ...guides, yMm: guides.yMm.filter((_, i) => i !== menu.guideIndex) },
+          });
+          onClose();
+        },
+      });
+    }
+
+    if (menu.rulerAxis && menu.rulerMm !== undefined) {
+      items.push({
+        id: 'ruler-add-guide',
+        label: `Ajouter un repère ${axisLabel} à ${menu.rulerMm} mm`,
+        icon: <Ruler className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          const val = menu.rulerMm!;
+          if (menu.rulerAxis === 'x') {
+            if (!guides.xMm.some((v) => Math.abs(v - val) < 0.5)) {
+              updatePreferences({ guides: { ...guides, xMm: [...guides.xMm, val] } });
+            }
+          } else {
+            if (!guides.yMm.some((v) => Math.abs(v - val) < 0.5)) {
+              updatePreferences({ guides: { ...guides, yMm: [...guides.yMm, val] } });
+            }
+          }
+          onClose();
+        },
+      });
+    }
+
+    if (hasGuides) {
+      items.push({
+        id: 'ruler-clear-guides',
+        label: 'Effacer tous les repères',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        onSelect: () => {
+          updatePreferences({ guides: { xMm: [], yMm: [] } });
+          showToast('Tous les repères supprimés');
+          onClose();
+        },
+      });
+    }
+
+    items.push(
+      { type: 'separator', id: 'sep-ruler-units' },
+      ...(['mm', 'cm', 'pt'] as const).map((unit) => ({
+        id: `ruler-unit-${unit}`,
+        label: `Unité : ${unit}${preferences.unit === unit ? ' ✓' : ''}`,
+        icon: <Ruler className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          updatePreferences({ unit });
+          onClose();
+        },
+      })),
+      { type: 'separator', id: 'sep-ruler-snap' },
+      {
+        id: 'ruler-snap-guides',
+        label: preferences.snapToGuides ? 'Désactiver l’aimantation aux repères' : 'Activer l’aimantation aux repères',
+        icon: <Magnet className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          updatePreferences({ snapToGuides: !preferences.snapToGuides });
+          onClose();
+        },
+      },
+      {
+        id: 'ruler-show-grid',
+        label: preferences.showGrid ? 'Masquer la grille' : 'Afficher la grille',
+        icon: <Grid className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          updatePreferences({ showGrid: !preferences.showGrid });
+          onClose();
+        },
+      }
+    );
+  } else if (menu.kind === 'page-thumb') {
+    const pageMeta = layout.pages[menu.pageIndex]?.meta;
+    const isHidden = Boolean(pageMeta?.isHidden);
+    const isBookmarked = Boolean(pageMeta?.isBookmarked);
+    const isFavorite = Boolean(pageMeta?.isFavorite);
+    const hideHeader = Boolean(pageMeta?.hideHeader);
+    const hideFooter = Boolean(pageMeta?.hideFooter);
+
+    items.push(
+      {
+        id: 'pg-goto',
+        label: `Aller à la page ${menu.pageIndex + 1}`,
+        icon: <Eye className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActivePageIndex(menu.pageIndex);
+          document.getElementById(`bs-page-${menu.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          onClose();
+        },
+      },
+      {
+        id: 'pg-add',
+        label: 'Ajouter une nouvelle page',
+        icon: <FilePlus className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          addStandalonePage();
+          onClose();
+        },
+      },
+      {
+        id: 'pg-dup',
+        label: 'Dupliquer cette page',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          duplicatePage(menu.pageIndex);
+          onClose();
+        },
+      },
+      { type: 'separator', id: 'sep-pg-flags' },
+      {
+        id: 'pg-bookmark',
+        label: isBookmarked ? 'Retirer le signet' : 'Ajouter un signet',
+        icon: <Bookmark className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          togglePageMetaFlag(menu.pageIndex, 'isBookmarked');
+          onClose();
+        },
+      },
+      {
+        id: 'pg-favorite',
+        label: isFavorite ? 'Retirer des favoris' : 'Marquer comme favori',
+        icon: <Star className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          togglePageMetaFlag(menu.pageIndex, 'isFavorite');
+          onClose();
+        },
+      },
+      {
+        id: 'pg-hide',
+        label: isHidden ? 'Afficher cette page' : 'Masquer temporairement',
+        icon: isHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          togglePageMetaFlag(menu.pageIndex, 'isHidden');
+          onClose();
+        },
+      },
+      {
+        id: 'pg-header',
+        label: hideHeader ? 'Afficher l’en-tête' : 'Masquer l’en-tête',
+        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          togglePageMetaFlag(menu.pageIndex, 'hideHeader');
+          onClose();
+        },
+      },
+      {
+        id: 'pg-footer',
+        label: hideFooter ? 'Afficher le pied de page' : 'Masquer le pied de page',
+        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          togglePageMetaFlag(menu.pageIndex, 'hideFooter');
+          onClose();
+        },
+      },
+      { type: 'separator', id: 'sep-pg-del' },
+      {
+        id: 'pg-delete',
+        label: 'Supprimer cette page',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        disabled: layout.pages.length <= 1,
+        onSelect: () => {
+          deletePageAt(menu.pageIndex);
+          onClose();
+        },
+      }
+    );
+  } else if (menu.kind === 'chapter' && menu.chapterId) {
+    const chIdx = doc.chapters.findIndex((c) => c.id === menu.chapterId);
+    const ch = chIdx >= 0 ? doc.chapters[chIdx] : null;
+    if (!ch) return null;
+    const pIdx =
+      (ch.startBlockId ? layout.blockPageMap[ch.startBlockId] : undefined) ??
+      layout.chapterPageMap[ch.id] ??
+      0;
+
+    items.push(
+      {
+        id: 'ch-goto',
+        label: `Aller au chapitre (p. ${pIdx + 1})`,
+        icon: <Eye className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActivePageIndex(pIdx);
+          if (ch.startBlockId) setSelectedBlockId(ch.startBlockId);
+          document.getElementById(`bs-page-${pIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          onClose();
+        },
+      },
+      {
+        id: 'ch-up',
+        label: 'Monter le chapitre',
+        icon: <ArrowUp className="w-3.5 h-3.5" />,
+        disabled: chIdx === 0,
+        onSelect: () => {
+          mutateDoc((prev) => reorderChapters(prev, chIdx, chIdx - 1), 'Monter chapitre');
+          onClose();
+        },
+      },
+      {
+        id: 'ch-down',
+        label: 'Descendre le chapitre',
+        icon: <ArrowDown className="w-3.5 h-3.5" />,
+        disabled: chIdx === doc.chapters.length - 1,
+        onSelect: () => {
+          mutateDoc((prev) => reorderChapters(prev, chIdx, chIdx + 1), 'Descendre chapitre');
+          onClose();
+        },
+      },
+      { type: 'separator', id: 'sep-ch-del' },
+      {
+        id: 'ch-del',
+        label: 'Supprimer ce chapitre',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        onSelect: () => {
+          mutateDoc((prev) => {
+            const filtered = prev.chapters
+              .filter((c) => c.id !== ch.id)
+              .map((c, i) => ({ ...c, number: String(i + 1) }));
+            const nextFlow = prev.flow.map((b) =>
+              b.chapterId === ch.id ? { ...b, chapterId: undefined } : b
+            );
+            return { ...prev, chapters: filtered, flow: nextFlow };
+          }, `Supprimer chapitre ${ch.title}`);
+          showToast(`Chapitre « ${ch.title} » supprimé`);
+          onClose();
+        },
+      }
+    );
   } else {
     const hasEditableField = Boolean(menu.editableEl && menu.editableEl.isConnected);
     const curPage = layout.pages[menu.pageIndex];
     const secId = curPage?.sectionId ?? doc.sections[0]?.id ?? 'sec-1';
+    const flowBlock = menu.blockId ? doc.flow.find((b) => b.id === menu.blockId) : undefined;
+    const isBreakBlock =
+      flowBlock?.type === 'page-break' ||
+      flowBlock?.type === 'column-break' ||
+      flowBlock?.type === 'section-break';
 
     if (hasEditableField) {
       items.push(
@@ -571,15 +968,17 @@ export const EditorContextMenu: React.FC<{
       );
     }
 
-    items.push({
-      id: 'flow-paste',
-      label: menu.kind === 'sheet' ? 'Coller sur la page' : 'Coller ici',
-      shortcut: 'Ctrl+V',
-      icon: <Clipboard className="w-3.5 h-3.5" />,
-      onSelect: () => {
-        void handleTextPaste();
-      },
-    });
+    if (!isBreakBlock) {
+      items.push({
+        id: 'flow-paste',
+        label: menu.kind === 'sheet' ? 'Coller sur la page' : 'Coller ici',
+        shortcut: 'Ctrl+V',
+        icon: <Clipboard className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          void handleTextPaste();
+        },
+      });
+    }
 
     if (hasEditableField) {
       items.push({
@@ -603,30 +1002,163 @@ export const EditorContextMenu: React.FC<{
       });
     }
 
+    if (flowBlock?.type === 'table') {
+      items.push(
+        { type: 'separator', id: 'sep-flow-special' },
+        {
+          id: 'flow-edit-table',
+          label: 'Modifier le tableau…',
+          icon: <Edit3 className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            setSelectedBlockId(flowBlock.id);
+            setActiveModal('table-edit');
+            onClose();
+          },
+        }
+      );
+    } else if (flowBlock?.type === 'equation') {
+      items.push(
+        { type: 'separator', id: 'sep-flow-special' },
+        {
+          id: 'flow-edit-eq',
+          label: 'Modifier l’équation…',
+          icon: <Edit3 className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            setSelectedBlockId(flowBlock.id);
+            setActiveModal('equation');
+            onClose();
+          },
+        }
+      );
+    } else if (flowBlock?.type === 'bibliography' || flowBlock?.type === 'glossary') {
+      items.push(
+        { type: 'separator', id: 'sep-flow-special' },
+        {
+          id: 'flow-edit-refs',
+          label: 'Gérer les références…',
+          icon: <Edit3 className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            setSelectedBlockId(flowBlock.id);
+            setActiveModal('notes-biblio');
+            onClose();
+          },
+        }
+      );
+    } else if (flowBlock?.type === 'callout' && flowBlock.callout) {
+      const c = flowBlock.callout;
+      const borderless = c.borderless !== false;
+      items.push(
+        { type: 'separator', id: 'sep-flow-callout' },
+        {
+          id: 'flow-callout-inc',
+          label: 'Agrandir le texte (A+)',
+          icon: <Type className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            updateBlock(
+              flowBlock.id,
+              { callout: { ...c, fontSizePt: Math.min(28, (c.fontSizePt ?? 10) + 1) } },
+              'Taille texte +'
+            );
+            onClose();
+          },
+        },
+        {
+          id: 'flow-callout-dec',
+          label: 'Réduire le texte (A-)',
+          icon: <Type className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            updateBlock(
+              flowBlock.id,
+              { callout: { ...c, fontSizePt: Math.max(7, (c.fontSizePt ?? 10) - 1) } },
+              'Taille texte -'
+            );
+            onClose();
+          },
+        },
+        {
+          id: 'flow-callout-border',
+          label: borderless ? '+Contour (ajouter)' : 'Sans contour (retirer)',
+          icon: <Square className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            updateBlock(flowBlock.id, { callout: { ...c, borderless: !borderless } }, 'Contour encadré');
+            onClose();
+          },
+        }
+      );
+    }
+
     items.push({ type: 'separator', id: 'sep-flow-struct' });
 
-    items.push({
-      id: 'flow-new-para',
-      label: menu.kind === 'flow' ? 'Nouveau paragraphe après' : 'Nouveau paragraphe',
-      icon: <FilePlus2 className="w-3.5 h-3.5" />,
-      onSelect: () => {
-        const newId = createId('blk');
-        insertBlockAfter(
-          menu.blockId ?? null,
-          {
-            id: newId,
-            sectionId: secId,
-            type: 'paragraph',
-            styleId: 'body',
-            runs: [{ text: '' }],
-          },
-          'Nouveau paragraphe'
-        );
-        setSelectedBlockId(newId);
-        setSelectedElementIds([]);
-        onClose();
-      },
-    });
+    if (!isBreakBlock) {
+      items.push({
+        id: 'flow-new-para',
+        label: menu.kind === 'flow' ? 'Nouveau paragraphe après' : 'Nouveau paragraphe',
+        icon: <FilePlus2 className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          const newId = createId('blk');
+          insertBlockAfter(
+            menu.blockId ?? null,
+            {
+              id: newId,
+              sectionId: secId,
+              type: 'paragraph',
+              styleId: 'body',
+              runs: [{ text: '' }],
+            },
+            'Nouveau paragraphe'
+          );
+          setSelectedBlockId(newId);
+          setSelectedElementIds([]);
+          onClose();
+        },
+      });
+    }
+
+    if (menu.kind === 'sheet') {
+      items.push({
+        id: 'sheet-add-textbox',
+        label: 'Ajouter une zone de texte libre',
+        icon: <Type className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          const newId = createId('txt');
+          const page = layout.pages[menu.pageIndex];
+          addCanvasElement(
+            {
+              id: newId,
+              pageIndex: menu.pageIndex,
+              pageId: page?.id ?? `page-${menu.pageIndex + 1}`,
+              type: 'text',
+              layerName: 'Zone de texte libre',
+              xMm: 25,
+              yMm: 45,
+              widthMm: 95,
+              heightMm: 28,
+              rotationDeg: 0,
+              zIndex: doc.elements.length + 1,
+              opacity: 1,
+              locked: false,
+              visible: true,
+              wrapMode: 'in-front',
+              anchorType: 'page',
+              fillColor: '#FFFFFF',
+              strokeColor: 'transparent',
+              strokeWidthPt: 0,
+              borderRadiusMm: 2,
+              textData: {
+                runs: [{ text: '' }],
+                align: 'left',
+                verticalAlign: 'top',
+                paddingMm: 2.5,
+                lineHeight: 1.4,
+              },
+            },
+            'Zone de texte libre'
+          );
+          setEditingElementId(newId);
+          onClose();
+        },
+      });
+    }
 
     items.push({
       id: 'flow-page-break',
@@ -651,43 +1183,97 @@ export const EditorContextMenu: React.FC<{
     });
 
     if (menu.kind === 'flow' && menu.blockId) {
+      if (!isBreakBlock) {
+        items.push(
+          { type: 'separator', id: 'sep-flow-blk' },
+          {
+            id: 'flow-up',
+            label: 'Monter ce bloc',
+            icon: <ArrowUp className="w-3.5 h-3.5" />,
+            onSelect: () => {
+              moveFlowBlock(menu.blockId!, 'up');
+              onClose();
+            },
+          },
+          {
+            id: 'flow-down',
+            label: 'Descendre ce bloc',
+            icon: <ArrowDown className="w-3.5 h-3.5" />,
+            onSelect: () => {
+              moveFlowBlock(menu.blockId!, 'down');
+              onClose();
+            },
+          },
+          {
+            id: 'flow-detach',
+            label: 'Déplacer librement (convertir)',
+            icon: <Move className="w-3.5 h-3.5" />,
+            onSelect: () => {
+              detachFlowBlockToCanvas(menu.blockId!);
+              onClose();
+            },
+          }
+        );
+      }
+      items.push({
+        id: 'flow-delete',
+        label: isBreakBlock ? 'Supprimer ce saut' : 'Supprimer ce bloc',
+        shortcut: 'Suppr',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        onSelect: () => {
+          deleteBlock(menu.blockId!);
+          onClose();
+        },
+      });
+    }
+
+    if (menu.kind === 'sheet') {
+      const pageMeta = curPage?.meta;
       items.push(
-        { type: 'separator', id: 'sep-flow-blk' },
+        { type: 'separator', id: 'sep-page-opts' },
         {
-          id: 'flow-up',
-          label: 'Monter le bloc',
-          icon: <ArrowUp className="w-3.5 h-3.5" />,
+          id: 'sheet-add-page',
+          label: 'Ajouter une nouvelle page',
+          icon: <FilePlus className="w-3.5 h-3.5" />,
           onSelect: () => {
-            moveFlowBlock(menu.blockId!, 'up');
+            addStandalonePage();
             onClose();
           },
         },
         {
-          id: 'flow-down',
-          label: 'Descendre le bloc',
-          icon: <ArrowDown className="w-3.5 h-3.5" />,
+          id: 'sheet-toggle-header',
+          label: pageMeta?.hideHeader ? 'Afficher l’en-tête' : 'Masquer l’en-tête',
+          icon: pageMeta?.hideHeader ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />,
           onSelect: () => {
-            moveFlowBlock(menu.blockId!, 'down');
+            togglePageMetaFlag(menu.pageIndex, 'hideHeader');
             onClose();
           },
         },
         {
-          id: 'flow-detach',
-          label: 'Convertir en élément libre',
-          icon: <Move className="w-3.5 h-3.5" />,
+          id: 'sheet-toggle-footer',
+          label: pageMeta?.hideFooter ? 'Afficher le pied de page' : 'Masquer le pied de page',
+          icon: pageMeta?.hideFooter ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />,
           onSelect: () => {
-            detachFlowBlockToCanvas(menu.blockId!);
+            togglePageMetaFlag(menu.pageIndex, 'hideFooter');
             onClose();
           },
         },
         {
-          id: 'flow-delete',
-          label: 'Supprimer le bloc',
-          shortcut: 'Suppr',
-          icon: <Trash2 className="w-3.5 h-3.5" />,
-          danger: true,
+          id: 'sheet-rulers',
+          label: preferences.showRulers ? 'Masquer les règles' : 'Afficher les règles',
+          icon: <Ruler className="w-3.5 h-3.5" />,
           onSelect: () => {
-            deleteBlock(menu.blockId!);
+            updatePreferences({ showRulers: !preferences.showRulers });
+            onClose();
+          },
+        },
+        {
+          id: 'sheet-grid',
+          label: preferences.showGrid ? 'Masquer la grille' : 'Afficher la grille',
+          icon: <Grid className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            updatePreferences({ showGrid: !preferences.showGrid });
             onClose();
           },
         }
@@ -762,7 +1348,7 @@ export const EditorContextMenu: React.FC<{
       onKeyDown={handleMenuKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
-      className="no-print fixed z-[1000] min-w-[236px] max-w-[290px] max-h-[82vh] overflow-y-auto py-1.5 px-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-[12px] text-slate-800 dark:text-slate-100 select-none"
+      className="no-print fixed z-[1000] min-w-[244px] max-w-[300px] max-h-[82vh] overflow-y-auto py-1.5 px-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-[12px] text-slate-800 dark:text-slate-100 select-none"
     >
       {items.map((item) => {
         if ('type' in item) {
@@ -803,4 +1389,138 @@ export const EditorContextMenu: React.FC<{
     </div>,
     document.body
   );
+};
+
+export const EditorContextMenuHost: React.FC = () => {
+  const {
+    doc,
+    activePageIndex,
+    selectedBlockId,
+    selectedElementIds,
+  } = useBookStudio();
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+
+  useEffect(() => {
+    const onSetMenu = (ev: Event) => {
+      const detail = (ev as CustomEvent<ContextMenuState | null>).detail;
+      setMenu(detail ?? null);
+    };
+
+    const computeAnchorPoint = (anchorEl: HTMLElement | null) => {
+      try {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
+          if (rangeRect && (rangeRect.width > 0 || rangeRect.height > 0 || rangeRect.left > 0 || rangeRect.top > 0)) {
+            return { x: Math.round(rangeRect.left + 8), y: Math.round(rangeRect.bottom + 4) };
+          }
+        }
+      } catch {
+        // ignore selection geometry errors
+      }
+      if (anchorEl) {
+        const rect = anchorEl.getBoundingClientRect();
+        if (rect && (rect.width > 0 || rect.height > 0)) {
+          return {
+            x: Math.round(rect.left + Math.min(rect.width * 0.5, 120)),
+            y: Math.round(rect.top + Math.min(rect.height * 0.5, 80)),
+          };
+        }
+      }
+      return { x: 280, y: 220 };
+    };
+
+    const onKeyboardContextMenu = () => {
+      const activeEl = document.activeElement as HTMLElement | null;
+      const editableEl = activeEl?.closest<HTMLElement>('[contenteditable="true"]') ?? null;
+      const selectionRange = editableEl ? getSelectionCharRange(editableEl) : null;
+
+      // Support Shift+F10 / Menu key on page thumbnails & chapters in LeftSidebar too
+      const thumbNode = activeEl?.closest<HTMLElement>('[data-bs-page-thumb]') ?? null;
+      if (thumbNode) {
+        const idx = Number(thumbNode.getAttribute('data-bs-page-thumb'));
+        if (Number.isFinite(idx)) {
+          const pt = computeAnchorPoint(thumbNode);
+          setMenu({ x: pt.x, y: pt.y, kind: 'page-thumb', pageIndex: idx, openerEl: thumbNode });
+          return;
+        }
+      }
+
+      const chapterNode = activeEl?.closest<HTMLElement>('[data-bs-chapter-id]') ?? null;
+      if (chapterNode) {
+        const chapterId = chapterNode.getAttribute('data-bs-chapter-id') ?? undefined;
+        if (chapterId) {
+          const pt = computeAnchorPoint(chapterNode);
+          setMenu({ x: pt.x, y: pt.y, kind: 'chapter', pageIndex: activePageIndex, chapterId, openerEl: chapterNode });
+          return;
+        }
+      }
+
+      const activeCanvasNode = activeEl?.closest<HTMLElement>('[data-bs-canvas-element="true"]') ?? null;
+      const primarySelectedId = selectedElementIds[0];
+      const selectedCanvasNode =
+        activeCanvasNode ??
+        (primarySelectedId
+          ? document.querySelector<HTMLElement>(`[data-bs-canvas-element="true"][data-element-id="${primarySelectedId}"]`)
+          : null);
+      const elementId = selectedCanvasNode?.getAttribute('data-element-id') || primarySelectedId;
+
+      if (elementId && (activeCanvasNode || selectedElementIds.length > 0)) {
+        const pt = computeAnchorPoint(editableEl ?? selectedCanvasNode);
+        const targetPageIdx = doc.elements.find((e) => e.id === elementId)?.pageIndex ?? activePageIndex;
+        setMenu({
+          x: pt.x,
+          y: pt.y,
+          kind: 'element',
+          pageIndex: targetPageIdx,
+          elementId,
+          editableEl,
+          selectionRange,
+          openerEl: selectedCanvasNode ?? activeEl,
+        });
+        return;
+      }
+
+      const flowNode = activeEl?.closest<HTMLElement>('[data-flow-block-id]') ?? null;
+      const blockId = flowNode?.getAttribute('data-flow-block-id') ?? selectedBlockId ?? undefined;
+      if (blockId) {
+        const pt = computeAnchorPoint(editableEl ?? flowNode);
+        setMenu({
+          x: pt.x,
+          y: pt.y,
+          kind: 'flow',
+          pageIndex: activePageIndex,
+          blockId,
+          editableEl,
+          selectionRange,
+          openerEl: flowNode ?? activeEl,
+        });
+        return;
+      }
+
+      const sheetEl =
+        document.getElementById(`bs-page-${activePageIndex}`)?.querySelector<HTMLElement>('.bs-page-sheet') ?? null;
+      const pt = computeAnchorPoint(sheetEl);
+      setMenu({
+        x: pt.x,
+        y: pt.y,
+        kind: 'sheet',
+        pageIndex: activePageIndex,
+        editableEl,
+        selectionRange,
+        openerEl: sheetEl ?? activeEl,
+      });
+    };
+
+    window.addEventListener('bs:set-context-menu', onSetMenu);
+    window.addEventListener('bs:open-context-menu', onKeyboardContextMenu);
+    return () => {
+      window.removeEventListener('bs:set-context-menu', onSetMenu);
+      window.removeEventListener('bs:open-context-menu', onKeyboardContextMenu);
+    };
+  }, [activePageIndex, doc.elements, selectedBlockId, selectedElementIds]);
+
+  const handleClose = React.useCallback(() => setMenu(null), []);
+
+  return <EditorContextMenu menu={menu} onClose={handleClose} />;
 };

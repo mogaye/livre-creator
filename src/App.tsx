@@ -7,6 +7,7 @@ import { CollapsedLeftRail, LeftSidebar } from './ui/editor/LeftSidebar';
 import { PageViewport } from './ui/editor/PageViewport';
 import { CollapsedRightRail, RightInspector } from './ui/editor/RightInspector';
 import { CoverStudio } from './ui/editor/CoverStudio';
+import { EditorContextMenuHost } from './ui/editor/EditorContextMenu';
 import { AIAssistantModal } from './ui/modals/AIAssistantModal';
 import { DidacticBlocksModal } from './ui/modals/DidacticBlocksModal';
 import { EditorialWorkshopModal } from './ui/modals/EditorialWorkshopModal';
@@ -160,6 +161,7 @@ const BookStudioShell: React.FC = () => {
           {activeModal === 'didactic-blocks' && <DidacticBlocksModal onClose={closeModal} />}
           {activeModal === 'editorial-workshop' && <EditorialWorkshopModal onClose={closeModal} />}
           {activeModal === 'page-design-studio' && <PageDesignStudioModal onClose={closeModal} />}
+          <EditorContextMenuHost />
         </div>
       )}
 

@@ -1,6 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Lock, Move, Pencil, Trash2, Unlock } from 'lucide-react';
-import type { ContextMenuState } from './EditorContextMenu';
+import { openGlobalContextMenu, type ContextMenuState } from './EditorContextMenu';
 import type {
   CanvasElement,
   Chapter,
@@ -107,15 +106,12 @@ export const PageSurface: React.FC<{
     mutateDoc,
     updateBlock,
     deleteBlock,
-    moveFlowBlock,
-    detachFlowBlockToCanvas,
     addCanvasElement,
     updateCanvasElement,
-    deleteSelectedElements,
-    duplicateSelectedElements,
     setActiveModal,
     showToast,
   } = useBookStudio();
+  const triggerContextMenu = onOpenContextMenu ?? openGlobalContextMenu;
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
@@ -229,7 +225,7 @@ export const PageSurface: React.FC<{
     return { editableEl, selectionRange };
   };
 
-  const isPointerOnBorderRim = (e: React.PointerEvent, rimPx = 6) => {
+  const isPointerOnBorderRim = (e: React.PointerEvent, rimPx = 8) => {
     const elNode = e.currentTarget as HTMLElement | null;
     if (!elNode) return false;
     const rect = elNode.getBoundingClientRect();
@@ -242,7 +238,7 @@ export const PageSurface: React.FC<{
     );
   };
 
-  const startElementDrag = (e: React.PointerEvent, el: CanvasElement, forceMove = false) => {
+  const startElementDrag = (e: React.PointerEvent, el: CanvasElement) => {
     if (!interactive || isDrawingMode || e.button !== 0) return;
     e.stopPropagation();
     setActivePageIndex(page.pageIndex);
@@ -255,8 +251,8 @@ export const PageSurface: React.FC<{
     const canClickToEdit =
       el.type === 'text' || el.type === 'callout' || el.type === 'shape' || el.type === 'custom-component';
 
-    // Si verrouillé ou en cours d'édition intérieure (hors poignée de déplacement / bordure), on ne déplace pas l'objet
-    const isEditingInside = editingElementId === el.id && !forceMove && !isPointerOnBorderRim(e);
+    // Si verrouillé ou en cours d'édition intérieure (hors bordure), on ne déplace pas l'objet
+    const isEditingInside = editingElementId === el.id && !isPointerOnBorderRim(e);
     if (el.locked || isEditingInside) {
       if (el.locked && wasSingleSelected && !(e.shiftKey || e.ctrlKey) && canClickToEdit) {
         const downX = e.clientX;
@@ -843,11 +839,12 @@ export const PageSurface: React.FC<{
         onPaste={handleSheetPaste}
         onKeyDown={handleSheetKeyDown}
         onContextMenu={(e) => {
-          if (!interactive || !onOpenContextMenu) return;
+          if (!interactive) return;
           e.preventDefault();
+          e.stopPropagation();
           setActivePageIndex(page.pageIndex);
           const { editableEl, selectionRange } = captureEditableContext(e.target);
-          onOpenContextMenu({
+          triggerContextMenu({
             x: e.clientX,
             y: e.clientY,
             kind: 'sheet',
@@ -1020,20 +1017,11 @@ export const PageSurface: React.FC<{
                 setEditingZoneTarget(null);
                 setEditingElementId(el.id);
               }}
-              onStartDrag={(e, forceMove) => startElementDrag(e, el, forceMove)}
+              onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
-              onDuplicate={() => duplicateSelectedElements()}
-              onDelete={() => deleteSelectedElements()}
-              onToggleLock={() =>
-                updateCanvasElement(
-                  el.id,
-                  { locked: !el.locked },
-                  el.locked ? 'Déverrouiller la position' : 'Verrouiller la position'
-                )
-              }
               onContextMenu={(e) => {
-                if (!interactive || !onOpenContextMenu) return;
+                if (!interactive) return;
                 e.preventDefault();
                 e.stopPropagation();
                 setActivePageIndex(page.pageIndex);
@@ -1041,7 +1029,7 @@ export const PageSurface: React.FC<{
                   toggleElementSelection(el.id, false);
                 }
                 const { editableEl, selectionRange } = captureEditableContext(e.target);
-                onOpenContextMenu({
+                triggerContextMenu({
                   x: e.clientX,
                   y: e.clientY,
                   kind: 'element',
@@ -1284,21 +1272,10 @@ export const PageSurface: React.FC<{
                 setSelectedElementIds([]);
                 focusFlowBlockElement(focusTargetId, undefined, true);
               }}
-              onDeleteBlock={() => deleteBlock(slice.block.id)}
-              onMoveBlock={(dir) => moveFlowBlock(slice.block.id, dir)}
               onIndentBlock={(deltaMm) => {
                 const nextIndent = Math.max(0, Math.min(48, (slice.block.leftIndentMm ?? 0) + deltaMm));
                 updateBlock(slice.block.id, { leftIndentMm: nextIndent }, 'Retrait paragraphe');
               }}
-              onDetachBlock={() =>
-                detachFlowBlockToCanvas(slice.block.id, {
-                  pageIndex: page.pageIndex,
-                  xMm: slice.xMm,
-                  yMm: slice.yMm,
-                  widthMm: slice.widthMm,
-                  heightMm: Math.max(24, slice.heightMm),
-                })
-              }
               onUpdateCallout={(patch) =>
                 updateBlock(
                   slice.block.id,
@@ -1314,7 +1291,7 @@ export const PageSurface: React.FC<{
               onOpenEquation={() => setActiveModal('equation')}
               onOpenTableEdit={() => setActiveModal('table-edit')}
               onContextMenu={(e) => {
-                if (!interactive || !onOpenContextMenu) return;
+                if (!interactive) return;
                 e.preventDefault();
                 e.stopPropagation();
                 setActivePageIndex(page.pageIndex);
@@ -1322,7 +1299,7 @@ export const PageSurface: React.FC<{
                 setSelectedElementIds([]);
                 setEditingElementId(null);
                 const { editableEl, selectionRange } = captureEditableContext(e.target);
-                onOpenContextMenu({
+                triggerContextMenu({
                   x: e.clientX,
                   y: e.clientY,
                   kind: 'flow',
@@ -1358,6 +1335,21 @@ export const PageSurface: React.FC<{
                     setActivePageIndex(page.pageIndex);
                     setSelectedBlockId(brk.id);
                     setSelectedElementIds([]);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActivePageIndex(page.pageIndex);
+                    setSelectedBlockId(brk.id);
+                    setSelectedElementIds([]);
+                    triggerContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      kind: 'flow',
+                      pageIndex: page.pageIndex,
+                      blockId: brk.id,
+                      openerEl: e.currentTarget,
+                    });
                   }}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border cursor-pointer ${
                     selectedBlockId === brk.id
@@ -1445,20 +1437,11 @@ export const PageSurface: React.FC<{
                 setEditingZoneTarget(null);
                 setEditingElementId(el.id);
               }}
-              onStartDrag={(e, forceMove) => startElementDrag(e, el, forceMove)}
+              onStartDrag={(e) => startElementDrag(e, el)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
-              onDuplicate={() => duplicateSelectedElements()}
-              onDelete={() => deleteSelectedElements()}
-              onToggleLock={() =>
-                updateCanvasElement(
-                  el.id,
-                  { locked: !el.locked },
-                  el.locked ? 'Déverrouiller la position' : 'Verrouiller la position'
-                )
-              }
               onContextMenu={(e) => {
-                if (!interactive || !onOpenContextMenu) return;
+                if (!interactive) return;
                 e.preventDefault();
                 e.stopPropagation();
                 setActivePageIndex(page.pageIndex);
@@ -1466,7 +1449,7 @@ export const PageSurface: React.FC<{
                   toggleElementSelection(el.id, false);
                 }
                 const { editableEl, selectionRange } = captureEditableContext(e.target);
-                onOpenContextMenu({
+                triggerContextMenu({
                   x: e.clientX,
                   y: e.clientY,
                   kind: 'element',
@@ -1513,6 +1496,20 @@ export const PageSurface: React.FC<{
             key={`ux-${i}`}
             data-testid={`bs-guide-x-${i}`}
             style={{ left: mmToPx(gx, zoom) }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              triggerContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                kind: 'ruler',
+                pageIndex: page.pageIndex,
+                rulerAxis: 'x',
+                rulerMm: gx,
+                guideIndex: i,
+                openerEl: e.currentTarget,
+              });
+            }}
             onPointerDown={(e) => {
               e.stopPropagation();
               const startX = e.clientX;
@@ -1531,7 +1528,7 @@ export const PageSurface: React.FC<{
               window.addEventListener('pointermove', onMove);
               window.addEventListener('pointerup', onUp);
             }}
-            title={`Repère vertical (${gx} mm) — glisser ou cliquer × pour retirer`}
+            title={`Repère vertical (${gx} mm) — glisser ou clic droit pour options`}
             className="no-print group absolute top-0 bottom-0 w-1 -ml-0.5 cursor-ew-resize z-40 flex flex-col items-center"
           >
             <div className="w-px h-full bg-cyan-500/80" />
@@ -1555,6 +1552,20 @@ export const PageSurface: React.FC<{
             key={`uy-${i}`}
             data-testid={`bs-guide-y-${i}`}
             style={{ top: mmToPx(gy, zoom) }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              triggerContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                kind: 'ruler',
+                pageIndex: page.pageIndex,
+                rulerAxis: 'y',
+                rulerMm: gy,
+                guideIndex: i,
+                openerEl: e.currentTarget,
+              });
+            }}
             onPointerDown={(e) => {
               e.stopPropagation();
               const startY = e.clientY;
@@ -1573,7 +1584,7 @@ export const PageSurface: React.FC<{
               window.addEventListener('pointermove', onMove);
               window.addEventListener('pointerup', onUp);
             }}
-            title={`Repère horizontal (${gy} mm) — glisser ou cliquer × pour retirer`}
+            title={`Repère horizontal (${gy} mm) — glisser ou clic droit pour options`}
             className="no-print group absolute left-0 right-0 h-1 -mt-0.5 cursor-ns-resize z-40 flex items-center"
           >
             <div className="h-px w-full bg-cyan-500/80" />
@@ -1682,10 +1693,7 @@ const FlowSliceNode: React.FC<{
   onBackspaceAcrossSliceStart: (charStart: number) => void;
   onMergeWithNext: () => void;
   onPasteBlocksAtCaret: (absOffset: number, blocks: FlowBlock[], chapters: Chapter[]) => void;
-  onDeleteBlock: () => void;
-  onMoveBlock: (dir: 'up' | 'down') => void;
   onIndentBlock: (deltaMm: number) => void;
-  onDetachBlock: () => void;
   onUpdateCallout: (patch: Partial<NonNullable<FlowBlock['callout']>>) => void;
   onUpdateTable: (table: NonNullable<FlowBlock['table']>) => void;
   onJumpPage: (idx: number) => void;
@@ -1712,10 +1720,7 @@ const FlowSliceNode: React.FC<{
   onBackspaceAcrossSliceStart,
   onMergeWithNext,
   onPasteBlocksAtCaret,
-  onDeleteBlock,
-  onMoveBlock,
   onIndentBlock,
-  onDetachBlock,
   onUpdateCallout,
   onUpdateTable,
   onJumpPage,
@@ -1781,32 +1786,6 @@ const FlowSliceNode: React.FC<{
     }
   }, [expectedHtml, interactive, isTextProseBlock, renderedRuns]);
 
-  const flowToolbar = isSelected && interactive && (
-    <div
-      onClick={(e) => e.stopPropagation()}
-      className={`no-print absolute ${
-        slice.yMm < 14 ? 'top-1' : '-top-7'
-      } right-0 z-40 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
-    >
-      <button onClick={() => onMoveBlock('up')} title="Monter ce bloc" className="p-1 rounded hover:bg-slate-700">
-        <ArrowUp className="w-3 h-3" />
-      </button>
-      <button onClick={() => onMoveBlock('down')} title="Descendre ce bloc" className="p-1 rounded hover:bg-slate-700">
-        <ArrowDown className="w-3 h-3" />
-      </button>
-      <button
-        onClick={onDetachBlock}
-        title="Convertir en élément libre pour déplacer et redimensionner à la souris"
-        className="px-1.5 py-0.5 rounded hover:bg-blue-600 flex items-center gap-1 font-semibold"
-      >
-        <Move className="w-3 h-3" /> Déplacer librement
-      </button>
-      <button onClick={onDeleteBlock} title="Supprimer ce bloc" className="p-1 rounded hover:bg-rose-600 text-rose-300 hover:text-white">
-        <Trash2 className="w-3 h-3" />
-      </button>
-    </div>
-  );
-
   const boxStyle: React.CSSProperties = {
     left: mmToPx(slice.xMm, zoom),
     top: mmToPx(slice.yMm, zoom),
@@ -1839,7 +1818,6 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded-md z-30' : ''}`}
       >
-        {flowToolbar}
         {block.callout.customComponentData ? (
           <div style={{ height: mmToPx(Math.max(32, slice.heightMm), zoom) }}>
             <CustomCompositionRenderer
@@ -1889,6 +1867,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         onDoubleClick={() => interactive && onOpenTableEdit()}
         style={{
           left: mmToPx(slice.xMm, zoom),
@@ -1897,7 +1876,6 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute ${isSelected && interactive ? 'ring-2 ring-blue-500 z-30' : ''}`}
       >
-        {flowToolbar}
         <TableRenderer
           table={block.table}
           editable={interactive && isSelected}
@@ -1921,6 +1899,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         onDoubleClick={() => interactive && onOpenEquation()}
         style={{
           left: mmToPx(slice.xMm, zoom),
@@ -1930,7 +1909,6 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
-        {flowToolbar}
         <EquationRenderer latex={block.equation.latex} numberLabel={block.equation.numberLabel} fontSizePt={11 * zoom} />
       </div>
     );
@@ -1959,6 +1937,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{
           left: mmToPx(slice.xMm, zoom),
           top: mmToPx(slice.yMm, zoom),
@@ -1966,7 +1945,6 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute flex flex-col items-center ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
-        {flowToolbar}
         <img src={block.image.src} alt={block.image.alt} style={{ width: wPx }} className={`max-h-60 ${inlineFrameCls}`} />
         {block.image.caption && (
           <div style={{ fontSize: `${9 * zoom}pt` }} className="italic text-slate-500 mt-1">
@@ -1987,6 +1965,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{
           left: mmToPx(slice.xMm, zoom),
           top: mmToPx(slice.yMm, zoom),
@@ -1995,7 +1974,6 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute text-slate-800 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
-        {flowToolbar}
         <h2 style={{ color: themePrimary, fontSize: `${15 * zoom}pt` }} className="font-bold mb-2">
           {block.tocConfig?.title || 'Sommaire'}
         </h2>
@@ -2030,10 +2008,10 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
         className={`absolute text-slate-800 space-y-1 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
-        {flowToolbar}
         <h3 className="font-bold text-slate-900">Références bibliographiques</h3>
         {bibliography.length === 0 ? (
           <p className="text-slate-400 italic">Aucune référence ajoutée (onglet Références).</p>
@@ -2056,10 +2034,10 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${10 * zoom}pt` }}
         className={`absolute text-slate-800 space-y-1 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
-        {flowToolbar}
         <h3 className="font-bold text-slate-900">Glossaire</h3>
         {glossary.length === 0 ? (
           <p className="text-slate-400 italic">Aucun terme défini.</p>
@@ -2082,10 +2060,10 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{ left: mmToPx(slice.xMm, zoom), top: mmToPx(slice.yMm, zoom), width: mmToPx(slice.widthMm, zoom), fontSize: `${9.5 * zoom}pt` }}
         className={`absolute text-slate-800 space-y-0.5 ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded p-1 z-30' : ''}`}
       >
-        {flowToolbar}
         <h3 className="font-bold text-slate-900 mb-1">Index alphabétique</h3>
         {alphaIndex.length === 0 ? (
           <p className="text-slate-400 italic">Aucun terme indexé automatiquement.</p>
@@ -2318,12 +2296,9 @@ const CanvasElementNode: React.FC<{
   editingZoneTarget: { zoneId: string; field: 'label' | 'content' } | null;
   onSelectElement: () => void;
   onEnterZoneEdit: () => void;
-  onStartDrag: (e: React.PointerEvent, forceMove?: boolean) => void;
+  onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onToggleLock: () => void;
   onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   onFinishEdit: () => void;
@@ -2341,9 +2316,6 @@ const CanvasElementNode: React.FC<{
   onStartDrag,
   onStartResize,
   onStartRotate,
-  onDuplicate,
-  onDelete,
-  onToggleLock,
   onContextMenu,
   onDoubleClick,
   onFinishEdit,
@@ -2379,7 +2351,7 @@ const CanvasElementNode: React.FC<{
       data-bs-canvas-element="true"
       data-element-id={el.id}
       tabIndex={interactive ? 0 : undefined}
-      onPointerDown={(e) => onStartDrag(e, false)}
+      onPointerDown={(e) => onStartDrag(e)}
       onContextMenu={onContextMenu}
       onKeyDown={(e) => {
         if (!interactive) return;
@@ -2406,7 +2378,12 @@ const CanvasElementNode: React.FC<{
         }
       }}
       onBlur={(e) => {
-        if (editing && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        const related = e.relatedTarget as HTMLElement | null;
+        if (
+          editing &&
+          !e.currentTarget.contains(related) &&
+          !related?.closest('[data-testid="bs-context-menu"]')
+        ) {
           onFinishEdit();
         }
       }}
@@ -2827,174 +2804,9 @@ const CanvasElementNode: React.FC<{
         )}
       </div>
 
-      {/* Barre d'actions rapides pour élément verrouillé */}
-      {selected && interactive && el.locked && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className={`no-print absolute ${
-            el.yMm < 14 ? 'top-1' : '-top-8'
-          } right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
-        >
-          {(el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') && (
-            <button
-              type="button"
-              onClick={() => onEnterZoneEdit()}
-              title="Modifier le texte (F2)"
-              aria-label="Modifier le texte"
-              className="p-1 rounded hover:bg-slate-700"
-            >
-              <Pencil className="w-3 h-3" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onToggleLock}
-            title="Déverrouiller la position (Ctrl+L)"
-            aria-label="Déverrouiller la position"
-            className="p-1 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/35"
-          >
-            <Unlock className="w-3 h-3" />
-          </button>
-        </div>
-      )}
-
-      {/* Barre d'actions rapides + Poignées de redimensionnement & rotation */}
+      {/* Poignées de redimensionnement & rotation (actions disponibles au clic droit) */}
       {selected && interactive && !el.locked && (
         <>
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className={`no-print absolute ${
-              el.yMm < 14 ? 'top-1' : '-top-8'
-            } right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
-          >
-            <button
-              type="button"
-              onPointerDown={(e) => onStartDrag(e, true)}
-              title="Déplacer l'élément (glisser)"
-              aria-label="Déplacer l'élément"
-              className="p-1 rounded hover:bg-slate-700 cursor-grab active:cursor-grabbing"
-            >
-              <Move className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleLock}
-              title="Verrouiller la position (Ctrl+L)"
-              aria-label="Verrouiller la position"
-              className="p-1 rounded hover:bg-slate-700"
-            >
-              <Lock className="w-3 h-3" />
-            </button>
-            {(el.type === 'callout' || el.type === 'text' || el.type === 'equation') && (
-              <>
-                <button
-                  type="button"
-                  title="Réduire la taille du texte"
-                  onClick={() => {
-                    if (el.type === 'callout' && el.calloutData) {
-                      onUpdateElement(
-                        { calloutData: { ...el.calloutData, fontSizePt: Math.max(7, (el.calloutData.fontSizePt ?? 10) - 1) } },
-                        'Taille texte -'
-                      );
-                    } else if (el.type === 'text' && el.textData) {
-                      const cur = el.textData.runs[0]?.fontSizePt ?? 11;
-                      onUpdateElement(
-                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.max(7, cur - 1) })) } },
-                        'Taille texte -'
-                      );
-                    } else if (el.type === 'equation' && el.equationData) {
-                      onUpdateElement(
-                        { equationData: { ...el.equationData, fontSizePt: Math.max(8, el.equationData.fontSizePt - 1) } },
-                        'Taille équation -'
-                      );
-                    }
-                  }}
-                  className="px-1 py-0.5 rounded hover:bg-slate-700 font-bold"
-                >
-                  A-
-                </button>
-                <button
-                  type="button"
-                  title="Agrandir la taille du texte"
-                  onClick={() => {
-                    if (el.type === 'callout' && el.calloutData) {
-                      onUpdateElement(
-                        { calloutData: { ...el.calloutData, fontSizePt: Math.min(28, (el.calloutData.fontSizePt ?? 10) + 1) } },
-                        'Taille texte +'
-                      );
-                    } else if (el.type === 'text' && el.textData) {
-                      const cur = el.textData.runs[0]?.fontSizePt ?? 11;
-                      onUpdateElement(
-                        { textData: { ...el.textData, runs: el.textData.runs.map((r) => ({ ...r, fontSizePt: Math.min(48, cur + 1) })) } },
-                        'Taille texte +'
-                      );
-                    } else if (el.type === 'equation' && el.equationData) {
-                      onUpdateElement(
-                        { equationData: { ...el.equationData, fontSizePt: Math.min(28, el.equationData.fontSizePt + 1) } },
-                        'Taille équation +'
-                      );
-                    }
-                  }}
-                  className="px-1 py-0.5 rounded hover:bg-slate-700 font-bold"
-                >
-                  A+
-                </button>
-              </>
-            )}
-            {(() => {
-              const noBorder =
-                el.strokeColor === 'transparent' ||
-                el.strokeWidthPt === 0 ||
-                (el.type === 'callout' && !el.strokeColor && el.strokeWidthPt === undefined);
-              const nextColor =
-                el.type === 'shape'
-                  ? '#2563EB'
-                  : el.type === 'callout'
-                  ? el.calloutData?.color || '#2563EB'
-                  : '#CBD5E1';
-              return (
-                <button
-                  type="button"
-                  title="Retirer ou remettre le contour"
-                  onClick={() => {
-                    onUpdateElement(
-                      noBorder
-                        ? { strokeColor: nextColor, strokeWidthPt: el.type === 'callout' ? 1.5 : 1 }
-                        : { strokeColor: 'transparent', strokeWidthPt: 0 },
-                      noBorder ? 'Remettre contour' : 'Retirer contour'
-                    );
-                  }}
-                  className={`px-1.5 py-0.5 rounded font-semibold ${
-                    noBorder ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
-                  }`}
-                >
-                  {noBorder ? '+Contour' : 'Sans contour'}
-                </button>
-              );
-            })()}
-            <button
-              type="button"
-              title="Rendre le fond transparent ou opaque"
-              onClick={() => {
-                const isTransp = el.fillColor === 'transparent';
-                onUpdateElement(
-                  { fillColor: isTransp ? (el.type === 'shape' ? '#DBEAFE' : '#FFFFFF') : 'transparent' },
-                  isTransp ? 'Fond rempli' : 'Fond transparent'
-                );
-              }}
-              className={`px-1.5 py-0.5 rounded font-semibold ${
-                el.fillColor === 'transparent' ? 'bg-blue-600 text-white' : 'hover:bg-slate-700'
-              }`}
-            >
-              {el.fillColor === 'transparent' ? 'Fond' : 'Transp.'}
-            </button>
-            <button type="button" onClick={onDuplicate} title="Dupliquer" className="p-1 rounded hover:bg-slate-700">
-              <Copy className="w-3 h-3" />
-            </button>
-            <button type="button" onClick={onDelete} title="Supprimer" className="p-1 rounded hover:bg-rose-600 text-rose-300 hover:text-white">
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </div>
           <div
             onPointerDown={onStartRotate}
             title="Faire pivoter (Maintenir Maj pour pas de 15°)"

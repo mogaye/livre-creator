@@ -73,6 +73,7 @@ import {
   ICON_COLOR_SWATCHES,
 } from '../../core/editorial/iconLibrary';
 import { EditorialInspectorTabs } from './EditorialInspectorTabs';
+import { openGlobalContextMenu } from './EditorContextMenu';
 
 function tintHexWithWhite(hex: string, whiteRatio = 0.86): string {
   const clean = hex.replace('#', '').trim();
@@ -3102,6 +3103,19 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   <div
                     key={el.id}
                     onClick={() => setSelectedElementIds([el.id])}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedElementIds([el.id]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'element',
+                        pageIndex: activePageIndex,
+                        elementId: el.id,
+                        openerEl: e.currentTarget,
+                      });
+                    }}
                     className={`p-2 rounded-lg border flex items-center justify-between gap-1 cursor-pointer ${
                       isSel
                         ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/30'

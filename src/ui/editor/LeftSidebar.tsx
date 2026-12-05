@@ -42,6 +42,7 @@ import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { buildSectionFormatPatch, PAGE_FORMAT_GROUPS, PAGE_FORMATS } from '../../core/layout/units';
 import { type LeftSidebarTab, useBookStudio } from '../../state/useBookStudio';
+import { openGlobalContextMenu } from './EditorContextMenu';
 import { RIBBON_TABS } from './Ribbon';
 import { SideToolPanel } from './SideToolPanel';
 
@@ -442,6 +443,8 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                 return (
                   <div
                     key={page.id + page.pageIndex}
+                    data-bs-page-thumb={page.pageIndex}
+                    tabIndex={0}
                     draggable
                     onDragStart={() => setDragPageIdx(page.pageIndex)}
                     onDragOver={(e) => e.preventDefault()}
@@ -450,6 +453,17 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         handleSwapPageElements(dragPageIdx, page.pageIndex);
                         setDragPageIdx(null);
                       }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'page-thumb',
+                        pageIndex: page.pageIndex,
+                        openerEl: e.currentTarget,
+                      });
                     }}
                     onClick={(e) => {
                       if (e.ctrlKey || e.shiftKey) {
@@ -776,6 +790,8 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
               return (
                 <div
                   key={ch.id}
+                  data-bs-chapter-id={ch.id}
+                  tabIndex={isEditing ? undefined : 0}
                   draggable={!isEditing}
                   onDragStart={() => setDragChapterIdx(idx)}
                   onDragOver={(e) => {
@@ -795,6 +811,19 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     }
                     setDragChapterIdx(null);
                     setDragOverChapterIdx(null);
+                  }}
+                  onContextMenu={(e) => {
+                    if (isEditing) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openGlobalContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      kind: 'chapter',
+                      pageIndex: pIdx,
+                      chapterId: ch.id,
+                      openerEl: e.currentTarget,
+                    });
                   }}
                   onClick={() => {
                     if (isEditing) return;
@@ -975,6 +1004,20 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   onClick={() => {
                     jumpToPage(entry.pageIndex);
                     setSelectedBlockId(entry.blockId);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedBlockId(entry.blockId);
+                    setSelectedElementIds([]);
+                    openGlobalContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      kind: 'flow',
+                      pageIndex: entry.pageIndex,
+                      blockId: entry.blockId,
+                      openerEl: e.currentTarget,
+                    });
                   }}
                   style={{ paddingLeft: `${8 + (entry.level - 1) * 12}px` }}
                   className="w-full text-left py-1.5 pr-2 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2"
@@ -1389,6 +1432,33 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     if (im.kind === 'element') setSelectedElementIds([im.id]);
                     else setSelectedBlockId(im.id);
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActivePageIndex(im.pageIndex);
+                    if (im.kind === 'element') {
+                      setSelectedElementIds([im.id]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'element',
+                        pageIndex: im.pageIndex,
+                        elementId: im.id,
+                        openerEl: e.currentTarget,
+                      });
+                    } else {
+                      setSelectedBlockId(im.id);
+                      setSelectedElementIds([]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'flow',
+                        pageIndex: im.pageIndex,
+                        blockId: im.id,
+                        openerEl: e.currentTarget,
+                      });
+                    }
+                  }}
                   className="w-full text-left p-2 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 text-xs flex items-center justify-between"
                 >
                   <span className="truncate">{im.name}</span>
@@ -1416,6 +1486,33 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     if (tb.kind === 'element') setSelectedElementIds([tb.id]);
                     else setSelectedBlockId(tb.id);
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setActivePageIndex(tb.pageIndex);
+                    if (tb.kind === 'element') {
+                      setSelectedElementIds([tb.id]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'element',
+                        pageIndex: tb.pageIndex,
+                        elementId: tb.id,
+                        openerEl: e.currentTarget,
+                      });
+                    } else {
+                      setSelectedBlockId(tb.id);
+                      setSelectedElementIds([]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'flow',
+                        pageIndex: tb.pageIndex,
+                        blockId: tb.id,
+                        openerEl: e.currentTarget,
+                      });
+                    }
+                  }}
                   className="w-full text-left p-2 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 text-xs flex items-center justify-between"
                 >
                   <span className="truncate">{tb.name}</span>
@@ -1441,6 +1538,17 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   <button
                     key={p.id}
                     onClick={() => jumpToPage(p.pageIndex)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'page-thumb',
+                        pageIndex: p.pageIndex,
+                        openerEl: e.currentTarget,
+                      });
+                    }}
                     className="w-full text-left p-2 rounded-lg border border-[var(--bs-border)] hover:border-blue-500 text-xs flex items-center justify-between"
                   >
                     <span className="font-semibold">

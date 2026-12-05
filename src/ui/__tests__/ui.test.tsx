@@ -1036,20 +1036,46 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     ).toBeNull();
     expect(container.querySelector('.bs-page-sheet')?.textContent).toContain('Théorème fondamental');
 
-    // Le bouton "+Contour" doit être proposé car l'encadré est sans contour par défaut
+    // Aucune barre flottante "+Contour" ne doit encombrer la feuille : l'option vit dans le menu clic droit
     const sheet = container.querySelector('.bs-page-sheet') as HTMLElement;
-    const contourBtnBefore = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.trim() === '+Contour'
+    expect(
+      Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === '+Contour')
+    ).toBeUndefined();
+
+    const theoremCanvasEl = Array.from(sheet.querySelectorAll<HTMLElement>('[data-bs-canvas-element="true"]')).find((el) =>
+      el.textContent?.includes('Théorème fondamental')
+    );
+    expect(theoremCanvasEl).toBeDefined();
+    await act(async () => {
+      theoremCanvasEl!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 180, clientY: 160 }));
+    });
+    await flush();
+
+    const ctxMenuBefore = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(ctxMenuBefore).not.toBeNull();
+    const contourBtnBefore = Array.from(ctxMenuBefore!.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find(
+      (b) => b.textContent?.includes('+Contour')
     );
     expect(contourBtnBefore).toBeDefined();
     await act(async () => {
       contourBtnBefore!.click();
     });
     await flush();
-    const contourBtnAfter = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.trim() === 'Sans contour'
+
+    await act(async () => {
+      theoremCanvasEl!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 180, clientY: 160 }));
+    });
+    await flush();
+    const ctxMenuAfter = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(ctxMenuAfter).not.toBeNull();
+    const contourBtnAfter = Array.from(ctxMenuAfter!.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find(
+      (b) => b.textContent?.includes('Sans contour')
     );
     expect(contourBtnAfter).toBeDefined();
+    await act(async () => {
+      ctxMenuAfter!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await flush();
 
     // Vérifier qu'il n'y a aucun doublon de badge ("THÉORÈME") à côté du titre
     expect(sheet.textContent).toContain('Théorème fondamental');
@@ -1140,7 +1166,19 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(sheet.querySelector('[aria-label="Contenu texte libre"][contenteditable="true"]')).not.toBeNull();
     expect(
       Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === '+Contour')
-    ).toBeDefined();
+    ).toBeUndefined();
+    const allCanvasEls = sheet.querySelectorAll<HTMLElement>('[data-bs-canvas-element="true"]');
+    const freeTextCanvasEl = allCanvasEls[allCanvasEls.length - 1];
+    await act(async () => {
+      freeTextCanvasEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 150 }));
+    });
+    await flush();
+    const freeTextCtxMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(freeTextCtxMenu?.textContent).toContain('+Contour');
+    await act(async () => {
+      freeTextCtxMenu!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await flush();
 
     // Insertion rapide d'Activité / Atelier : vide, libre, éditable immédiatement sans formulaire ni texte imposé
     const quickActiviteBtn = container.querySelector<HTMLButtonElement>('aside button[aria-label="Insertion rapide Activité / Atelier"]');
@@ -2658,7 +2696,9 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     const editableField = canvasNode!.querySelector<HTMLElement>('[contenteditable="true"]');
     expect(editableField).not.toBeNull();
-    editableField!.focus();
+    await act(async () => {
+      editableField!.focus();
+    });
 
     // Sélectionner tout le texte de la zone avant de coller
     const sel = window.getSelection();
@@ -2697,7 +2737,15 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(canvasNode!.style.left).toBe(initialLeft);
     expect(canvasNode!.style.top).toBe(initialTop);
 
-    // 3) Menu contextuel au clic droit sur l'élément
+    // 3) Aucune barre flottante au-dessus de l'élément : toutes les actions vivent dans le menu clic droit
+    expect(
+      Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === '+Contour')
+    ).toBeUndefined();
+    expect(
+      Array.from(sheet.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Transp.')
+    ).toBeUndefined();
+
+    // Menu contextuel au clic droit sur l'élément
     await act(async () => {
       canvasNode!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 180 }));
     });
@@ -2706,6 +2754,11 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     const contextMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
     expect(contextMenu).not.toBeNull();
     expect(contextMenu!.textContent).toContain('Verrouiller la position');
+    expect(contextMenu!.textContent).toContain('Agrandir le texte (A+)');
+    expect(contextMenu!.textContent).toContain('Réduire le texte (A-)');
+    expect(contextMenu!.textContent).toContain('Fond transparent (Transp.)');
+    expect(contextMenu!.textContent).toContain('Dupliquer');
+    expect(contextMenu!.textContent).toContain('Supprimer');
 
     // Verrouiller la position depuis le menu contextuel
     const lockItem = Array.from(contextMenu!.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
@@ -2743,7 +2796,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     await flush();
     expect(document.body.querySelector('[data-testid="bs-context-menu"]')).toBeNull();
 
-    // 5) Clic droit sur la feuille vide ouvre le menu de page
+    // 5) Clic droit sur la feuille vide, la règle, les miniatures et la zone autour de la page
     await act(async () => {
       sheet.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 80 }));
     });
@@ -2752,10 +2805,43 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(sheetMenu).not.toBeNull();
     expect(sheetMenu!.textContent).toContain('Nouveau paragraphe');
     expect(sheetMenu!.textContent).toContain('Insérer un saut de page');
+    expect(sheetMenu!.textContent).toContain('Ajouter une zone de texte libre');
+
+    const rulerEl = container.querySelector<HTMLElement>('[data-testid="bs-ruler"]');
+    if (rulerEl) {
+      await act(async () => {
+        rulerEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 10 }));
+      });
+      await flush();
+      const rulerMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+      expect(rulerMenu).not.toBeNull();
+      expect(rulerMenu!.textContent).toContain('Ajouter un repère');
+    }
+
+    const viewportDesk = container.querySelector<HTMLElement>('[data-testid="bs-viewport-scroll"]');
+    expect(viewportDesk).not.toBeNull();
+    await act(async () => {
+      viewportDesk!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 24, clientY: 240 }));
+    });
+    await flush();
+    const deskMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(deskMenu).not.toBeNull();
+    expect(deskMenu!.textContent).toContain('Nouveau paragraphe');
+
+    const thumbEl = container.querySelector<HTMLElement>('[data-bs-page-thumb]');
+    if (thumbEl) {
+      await act(async () => {
+        thumbEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 120 }));
+      });
+      await flush();
+      const thumbMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+      expect(thumbMenu).not.toBeNull();
+      expect(thumbMenu!.textContent).toContain('Dupliquer cette page');
+    }
 
     await act(async () => {
       root.unmount();
     });
     container.remove();
-  }, 20000);
+  }, 30000);
 });

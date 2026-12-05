@@ -3,10 +3,9 @@ import { Trash2 } from 'lucide-react';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { computeListMarkersMap } from '../../core/editorial/editorialTools';
 import { replaceRunsPreservingFirstStyle } from '../../core/editorial/formatting';
-import { getSelectionCharRange } from '../../core/editorial/inlineRichText';
 import { mmToPt, mmToPx, pxToMm } from '../../core/layout/units';
 import { useBookStudio } from '../../state/useBookStudio';
-import { EditorContextMenu, type ContextMenuState } from './EditorContextMenu';
+import { openGlobalContextMenu } from './EditorContextMenu';
 import { PageSurface } from './PageSurface';
 
 /**
@@ -23,9 +22,7 @@ export const PageViewport: React.FC = () => {
     setZoom,
     activePageIndex,
     setActivePageIndex,
-    selectedBlockId,
     setSelectedBlockId,
-    selectedElementIds,
     setSelectedElementIds,
     updateBlock,
     deleteBlock,
@@ -38,7 +35,6 @@ export const PageViewport: React.FC = () => {
   zoomRef.current = preferences.zoom;
   const [visibleWindow, setVisibleWindow] = useState({ start: 0, end: 8 });
   const [verticalOriginPx, setVerticalOriginPx] = useState(36);
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const listMarkers = useMemo(() => computeListMarkersMap(doc.flow), [doc.flow]);
 
   const guidesX = preferences.guides?.xMm ?? [];
@@ -87,95 +83,6 @@ export const PageViewport: React.FC = () => {
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [setZoom]);
-
-  // Ouverture du menu contextuel au clavier (touche Menu / Shift+F10)
-  useEffect(() => {
-    const computeAnchorPoint = (anchorEl: HTMLElement | null) => {
-      try {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-          const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
-          if (rangeRect && (rangeRect.width > 0 || rangeRect.height > 0 || rangeRect.left > 0 || rangeRect.top > 0)) {
-            return { x: Math.round(rangeRect.left + 8), y: Math.round(rangeRect.bottom + 4) };
-          }
-        }
-      } catch {
-        // ignore selection geometry errors
-      }
-      if (anchorEl) {
-        const rect = anchorEl.getBoundingClientRect();
-        if (rect && (rect.width > 0 || rect.height > 0)) {
-          return { x: Math.round(rect.left + Math.min(rect.width * 0.5, 120)), y: Math.round(rect.top + Math.min(rect.height * 0.5, 80)) };
-        }
-      }
-      return { x: 280, y: 220 };
-    };
-
-    const onKeyboardContextMenu = () => {
-      const activeEl = document.activeElement as HTMLElement | null;
-      const editableEl = activeEl?.closest<HTMLElement>('[contenteditable="true"]') ?? null;
-      const selectionRange = editableEl ? getSelectionCharRange(editableEl) : null;
-
-      const activeCanvasNode = activeEl?.closest<HTMLElement>('[data-bs-canvas-element="true"]') ?? null;
-      const primarySelectedId = selectedElementIds[0];
-      const selectedCanvasNode =
-        activeCanvasNode ??
-        (primarySelectedId
-          ? document.querySelector<HTMLElement>(`[data-bs-canvas-element="true"][data-element-id="${primarySelectedId}"]`)
-          : null);
-      const elementId = selectedCanvasNode?.getAttribute('data-element-id') || primarySelectedId;
-
-      if (elementId && (activeCanvasNode || selectedElementIds.length > 0)) {
-        const pt = computeAnchorPoint(editableEl ?? selectedCanvasNode);
-        const targetPageIdx = doc.elements.find((e) => e.id === elementId)?.pageIndex ?? activePageIndex;
-        setContextMenu({
-          x: pt.x,
-          y: pt.y,
-          kind: 'element',
-          pageIndex: targetPageIdx,
-          elementId,
-          editableEl,
-          selectionRange,
-          openerEl: selectedCanvasNode ?? activeEl,
-        });
-        return;
-      }
-
-      const flowNode = activeEl?.closest<HTMLElement>('[data-flow-block-id]') ?? null;
-      const blockId = flowNode?.getAttribute('data-flow-block-id') ?? selectedBlockId ?? undefined;
-      if (blockId) {
-        const pt = computeAnchorPoint(editableEl ?? flowNode);
-        setContextMenu({
-          x: pt.x,
-          y: pt.y,
-          kind: 'flow',
-          pageIndex: activePageIndex,
-          blockId,
-          editableEl,
-          selectionRange,
-          openerEl: flowNode ?? activeEl,
-        });
-        return;
-      }
-
-      const sheetEl = document
-        .getElementById(`bs-page-${activePageIndex}`)
-        ?.querySelector<HTMLElement>('.bs-page-sheet') ?? null;
-      const pt = computeAnchorPoint(sheetEl);
-      setContextMenu({
-        x: pt.x,
-        y: pt.y,
-        kind: 'sheet',
-        pageIndex: activePageIndex,
-        editableEl,
-        selectionRange,
-        openerEl: sheetEl ?? activeEl,
-      });
-    };
-
-    window.addEventListener('bs:open-context-menu', onKeyboardContextMenu);
-    return () => window.removeEventListener('bs:open-context-menu', onKeyboardContextMenu);
-  }, [activePageIndex, doc.elements, selectedBlockId, selectedElementIds]);
 
   const handleScroll = () => {
     const container = scrollRef.current;
@@ -267,6 +174,23 @@ export const PageViewport: React.FC = () => {
         <div
           data-testid="bs-ruler"
           data-unit={preferences.unit}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const track = e.currentTarget.querySelector<HTMLElement>('[data-ruler-track="x"]');
+            const rect = track?.getBoundingClientRect();
+            const rawMm = rect && rect.width > 0 ? pxToMm(e.clientX - rect.left, preferences.zoom) : 20;
+            const rulerMm = Math.max(0, Math.min(activePage.widthMm, Number(rawMm.toFixed(1))));
+            openGlobalContextMenu({
+              x: e.clientX,
+              y: e.clientY,
+              kind: 'ruler',
+              pageIndex: activePageIndex,
+              rulerAxis: 'x',
+              rulerMm,
+              openerEl: e.currentTarget,
+            });
+          }}
           className="no-print h-5 border-b bs-edit-bar flex items-center overflow-hidden shrink-0 select-none"
         >
           <button
@@ -285,6 +209,7 @@ export const PageViewport: React.FC = () => {
           </button>
           <div className="flex-1 min-w-0 h-full flex items-center justify-center overflow-hidden px-4">
             <div
+              data-ruler-track="x"
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const offsetX = rect.width > 0 ? e.clientX - rect.left : mmToPx(20, preferences.zoom);
@@ -323,9 +248,27 @@ export const PageViewport: React.FC = () => {
           <div
             data-testid="bs-vertical-ruler"
             data-unit={preferences.unit}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const track = e.currentTarget.querySelector<HTMLElement>('[data-ruler-track="y"]');
+              const rect = track?.getBoundingClientRect();
+              const rawMm = rect && rect.height > 0 ? pxToMm(e.clientY - rect.top, preferences.zoom) : 20;
+              const rulerMm = Math.max(0, Math.min(activePage.heightMm, Number(rawMm.toFixed(1))));
+              openGlobalContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                kind: 'ruler',
+                pageIndex: activePageIndex,
+                rulerAxis: 'y',
+                rulerMm,
+                openerEl: e.currentTarget,
+              });
+            }}
             className="no-print w-6 border-r bs-edit-bar relative overflow-hidden shrink-0 select-none"
           >
             <div
+              data-ruler-track="y"
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const offsetY = rect.height > 0 ? e.clientY - rect.top : mmToPx(20, preferences.zoom);
@@ -363,7 +306,21 @@ export const PageViewport: React.FC = () => {
         {/* Zone de défilement des pages */}
         <div
           ref={scrollRef}
+          data-testid="bs-viewport-scroll"
           onScroll={handleScroll}
+          onContextMenu={(e) => {
+            if ((e.target as HTMLElement | null)?.closest('.bs-page-sheet, [data-flow-block-id], textarea, input')) {
+              return;
+            }
+            e.preventDefault();
+            openGlobalContextMenu({
+              x: e.clientX,
+              y: e.clientY,
+              kind: 'sheet',
+              pageIndex: activePageIndex,
+              openerEl: e.currentTarget,
+            });
+          }}
           className="print-only-container flex-1 overflow-auto p-8 sm:p-10 flex flex-col items-center gap-8"
         >
           {preferences.viewMode === 'flow' ? (
@@ -385,7 +342,24 @@ export const PageViewport: React.FC = () => {
                   const breakLabel =
                     blk.type === 'page-break' ? 'Page' : blk.type === 'column-break' ? 'Colonne' : 'Section';
                   return (
-                    <div key={blk.id} className="my-3 flex items-center gap-2 text-[11px] text-slate-500">
+                    <div
+                      key={blk.id}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setSelectedBlockId(blk.id);
+                        setSelectedElementIds([]);
+                        openGlobalContextMenu({
+                          x: e.clientX,
+                          y: e.clientY,
+                          kind: 'flow',
+                          pageIndex: pIdx,
+                          blockId: blk.id,
+                          openerEl: e.currentTarget,
+                        });
+                      }}
+                      className="my-3 flex items-center gap-2 text-[11px] text-slate-500"
+                    >
                       <div className="flex-1 border-t border-dashed border-slate-300" />
                       <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-medium">
                         Saut ({breakLabel})
@@ -426,6 +400,20 @@ export const PageViewport: React.FC = () => {
                       onClick={() => {
                         setSelectedBlockId(blk.id);
                         setSelectedElementIds([]);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setSelectedBlockId(blk.id);
+                        setSelectedElementIds([]);
+                        openGlobalContextMenu({
+                          x: e.clientX,
+                          y: e.clientY,
+                          kind: 'flow',
+                          pageIndex: pIdx,
+                          blockId: blk.id,
+                          openerEl: e.currentTarget,
+                        });
                       }}
                       className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs"
                     >
@@ -473,7 +461,24 @@ export const PageViewport: React.FC = () => {
                   );
                 }
                 return (
-                  <div key={blk.id} className="group flex items-start gap-3">
+                  <div
+                    key={blk.id}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedBlockId(blk.id);
+                      setSelectedElementIds([]);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'flow',
+                        pageIndex: pIdx,
+                        blockId: blk.id,
+                        openerEl: e.currentTarget,
+                      });
+                    }}
+                    className="group flex items-start gap-3"
+                  >
                     <span className="w-10 text-[10px] text-slate-400 pt-2 shrink-0">p. {pIdx + 1}</span>
                     {blk.type === 'list-item' && (
                       <span className="pt-2 text-xs font-bold text-slate-600 shrink-0">
@@ -512,17 +517,17 @@ export const PageViewport: React.FC = () => {
             spreads.map((sp, rIdx) => (
               <div key={rIdx} className="flex items-start justify-center gap-1.5">
                 {sp.left ? (
-                  <PageSurface page={sp.left} zoom={preferences.zoom} onOpenContextMenu={setContextMenu} />
+                  <PageSurface page={sp.left} zoom={preferences.zoom} onOpenContextMenu={openGlobalContextMenu} />
                 ) : (
                   <div style={{ width: mmToPx(sp.right?.widthMm ?? 210, preferences.zoom) }} className="no-print" />
                 )}
-                {sp.right && <PageSurface page={sp.right} zoom={preferences.zoom} onOpenContextMenu={setContextMenu} />}
+                {sp.right && <PageSurface page={sp.right} zoom={preferences.zoom} onOpenContextMenu={openGlobalContextMenu} />}
               </div>
             ))
           ) : preferences.viewMode === 'grid' ? (
             <div className="w-full flex flex-wrap justify-center gap-6">
               {layout.pages.map((page) => (
-                <PageSurface key={page.id + page.pageIndex} page={page} zoom={preferences.zoom} onOpenContextMenu={setContextMenu} />
+                <PageSurface key={page.id + page.pageIndex} page={page} zoom={preferences.zoom} onOpenContextMenu={openGlobalContextMenu} />
               ))}
             </div>
           ) : (
@@ -536,6 +541,18 @@ export const PageViewport: React.FC = () => {
                     key={page.id + page.pageIndex}
                     id={`bs-page-${page.pageIndex}`}
                     onClick={() => setActivePageIndex(page.pageIndex)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setActivePageIndex(page.pageIndex);
+                      openGlobalContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        kind: 'sheet',
+                        pageIndex: page.pageIndex,
+                        openerEl: e.currentTarget,
+                      });
+                    }}
                     style={{
                       width: mmToPx(page.widthMm, preferences.zoom),
                       height: mmToPx(page.heightMm, preferences.zoom),
@@ -551,14 +568,13 @@ export const PageViewport: React.FC = () => {
                   key={page.id + page.pageIndex}
                   page={page}
                   zoom={preferences.zoom}
-                  onOpenContextMenu={setContextMenu}
+                  onOpenContextMenu={openGlobalContextMenu}
                 />
               );
             })
           )}
         </div>
       </div>
-      <EditorContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
     </main>
   );
 };
