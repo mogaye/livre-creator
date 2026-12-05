@@ -21,6 +21,7 @@ import { createNextZoneForCallout, getZonesUiMeta } from '../../core/editorial/e
 import {
   domToTextRuns,
   getCaretCharOffset,
+  getSelectionCharRange,
   runsToEditableHtml,
   setCaretCharOffset,
   splitRunsAtOffset,
@@ -394,10 +395,11 @@ export const EditableRichRuns: React.FC<{
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      const caret = getCaretCharOffset(el) ?? fullPlainText.length;
-      const { before, after } = splitRunsAtOffset(runs, caret);
+      const selRange = getSelectionCharRange(el) ?? { start: fullPlainText.length, end: fullPlainText.length };
+      const { before } = splitRunsAtOffset(runs, selRange.start);
+      const { after } = splitRunsAtOffset(runs, selRange.end);
       const nextRuns = compactRuns([...before, { text: '\n' }, ...after]);
-      pendingCaretRef.current = caret + 1;
+      pendingCaretRef.current = selRange.start + 1;
       onChangeRuns(nextRuns.length > 0 ? nextRuns : [{ text: '\n' }]);
     }
   };
@@ -424,10 +426,11 @@ export const EditableRichRuns: React.FC<{
     const compactedPaste = compactRuns(pastedRuns);
     const finalPaste = compactedPaste.length > 0 ? compactedPaste : [{ text: plain }];
     const insertedLen = getPlainTextFromRuns(finalPaste).length;
-    const caret = getCaretCharOffset(el) ?? fullPlainText.length;
-    const { before, after } = splitRunsAtOffset(runs, caret);
+    const selRange = getSelectionCharRange(el) ?? { start: fullPlainText.length, end: fullPlainText.length };
+    const { before } = splitRunsAtOffset(runs, selRange.start);
+    const { after } = splitRunsAtOffset(runs, selRange.end);
     const merged = compactRuns([...before, ...finalPaste, ...after]);
-    pendingCaretRef.current = caret + insertedLen;
+    pendingCaretRef.current = selRange.start + insertedLen;
     onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
   };
 
@@ -454,6 +457,33 @@ export const EditableRichRuns: React.FC<{
   );
 };
 
+function extractPlainClipboardText(clipboardData: DataTransfer | null | undefined): string {
+  if (!clipboardData) return '';
+  const plain = clipboardData.getData('text/plain');
+  if (plain) return plain;
+  const html = clipboardData.getData('text/html');
+  if (!html) return '';
+  if (typeof DOMParser !== 'undefined') {
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    return parsed.body.textContent ?? '';
+  }
+  return html.replace(/<[^>]+>/g, '');
+}
+
+function focusNextEditableField(currentEl: HTMLElement): boolean {
+  const container = currentEl.closest('[data-bs-canvas-element="true"]');
+  if (!container) return false;
+  const fields = Array.from(container.querySelectorAll<HTMLElement>('[contenteditable="true"]'));
+  const idx = fields.indexOf(currentEl);
+  if (idx >= 0 && idx < fields.length - 1) {
+    const next = fields[idx + 1];
+    next.focus({ preventScroll: true });
+    setCaretCharOffset(next, (next.textContent ?? '').length);
+    return true;
+  }
+  return false;
+}
+
 const EditableInlineTitle: React.FC<{
   value: string;
   placeholder: string;
@@ -467,22 +497,27 @@ const EditableInlineTitle: React.FC<{
 }> = ({ value, placeholder, style, className = '', autoFocus = false, ariaLabel, onChange, onFocus, onEscape }) => {
   const ref = useRef<HTMLSpanElement | null>(null);
   const suppressSyncRef = useRef(false);
+  const pendingCaretRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const isFocused = document.activeElement === el;
-    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && (el.textContent ?? '') === value) {
       suppressSyncRef.current = false;
       return;
     }
     suppressSyncRef.current = false;
     if ((el.textContent ?? '') !== value) {
-      const saved = isFocused ? getCaretCharOffset(el) : null;
+      const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
       el.textContent = value;
       if (isFocused && saved !== null) {
         setCaretCharOffset(el, saved);
       }
+      pendingCaretRef.current = null;
+    } else if (isFocused && pendingCaretRef.current !== null) {
+      setCaretCharOffset(el, pendingCaretRef.current);
+      pendingCaretRef.current = null;
     }
   }, [value]);
 
@@ -496,6 +531,23 @@ const EditableInlineTitle: React.FC<{
     }
   }, [autoFocus]);
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLSpanElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const raw = extractPlainClipboardText(e.clipboardData);
+    const cleanPaste = raw.replace(/[\r\n]+/g, ' ');
+    if (!cleanPaste) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const current = el.textContent ?? value;
+    const selRange = getSelectionCharRange(el) ?? { start: current.length, end: current.length };
+    const nextVal = current.slice(0, selRange.start) + cleanPaste + current.slice(selRange.end);
+    pendingCaretRef.current = selRange.start + cleanPaste.length;
+    suppressSyncRef.current = false;
+    onChange(nextVal);
+  };
+
   return (
     <span
       ref={ref}
@@ -507,6 +559,7 @@ const EditableInlineTitle: React.FC<{
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onFocus={onFocus}
+      onPaste={handlePaste}
       onInput={(e) => {
         const clean = (e.currentTarget.textContent ?? '').replace(/\r?\n/g, ' ');
         if (!clean && e.currentTarget.innerHTML !== '') {
@@ -522,7 +575,10 @@ const EditableInlineTitle: React.FC<{
           onEscape?.();
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          e.currentTarget.blur();
+          e.stopPropagation();
+          if (!focusNextEditableField(e.currentTarget)) {
+            e.currentTarget.blur();
+          }
         }
       }}
       style={style}
@@ -560,22 +616,27 @@ const EditableZoneText: React.FC<{
 }) => {
   const ref = useRef<HTMLSpanElement | null>(null);
   const suppressSyncRef = useRef(false);
+  const pendingCaretRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const isFocused = document.activeElement === el;
-    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && (el.textContent ?? '') === value) {
       suppressSyncRef.current = false;
       return;
     }
     suppressSyncRef.current = false;
     if ((el.textContent ?? '') !== value) {
-      const saved = isFocused ? getCaretCharOffset(el) : null;
+      const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
       el.textContent = value;
       if (isFocused && saved !== null) {
         setCaretCharOffset(el, saved);
       }
+      pendingCaretRef.current = null;
+    } else if (isFocused && pendingCaretRef.current !== null) {
+      setCaretCharOffset(el, pendingCaretRef.current);
+      pendingCaretRef.current = null;
     }
   }, [value]);
 
@@ -588,6 +649,23 @@ const EditableZoneText: React.FC<{
       setCaretCharOffset(el, (el.textContent ?? '').length);
     }
   }, [autoFocus]);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLSpanElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const raw = extractPlainClipboardText(e.clipboardData);
+    const cleanPaste = multiline ? raw.replace(/\r\n?/g, '\n') : raw.replace(/[\r\n]+/g, ' ');
+    if (!cleanPaste) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const current = el.textContent ?? value;
+    const selRange = getSelectionCharRange(el) ?? { start: current.length, end: current.length };
+    const nextVal = current.slice(0, selRange.start) + cleanPaste + current.slice(selRange.end);
+    pendingCaretRef.current = selRange.start + cleanPaste.length;
+    suppressSyncRef.current = false;
+    onChange(nextVal);
+  };
 
   return (
     <span
@@ -602,6 +680,7 @@ const EditableZoneText: React.FC<{
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onFocus={onFocus}
+      onPaste={handlePaste}
       onInput={(e) => {
         const raw = e.currentTarget.textContent ?? '';
         const clean = multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
@@ -616,16 +695,28 @@ const EditableZoneText: React.FC<{
           e.preventDefault();
           e.stopPropagation();
           onEscape?.();
+        } else if (e.key === 'Enter' && multiline) {
+          e.preventDefault();
+          e.stopPropagation();
+          const current = e.currentTarget.textContent ?? value;
+          const selRange = getSelectionCharRange(e.currentTarget) ?? { start: current.length, end: current.length };
+          const nextVal = current.slice(0, selRange.start) + '\n' + current.slice(selRange.end);
+          pendingCaretRef.current = selRange.start + 1;
+          suppressSyncRef.current = false;
+          onChange(nextVal);
         } else if (e.key === 'Enter' && !multiline) {
           e.preventDefault();
-          e.currentTarget.blur();
+          e.stopPropagation();
+          if (!focusNextEditableField(e.currentTarget)) {
+            e.currentTarget.blur();
+          }
         }
       }}
       style={{
         whiteSpace: multiline ? 'pre-wrap' : undefined,
         ...style,
       }}
-      className={`inline-block min-w-[1.5em] outline-none bg-transparent cursor-text ${className}`}
+      className={`inline-block min-w-[2em] outline-none bg-transparent cursor-text ${className}`}
     />
   );
 };
@@ -1597,9 +1688,31 @@ export const CalloutCardRenderer: React.FC<{
     </>
   );
 
+  const editStopProps = editable
+    ? {
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+          if (e.button === 0) e.stopPropagation();
+        },
+        onClick: (e: React.MouseEvent<HTMLDivElement>) => {
+          const target = e.target as HTMLElement | null;
+          if (!target || target.closest('button, [contenteditable="true"]')) return;
+          const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+          if (sel && !sel.isCollapsed) return;
+          const zoneRow = target.closest('.group\\/zone');
+          const rowField = zoneRow?.querySelector<HTMLElement>('[data-zone-field="content"][contenteditable="true"]')
+            ?? zoneRow?.querySelector<HTMLElement>('[contenteditable="true"]');
+          if (rowField) {
+            rowField.focus({ preventScroll: true });
+            setCaretCharOffset(rowField, (rowField.textContent ?? '').length);
+          }
+        },
+      }
+    : {};
+
   if (stylePreset === 'header-bar') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1628,6 +1741,7 @@ export const CalloutCardRenderer: React.FC<{
   if (stylePreset === 'split-pill') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1656,6 +1770,7 @@ export const CalloutCardRenderer: React.FC<{
   if (stylePreset === 'minimal-shadow') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="p-3 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1679,6 +1794,7 @@ export const CalloutCardRenderer: React.FC<{
   if (stylePreset === 'bookmark-tab') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1707,6 +1823,7 @@ export const CalloutCardRenderer: React.FC<{
   if (stylePreset === 'accent-left') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex gap-2.5"
@@ -1730,6 +1847,7 @@ export const CalloutCardRenderer: React.FC<{
   if (stylePreset === 'classic') {
     return (
       <div
+        {...editStopProps}
         onBlur={editable ? onBlurEdit : undefined}
         style={containerStyle}
         className="h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1752,6 +1870,7 @@ export const CalloutCardRenderer: React.FC<{
 
   return (
     <div
+      {...editStopProps}
       onBlur={editable ? onBlurEdit : undefined}
       style={containerStyle}
       className="p-2.5 h-full w-full box-border text-slate-800 overflow-hidden flex flex-col"
@@ -1954,6 +2073,7 @@ export const CustomCompositionRenderer: React.FC<{
 
   return (
     <div
+      onPointerDown={editable ? (e) => { if (e.button === 0) e.stopPropagation(); } : undefined}
       className="relative w-full h-full overflow-hidden box-border"
       style={{
         backgroundColor: data.bgColor || '#FFFFFF',
@@ -2032,24 +2152,44 @@ const EditableTableCell: React.FC<{
 }> = ({ value, onChange }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const suppressSyncRef = useRef(false);
+  const pendingCaretRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const isFocused = document.activeElement === el;
-    if (suppressSyncRef.current && isFocused && (el.textContent ?? '') === value) {
+    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && (el.textContent ?? '') === value) {
       suppressSyncRef.current = false;
       return;
     }
     suppressSyncRef.current = false;
     if ((el.textContent ?? '') !== value) {
-      const saved = isFocused ? getCaretCharOffset(el) : null;
+      const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
       el.textContent = value;
       if (isFocused && saved !== null) {
         setCaretCharOffset(el, saved);
       }
+      pendingCaretRef.current = null;
+    } else if (isFocused && pendingCaretRef.current !== null) {
+      setCaretCharOffset(el, pendingCaretRef.current);
+      pendingCaretRef.current = null;
     }
   }, [value]);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const cleanPaste = extractPlainClipboardText(e.clipboardData).replace(/[\r\n]+/g, ' ');
+    if (!cleanPaste) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const current = el.textContent ?? value;
+    const selRange = getSelectionCharRange(el) ?? { start: current.length, end: current.length };
+    const nextVal = current.slice(0, selRange.start) + cleanPaste + current.slice(selRange.end);
+    pendingCaretRef.current = selRange.start + cleanPaste.length;
+    suppressSyncRef.current = false;
+    onChange(nextVal);
+  };
 
   return (
     <div
@@ -2058,6 +2198,7 @@ const EditableTableCell: React.FC<{
       suppressContentEditableWarning
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
+      onPaste={handlePaste}
       onInput={(e) => {
         suppressSyncRef.current = true;
         onChange(e.currentTarget.textContent ?? '');

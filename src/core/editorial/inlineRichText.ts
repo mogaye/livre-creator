@@ -259,26 +259,39 @@ export function splitRunsAtOffset(runs: TextRun[], offset: number): { before: Te
   };
 }
 
-export function getCaretCharOffset(rootEl: HTMLElement): number | null {
-  if (typeof window === 'undefined') return null;
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return null;
-  const range = sel.getRangeAt(0);
-  if (!rootEl.contains(range.startContainer)) return null;
+function getNodeCharOffset(rootEl: HTMLElement, targetNode: Node, targetOffset: number): number | null {
+  if (!rootEl.contains(targetNode)) return null;
 
   let offset = 0;
   let found = false;
 
+  const countFullNode = (node: Node) => {
+    if (node.nodeType === 3) {
+      offset += (node.textContent ?? '').length;
+      return;
+    }
+    if (node.nodeType === 1) {
+      const tag = (node as Element).tagName.toLowerCase();
+      if (tag === 'br') {
+        offset += 1;
+        return;
+      }
+      for (const child of Array.from(node.childNodes)) {
+        countFullNode(child);
+      }
+    }
+  };
+
   const walk = (node: Node) => {
     if (found) return;
-    if (node === range.startContainer) {
+    if (node === targetNode) {
       if (node.nodeType === 3) {
-        offset += range.startOffset;
+        offset += targetOffset;
         found = true;
         return;
       }
       const children = Array.from(node.childNodes);
-      for (let i = 0; i < Math.min(range.startOffset, children.length); i++) {
+      for (let i = 0; i < Math.min(targetOffset, children.length); i++) {
         countFullNode(children[i]);
       }
       found = true;
@@ -302,44 +315,43 @@ export function getCaretCharOffset(rootEl: HTMLElement): number | null {
     }
   };
 
-  const countFullNode = (node: Node) => {
-    if (node.nodeType === 3) {
-      offset += (node.textContent ?? '').length;
-      return;
-    }
-    if (node.nodeType === 1) {
-      const tag = (node as Element).tagName.toLowerCase();
-      if (tag === 'br') {
-        offset += 1;
-        return;
-      }
-      for (const child of Array.from(node.childNodes)) {
-        countFullNode(child);
-      }
-    }
-  };
-
   walk(rootEl);
   return found ? offset : null;
 }
 
-export function setCaretCharOffset(rootEl: HTMLElement, targetOffset: number): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+export function getSelectionCharRange(rootEl: HTMLElement): { start: number; end: number } | null {
+  if (typeof window === 'undefined') return null;
   const sel = window.getSelection();
-  if (!sel) return;
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  const start = getNodeCharOffset(rootEl, range.startContainer, range.startOffset);
+  if (start === null) return null;
+  if (range.collapsed) {
+    return { start, end: start };
+  }
+  const end = getNodeCharOffset(rootEl, range.endContainer, range.endOffset);
+  if (end === null) return { start, end: start };
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
 
+export function getCaretCharOffset(rootEl: HTMLElement): number | null {
+  if (typeof window === 'undefined') return null;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  return getNodeCharOffset(rootEl, range.startContainer, range.startOffset);
+}
+
+function resolveDomPosition(rootEl: HTMLElement, targetOffset: number): { container: Node; offset: number } | null {
   let remaining = Math.max(0, targetOffset);
-  const range = document.createRange();
-  let placed = false;
+  let resolved: { container: Node; offset: number } | null = null;
 
   const walk = (node: Node) => {
-    if (placed) return;
+    if (resolved) return;
     if (node.nodeType === 3) {
       const len = (node.textContent ?? '').length;
       if (remaining <= len) {
-        range.setStart(node, remaining);
-        range.collapse(true);
-        placed = true;
+        resolved = { container: node, offset: remaining };
         return;
       }
       remaining -= len;
@@ -353,9 +365,7 @@ export function setCaretCharOffset(rootEl: HTMLElement, targetOffset: number): v
           const parent = el.parentNode;
           if (parent) {
             const idx = Array.from(parent.childNodes).indexOf(el);
-            range.setStart(parent, remaining === 0 ? idx : idx + 1);
-            range.collapse(true);
-            placed = true;
+            resolved = { container: parent, offset: remaining === 0 ? idx : idx + 1 };
             return;
           }
         }
@@ -363,19 +373,42 @@ export function setCaretCharOffset(rootEl: HTMLElement, targetOffset: number): v
         return;
       }
       for (const child of Array.from(node.childNodes)) {
-        if (placed) break;
+        if (resolved) break;
         walk(child);
       }
     }
   };
 
   walk(rootEl);
+  return resolved;
+}
 
-  if (!placed) {
+export function setSelectionCharRange(rootEl: HTMLElement, startOffset: number, endOffset: number): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const sel = window.getSelection();
+  if (!sel) return;
+
+  const s = Math.max(0, Math.min(startOffset, endOffset));
+  const e = Math.max(s, endOffset);
+  const startPos = resolveDomPosition(rootEl, s);
+  const endPos = s === e ? startPos : resolveDomPosition(rootEl, e);
+  const range = document.createRange();
+
+  if (startPos && endPos) {
+    range.setStart(startPos.container, startPos.offset);
+    range.setEnd(endPos.container, endPos.offset);
+  } else if (startPos) {
+    range.setStart(startPos.container, startPos.offset);
+    range.collapse(true);
+  } else {
     range.selectNodeContents(rootEl);
     range.collapse(false);
   }
 
   sel.removeAllRanges();
   sel.addRange(range);
+}
+
+export function setCaretCharOffset(rootEl: HTMLElement, targetOffset: number): void {
+  setSelectionCharRange(rootEl, targetOffset, targetOffset);
 }

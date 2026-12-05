@@ -252,6 +252,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [selectedElementIds, setSelectedElementIds] = useState<string[]>([]);
   const [editingElementId, setEditingElementId] = useState<string | null>(null);
   const [clipboardElements, setClipboardElements] = useState<CanvasElement[]>([]);
+  const clipboardKindRef = useRef<'elements' | 'text'>('elements');
 
   const [showAllTools, setShowAllTools] = useState(false);
   const [activeRibbonTab, setActiveRibbonTab] = useState<RibbonTabId>('accueil');
@@ -1422,6 +1423,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const copySelectedElements = useCallback(() => {
     const items = doc.elements.filter((el) => selectedElementIds.includes(el.id));
     if (items.length === 0) return;
+    clipboardKindRef.current = 'elements';
     setClipboardElements(structuredClone(items));
     showToast(`${items.length} élément(s) copié(s)`);
   }, [doc.elements, selectedElementIds, showToast]);
@@ -1429,6 +1431,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const cutSelectedElements = useCallback(() => {
     const items = doc.elements.filter((el) => selectedElementIds.includes(el.id) && !el.locked);
     if (items.length === 0) return;
+    clipboardKindRef.current = 'elements';
     setClipboardElements(structuredClone(items));
     const cutIds = new Set(items.map((i) => i.id));
     mutateDoc(
@@ -1709,6 +1712,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       );
       const isEditingText = isInputField || isRichEditable;
       const isSheetFocused = Boolean(target?.classList?.contains('bs-page-sheet'));
+      const hasWindowSelection = Boolean(window.getSelection()?.toString());
 
       if (e.key === 'F11') {
         e.preventDefault();
@@ -1719,6 +1723,12 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (e.key === 'F5' && activeModal === 'none') {
         e.preventDefault();
         setActiveModal('presentation');
+        return;
+      }
+
+      if (activeModal === 'none' && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('bs:open-context-menu'));
         return;
       }
 
@@ -1861,17 +1871,22 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             }
             return;
           }
-          if (key === 'c' && selectedElementIds.length > 0) {
+          if (key === 'c' && selectedElementIds.length > 0 && !hasWindowSelection) {
             e.preventDefault();
             copySelectedElements();
             return;
           }
-          if (key === 'x' && selectedElementIds.length > 0) {
+          if (key === 'x' && selectedElementIds.length > 0 && !hasWindowSelection) {
             e.preventDefault();
             cutSelectedElements();
             return;
           }
-          if (key === 'v' && clipboardElements.length > 0) {
+          if (
+            key === 'v' &&
+            clipboardElements.length > 0 &&
+            clipboardKindRef.current === 'elements' &&
+            (selectedElementIds.length > 0 || (!isSheetFocused && !selectedBlockId))
+          ) {
             e.preventDefault();
             pasteElements();
             return;
@@ -1879,6 +1894,23 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (key === 'd') {
             e.preventDefault();
             duplicateSelectedElements();
+            return;
+          }
+          if (key === 'l' && !e.shiftKey && selectedElementIds.length > 0) {
+            e.preventDefault();
+            const selSet = new Set(selectedElementIds);
+            const selectedItems = latestDocRef.current.elements.filter((item) => selSet.has(item.id));
+            const nextLocked = !selectedItems.every((item) => Boolean(item.locked));
+            mutateDoc(
+              (prev) => ({
+                ...prev,
+                elements: prev.elements.map((item) =>
+                  selSet.has(item.id) ? { ...item, locked: nextLocked } : item
+                ),
+              }),
+              nextLocked ? 'Verrouiller la position' : 'Déverrouiller la position'
+            );
+            showToast(nextLocked ? 'Position verrouillée (Ctrl+L)' : 'Position déverrouillée (Ctrl+L)');
             return;
           }
           if (key === 'g') {
@@ -1903,8 +1935,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const el = latestDocRef.current.elements.find((item) => item.id === selectedElementIds[0]);
         if (el) {
           e.preventDefault();
-          if (el.type === 'text' || el.type === 'shape' || el.type === 'callout') setEditingElementId(el.id);
-          else if (el.type === 'table') setActiveModal('table-edit');
+          if (el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') {
+            setEditingElementId(el.id);
+          } else if (el.type === 'table') setActiveModal('table-edit');
           else if (el.type === 'chart') setActiveModal('chart-edit');
           else if (el.type === 'equation') setActiveModal('equation');
         }
@@ -1926,7 +1959,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (!isEditingText && selectedElementIds.length > 0 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
-        const step = e.shiftKey ? 5 : 1;
+        const step = e.altKey ? 0.2 : e.shiftKey ? 5 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
         const selSet = new Set(selectedElementIds);
@@ -1972,8 +2005,30 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
 
+    const onNativeClipboard = (ev: ClipboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const selText = window.getSelection()?.toString() ?? '';
+      const isTargetText = Boolean(
+        selText.length > 0 ||
+          (target &&
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.isContentEditable ||
+              target.closest?.('[contenteditable="true"]')))
+      );
+      if (isTargetText) {
+        clipboardKindRef.current = 'text';
+      }
+    };
+
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    window.addEventListener('copy', onNativeClipboard);
+    window.addEventListener('cut', onNativeClipboard);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      window.removeEventListener('copy', onNativeClipboard);
+      window.removeEventListener('cut', onNativeClipboard);
+    };
   }, [
     screen,
     activeModal,

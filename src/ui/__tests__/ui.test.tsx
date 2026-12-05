@@ -2561,6 +2561,201 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 20000);
+
+  it('pastes cleanly inside didactic block zones without hijacking the page, prevents accidental dragging, and supports mouse + keyboard context menus', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    // Créer un document vierge puis basculer sur le profil manuel pédagogique pour insérer "Objectifs du chapitre"
+    await openModelsSection(container);
+    const createBlankBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Document vierge')
+    );
+    expect(createBlankBtn).toBeDefined();
+    await act(async () => {
+      createBlankBtn!.click();
+    });
+    await flush();
+
+    // Basculer sur le profil manuel pédagogique pour insérer "Objectifs du chapitre"
+    const setSelectVal = (el: HTMLSelectElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const prefsBtn = container.querySelector<HTMLButtonElement>('button[title="Paramètres et préférences"]')!;
+    await act(async () => {
+      prefsBtn.click();
+    });
+    await flush();
+    const categorySelect = container.querySelector<HTMLSelectElement>('select[aria-label="Type d\'ouvrage et interface"]')!;
+    await act(async () => {
+      setSelectVal(categorySelect, 'manuels-pedagogiques');
+    });
+    await flush();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]')!.click();
+    });
+    await flush();
+
+    // Ouvrir Insertion -> Objectifs du chapitre
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    expect(insertionTab).toBeDefined();
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+
+    const objectivesBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Objectifs')
+    );
+    expect(objectivesBtn).toBeDefined();
+    await act(async () => {
+      objectivesBtn!.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]');
+    expect(dialog).not.toBeNull();
+    const insertModelBtn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer ce modèle')
+    );
+    expect(insertModelBtn).toBeDefined();
+    await act(async () => {
+      insertModelBtn!.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    const canvasNode = sheet.querySelector<HTMLElement>('[data-bs-canvas-element="true"]');
+    expect(canvasNode).not.toBeNull();
+    const initialLeft = canvasNode!.style.left;
+    const initialTop = canvasNode!.style.top;
+
+    // 1) Micro-mouvement (< 6px) ne doit pas déplacer l'élément
+    await act(async () => {
+      canvasNode!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 103, clientY: 102 }));
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 103, clientY: 102 }));
+    });
+    await flush();
+    expect(canvasNode!.style.left).toBe(initialLeft);
+    expect(canvasNode!.style.top).toBe(initialTop);
+
+    // 2) Passer en édition texte (F2 ou double-clic) puis coller dans le champ sans coller en haut de la feuille
+    await act(async () => {
+      canvasNode!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+
+    const editableField = canvasNode!.querySelector<HTMLElement>('[contenteditable="true"]');
+    expect(editableField).not.toBeNull();
+    editableField!.focus();
+
+    // Sélectionner tout le texte de la zone avant de coller
+    const sel = window.getSelection();
+    if (sel && editableField!.firstChild) {
+      const range = document.createRange();
+      range.selectNodeContents(editableField!);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? 'Texte collé proprement' : ''),
+      };
+      editableField!.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    expect(editableField!.textContent).toContain('Texte collé proprement');
+    // Le collage dans la zone ne doit pas avoir ajouté de bloc fluide sur la feuille
+    const flowNodes = sheet.querySelectorAll('[data-flow-block-id]');
+    expect(
+      Array.from(flowNodes).some((n) => n.textContent?.includes('Texte collé proprement'))
+    ).toBe(false);
+
+    // Glisser à l'intérieur d'un élément en cours d'édition ne doit pas le déplacer
+    await act(async () => {
+      editableField!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 120, clientY: 120 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 190, clientY: 190 }));
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 190, clientY: 190 }));
+    });
+    await flush();
+    expect(canvasNode!.style.left).toBe(initialLeft);
+    expect(canvasNode!.style.top).toBe(initialTop);
+
+    // 3) Menu contextuel au clic droit sur l'élément
+    await act(async () => {
+      canvasNode!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 180 }));
+    });
+    await flush();
+
+    const contextMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(contextMenu).not.toBeNull();
+    expect(contextMenu!.textContent).toContain('Verrouiller la position');
+
+    // Verrouiller la position depuis le menu contextuel
+    const lockItem = Array.from(contextMenu!.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('Verrouiller la position')
+    );
+    expect(lockItem).toBeDefined();
+    await act(async () => {
+      lockItem!.click();
+    });
+    await flush();
+    expect(document.body.querySelector('[data-testid="bs-context-menu"]')).toBeNull();
+
+    // Un glisser-déposer sur le bouton/cadre d'un élément verrouillé ne déplace pas l'objet
+    await act(async () => {
+      canvasNode!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 220, clientY: 220 }));
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 220, clientY: 220 }));
+    });
+    await flush();
+    expect(canvasNode!.style.left).toBe(initialLeft);
+    expect(canvasNode!.style.top).toBe(initialTop);
+
+    // 4) Ouverture du menu contextuel au clavier (Shift+F10 / ContextMenu) puis fermeture avec Échap
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await flush();
+    const kbMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(kbMenu).not.toBeNull();
+    expect(kbMenu!.textContent).toContain('Déverrouiller la position');
+
+    await act(async () => {
+      kbMenu!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(document.body.querySelector('[data-testid="bs-context-menu"]')).toBeNull();
+
+    // 5) Clic droit sur la feuille vide ouvre le menu de page
+    await act(async () => {
+      sheet.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 80 }));
+    });
+    await flush();
+    const sheetMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]');
+    expect(sheetMenu).not.toBeNull();
+    expect(sheetMenu!.textContent).toContain('Nouveau paragraphe');
+    expect(sheetMenu!.textContent).toContain('Insérer un saut de page');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });
-
-

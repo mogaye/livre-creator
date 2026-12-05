@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Move, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Lock, Move, Pencil, Trash2, Unlock } from 'lucide-react';
+import type { ContextMenuState } from './EditorContextMenu';
 import type {
   CanvasElement,
   Chapter,
@@ -26,6 +27,7 @@ import { buildInlineRunCss } from '../../core/editorial/formatting';
 import {
   domToTextRuns,
   getCaretCharOffset,
+  getSelectionCharRange,
   runsToEditableHtml,
   setCaretCharOffset,
   splitRunsAtOffset,
@@ -82,7 +84,8 @@ export const PageSurface: React.FC<{
   page: ProjectedPage;
   zoom: number;
   interactive?: boolean;
-}> = ({ page, zoom, interactive = true }) => {
+  onOpenContextMenu?: (menu: ContextMenuState) => void;
+}> = ({ page, zoom, interactive = true, onOpenContextMenu }) => {
   const {
     doc,
     layout,
@@ -219,8 +222,28 @@ export const PageSurface: React.FC<{
     return { value: Number(valMm.toFixed(1)) };
   };
 
-  const startElementDrag = (e: React.PointerEvent, el: CanvasElement) => {
-    if (!interactive || isDrawingMode || el.locked) return;
+  const captureEditableContext = (target: EventTarget | null) => {
+    const node = target as HTMLElement | null;
+    const editableEl = node?.closest<HTMLElement>('[contenteditable="true"]') ?? null;
+    const selectionRange = editableEl ? getSelectionCharRange(editableEl) : null;
+    return { editableEl, selectionRange };
+  };
+
+  const isPointerOnBorderRim = (e: React.PointerEvent, rimPx = 6) => {
+    const elNode = e.currentTarget as HTMLElement | null;
+    if (!elNode) return false;
+    const rect = elNode.getBoundingClientRect();
+    if (rect.width <= 24 || rect.height <= 24) return false;
+    return (
+      e.clientX - rect.left <= rimPx ||
+      rect.right - e.clientX <= rimPx ||
+      e.clientY - rect.top <= rimPx ||
+      rect.bottom - e.clientY <= rimPx
+    );
+  };
+
+  const startElementDrag = (e: React.PointerEvent, el: CanvasElement, forceMove = false) => {
+    if (!interactive || isDrawingMode || e.button !== 0) return;
     e.stopPropagation();
     setActivePageIndex(page.pageIndex);
     const wasSingleSelected = selectedElementIds.includes(el.id) && selectedElementIds.length === 1;
@@ -228,6 +251,30 @@ export const PageSurface: React.FC<{
       setEditingElementId(null);
     }
     toggleElementSelection(el.id, e.shiftKey || e.ctrlKey);
+
+    const canClickToEdit =
+      el.type === 'text' || el.type === 'callout' || el.type === 'shape' || el.type === 'custom-component';
+
+    // Si verrouillé ou en cours d'édition intérieure (hors poignée de déplacement / bordure), on ne déplace pas l'objet
+    const isEditingInside = editingElementId === el.id && !forceMove && !isPointerOnBorderRim(e);
+    if (el.locked || isEditingInside) {
+      if (el.locked && wasSingleSelected && !(e.shiftKey || e.ctrlKey) && canClickToEdit) {
+        const downX = e.clientX;
+        const downY = e.clientY;
+        const downTarget = e.target;
+        const onLockedUp = (ev: PointerEvent) => {
+          window.removeEventListener('pointerup', onLockedUp);
+          if (Math.hypot(ev.clientX - downX, ev.clientY - downY) < 6) {
+            const { part, zoneTarget } = detectCalloutEditTarget(downTarget);
+            setEditingCalloutPart(part);
+            setEditingZoneTarget(zoneTarget);
+            setEditingElementId(el.id);
+          }
+        };
+        window.addEventListener('pointerup', onLockedUp);
+      }
+      return;
+    }
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -258,11 +305,18 @@ export const PageSurface: React.FC<{
       otherY.push(o.yMm, o.yMm + o.heightMm / 2, o.yMm + o.heightMm);
     }
 
+    const DRAG_THRESHOLD_PX = 6;
     let moved = false;
     const onMove = (ev: PointerEvent) => {
+      if (!moved) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD_PX) {
+          return;
+        }
+        moved = true;
+      }
+
       const dxMm = pxToMm(ev.clientX - startX, zoom);
       const dyMm = pxToMm(ev.clientY - startY, zoom);
-      if (Math.abs(dxMm) > 0.3 || Math.abs(dyMm) > 0.3) moved = true;
 
       const rawX = origX + dxMm;
       const rawY = origY + dyMm;
@@ -318,11 +372,7 @@ export const PageSurface: React.FC<{
       window.removeEventListener('pointerup', onUp);
       if (moved) {
         updateCanvasElement(el.id, {}, 'Déplacement objet');
-      } else if (
-        wasSingleSelected &&
-        !(e.shiftKey || e.ctrlKey) &&
-        (el.type === 'text' || el.type === 'callout' || el.type === 'shape' || el.type === 'custom-component')
-      ) {
+      } else if (wasSingleSelected && !(e.shiftKey || e.ctrlKey) && canClickToEdit) {
         const { part, zoneTarget } = detectCalloutEditTarget(e.target);
         setEditingCalloutPart(part);
         setEditingZoneTarget(zoneTarget);
@@ -334,7 +384,7 @@ export const PageSurface: React.FC<{
   };
 
   const startResize = (e: React.PointerEvent, el: CanvasElement, handle: string) => {
-    if (!interactive || el.locked) return;
+    if (!interactive || el.locked || e.button !== 0) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -390,7 +440,7 @@ export const PageSurface: React.FC<{
   };
 
   const startRotate = (e: React.PointerEvent, el: CanvasElement) => {
-    if (!interactive || el.locked || !sheetRef.current) return;
+    if (!interactive || el.locked || !sheetRef.current || e.button !== 0) return;
     e.stopPropagation();
     const rect = sheetRef.current.getBoundingClientRect();
     const cx = rect.left + mmToPx(el.xMm + el.widthMm / 2, zoom);
@@ -420,7 +470,7 @@ export const PageSurface: React.FC<{
 
   // Dessin à main levée / ligne / flèche sur la page
   const handleSheetPointerDown = (e: React.PointerEvent) => {
-    if (!interactive) return;
+    if (!interactive || e.button !== 0) return;
     setActivePageIndex(page.pageIndex);
 
     if (activeTool === 'text' && sheetRef.current) {
@@ -677,6 +727,14 @@ export const PageSurface: React.FC<{
 
   const handleSheetPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     if (!interactive || isDrawingMode) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (
+      targetEl &&
+      targetEl !== sheetRef.current &&
+      targetEl.closest('[contenteditable="true"], input, textarea, select, [data-bs-canvas-element="true"]')
+    ) {
+      return;
+    }
     const html = e.clipboardData?.getData('text/html') ?? '';
     const plain = e.clipboardData?.getData('text/plain') ?? '';
     if (!html.trim() && !plain.trim()) return;
@@ -784,6 +842,21 @@ export const PageSurface: React.FC<{
         onDoubleClick={handleSheetDoubleClick}
         onPaste={handleSheetPaste}
         onKeyDown={handleSheetKeyDown}
+        onContextMenu={(e) => {
+          if (!interactive || !onOpenContextMenu) return;
+          e.preventDefault();
+          setActivePageIndex(page.pageIndex);
+          const { editableEl, selectionRange } = captureEditableContext(e.target);
+          onOpenContextMenu({
+            x: e.clientX,
+            y: e.clientY,
+            kind: 'sheet',
+            pageIndex: page.pageIndex,
+            editableEl,
+            selectionRange,
+            openerEl: sheetRef.current,
+          });
+        }}
         style={{
           width: widthPx,
           height: heightPx,
@@ -947,11 +1020,38 @@ export const PageSurface: React.FC<{
                 setEditingZoneTarget(null);
                 setEditingElementId(el.id);
               }}
-              onStartDrag={(e) => startElementDrag(e, el)}
+              onStartDrag={(e, forceMove) => startElementDrag(e, el, forceMove)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
+              onToggleLock={() =>
+                updateCanvasElement(
+                  el.id,
+                  { locked: !el.locked },
+                  el.locked ? 'Déverrouiller la position' : 'Verrouiller la position'
+                )
+              }
+              onContextMenu={(e) => {
+                if (!interactive || !onOpenContextMenu) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setActivePageIndex(page.pageIndex);
+                if (!selectedElementIds.includes(el.id)) {
+                  toggleElementSelection(el.id, false);
+                }
+                const { editableEl, selectionRange } = captureEditableContext(e.target);
+                onOpenContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  kind: 'element',
+                  pageIndex: page.pageIndex,
+                  elementId: el.id,
+                  editableEl,
+                  selectionRange,
+                  openerEl: e.currentTarget,
+                });
+              }}
               onDoubleClick={(ev) => {
                 if (el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') {
                   const { part, zoneTarget } = detectCalloutEditTarget(ev.target);
@@ -1213,6 +1313,26 @@ export const PageSurface: React.FC<{
               }}
               onOpenEquation={() => setActiveModal('equation')}
               onOpenTableEdit={() => setActiveModal('table-edit')}
+              onContextMenu={(e) => {
+                if (!interactive || !onOpenContextMenu) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setActivePageIndex(page.pageIndex);
+                setSelectedBlockId(slice.block.id);
+                setSelectedElementIds([]);
+                setEditingElementId(null);
+                const { editableEl, selectionRange } = captureEditableContext(e.target);
+                onOpenContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  kind: 'flow',
+                  pageIndex: page.pageIndex,
+                  blockId: slice.block.id,
+                  editableEl,
+                  selectionRange,
+                  openerEl: e.currentTarget,
+                });
+              }}
             />
           ))
         )}
@@ -1325,11 +1445,38 @@ export const PageSurface: React.FC<{
                 setEditingZoneTarget(null);
                 setEditingElementId(el.id);
               }}
-              onStartDrag={(e) => startElementDrag(e, el)}
+              onStartDrag={(e, forceMove) => startElementDrag(e, el, forceMove)}
               onStartResize={(e, h) => startResize(e, el, h)}
               onStartRotate={(e) => startRotate(e, el)}
               onDuplicate={() => duplicateSelectedElements()}
               onDelete={() => deleteSelectedElements()}
+              onToggleLock={() =>
+                updateCanvasElement(
+                  el.id,
+                  { locked: !el.locked },
+                  el.locked ? 'Déverrouiller la position' : 'Verrouiller la position'
+                )
+              }
+              onContextMenu={(e) => {
+                if (!interactive || !onOpenContextMenu) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setActivePageIndex(page.pageIndex);
+                if (!selectedElementIds.includes(el.id)) {
+                  toggleElementSelection(el.id, false);
+                }
+                const { editableEl, selectionRange } = captureEditableContext(e.target);
+                onOpenContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  kind: 'element',
+                  pageIndex: page.pageIndex,
+                  elementId: el.id,
+                  editableEl,
+                  selectionRange,
+                  openerEl: e.currentTarget,
+                });
+              }}
               onDoubleClick={(ev) => {
                 if (el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') {
                   const { part, zoneTarget } = detectCalloutEditTarget(ev.target);
@@ -1544,6 +1691,7 @@ const FlowSliceNode: React.FC<{
   onJumpPage: (idx: number) => void;
   onOpenEquation: () => void;
   onOpenTableEdit: () => void;
+  onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
 }> = ({
   slice,
   zoom,
@@ -1573,6 +1721,7 @@ const FlowSliceNode: React.FC<{
   onJumpPage,
   onOpenEquation,
   onOpenTableEdit,
+  onContextMenu,
 }) => {
   const { block } = slice;
   const firstRun = block.runs[0];
@@ -1681,6 +1830,7 @@ const FlowSliceNode: React.FC<{
           e.stopPropagation();
           onSelect();
         }}
+        onContextMenu={onContextMenu}
         style={{
           left: mmToPx(slice.xMm, zoom),
           top: mmToPx(slice.yMm, zoom),
@@ -2077,8 +2227,11 @@ const FlowSliceNode: React.FC<{
     });
     if (parsed.blocks.length === 0) return;
 
-    const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
-    const absOffset = sliceStart + caretInSlice;
+    const selRange = getSelectionCharRange(el);
+    const selStart = selRange?.start ?? slicePlainLen;
+    const selEnd = selRange?.end ?? selStart;
+    const absStart = sliceStart + selStart;
+    const absEnd = sliceStart + selEnd;
 
     if (parsed.blocks.length === 1 && parsed.blocks[0].type === 'paragraph') {
       const pastedRuns = parsed.blocks[0].runs;
@@ -2087,15 +2240,16 @@ const FlowSliceNode: React.FC<{
         pendingCaretRef.current = insertedLen;
         onChangeRuns(pastedRuns);
       } else {
-        const { before, after } = splitRunsAtOffset(block.runs, absOffset);
+        const before = absStart > 0 ? sliceRunsByCharRange(block.runs, 0, absStart) : [];
+        const after = absEnd < fullText.length ? sliceRunsByCharRange(block.runs, absEnd, fullText.length) : [];
         const merged = compactRuns([...before, ...pastedRuns, ...after]);
-        pendingCaretRef.current = caretInSlice + insertedLen;
+        pendingCaretRef.current = selStart + insertedLen;
         onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
       }
       return;
     }
 
-    onPasteBlocksAtCaret(absOffset, parsed.blocks, parsed.chapters);
+    onPasteBlocksAtCaret(absStart, parsed.blocks, parsed.chapters);
   };
 
   return (
@@ -2105,6 +2259,7 @@ const FlowSliceNode: React.FC<{
         e.stopPropagation();
         onSelect();
       }}
+      onContextMenu={onContextMenu}
       style={boxStyle}
       className={`absolute ${styleDef.borderLeftColor ? 'pl-2.5' : ''}`}
     >
@@ -2163,11 +2318,13 @@ const CanvasElementNode: React.FC<{
   editingZoneTarget: { zoneId: string; field: 'label' | 'content' } | null;
   onSelectElement: () => void;
   onEnterZoneEdit: () => void;
-  onStartDrag: (e: React.PointerEvent) => void;
+  onStartDrag: (e: React.PointerEvent, forceMove?: boolean) => void;
   onStartResize: (e: React.PointerEvent, handle: string) => void;
   onStartRotate: (e: React.PointerEvent) => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onToggleLock: () => void;
+  onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   onFinishEdit: () => void;
   onUpdateElement: (patch: Partial<CanvasElement>, label?: string) => void;
@@ -2186,6 +2343,8 @@ const CanvasElementNode: React.FC<{
   onStartRotate,
   onDuplicate,
   onDelete,
+  onToggleLock,
+  onContextMenu,
   onDoubleClick,
   onFinishEdit,
   onUpdateElement,
@@ -2217,8 +2376,11 @@ const CanvasElementNode: React.FC<{
 
   return (
     <div
+      data-bs-canvas-element="true"
+      data-element-id={el.id}
       tabIndex={interactive ? 0 : undefined}
-      onPointerDown={onStartDrag}
+      onPointerDown={(e) => onStartDrag(e, false)}
+      onContextMenu={onContextMenu}
       onKeyDown={(e) => {
         if (!interactive) return;
         if (editing) {
@@ -2665,6 +2827,37 @@ const CanvasElementNode: React.FC<{
         )}
       </div>
 
+      {/* Barre d'actions rapides pour élément verrouillé */}
+      {selected && interactive && el.locked && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`no-print absolute ${
+            el.yMm < 14 ? 'top-1' : '-top-8'
+          } right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
+        >
+          {(el.type === 'text' || el.type === 'shape' || el.type === 'callout' || el.type === 'custom-component') && (
+            <button
+              type="button"
+              onClick={() => onEnterZoneEdit()}
+              title="Modifier le texte (F2)"
+              aria-label="Modifier le texte"
+              className="p-1 rounded hover:bg-slate-700"
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleLock}
+            title="Déverrouiller la position (Ctrl+L)"
+            aria-label="Déverrouiller la position"
+            className="p-1 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/35"
+          >
+            <Unlock className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
       {/* Barre d'actions rapides + Poignées de redimensionnement & rotation */}
       {selected && interactive && !el.locked && (
         <>
@@ -2674,6 +2867,24 @@ const CanvasElementNode: React.FC<{
               el.yMm < 14 ? 'top-1' : '-top-8'
             } right-0 z-50 flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-900/95 text-white text-[10px] shadow-lg border border-slate-700 whitespace-nowrap`}
           >
+            <button
+              type="button"
+              onPointerDown={(e) => onStartDrag(e, true)}
+              title="Déplacer l'élément (glisser)"
+              aria-label="Déplacer l'élément"
+              className="p-1 rounded hover:bg-slate-700 cursor-grab active:cursor-grabbing"
+            >
+              <Move className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleLock}
+              title="Verrouiller la position (Ctrl+L)"
+              aria-label="Verrouiller la position"
+              className="p-1 rounded hover:bg-slate-700"
+            >
+              <Lock className="w-3 h-3" />
+            </button>
             {(el.type === 'callout' || el.type === 'text' || el.type === 'equation') && (
               <>
                 <button
