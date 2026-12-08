@@ -296,20 +296,6 @@ svg.lucide {
   background: linear-gradient(145deg, #212838 0%, #191f2c 100%);
 }
 
-.bs-home-card-rose {
-  background: linear-gradient(145deg, #fff5f6 0%, #fae3e7 100%);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  box-shadow:
-    10px 12px 26px rgba(190, 145, 162, 0.26),
-    -5px -5px 14px rgba(255, 255, 255, 0.84),
-    inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.92),
-    inset -1.5px -1.5px 4px rgba(212, 165, 175, 0.24);
-}
-.dark .bs-home-card-rose {
-  background: linear-gradient(145deg, #2b1f27 0%, #21181e 100%);
-  border-color: rgba(255, 190, 200, 0.14);
-}
-
 .bs-home-card-hover:hover {
   border-color: rgba(255, 255, 255, 0.96);
   transform: translateY(-2px);

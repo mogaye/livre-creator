@@ -181,7 +181,7 @@ const STATUS_META: Record<ProjectStatus, { label: string; textCls: string }> = {
   },
   review: {
     label: 'En révision',
-    textCls: 'text-amber-600 dark:text-amber-300',
+    textCls: 'text-blue-600 dark:text-blue-300',
   },
   ready: {
     label: 'Prêt à imprimer',
@@ -588,11 +588,7 @@ export const Dashboard: React.FC = () => {
         {/* Carte de reprise (Travail non achevé) */}
         {resumeCandidate && (
           <section className="max-w-5xl mx-auto">
-            <div
-              className={`rounded-[22px] p-5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5 ${
-                resumeCandidate.isRecoveredUnsaved ? 'bs-home-card-rose' : 'bs-home-card'
-              }`}
-            >
+            <div className="rounded-[22px] p-5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5 bs-home-card">
               <div className="flex items-center gap-4 sm:gap-5 min-w-0">
                 <div
                   style={{
@@ -617,13 +613,7 @@ export const Dashboard: React.FC = () => {
 
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--bs-muted)]">
-                    <span
-                      className={`font-semibold ${
-                        resumeCandidate.isRecoveredUnsaved
-                          ? 'text-amber-600 dark:text-amber-300'
-                          : 'text-blue-600 dark:text-blue-400'
-                      }`}
-                    >
+                    <span className="font-semibold text-blue-600 dark:text-blue-400">
                       {resumeCandidate.isRecoveredUnsaved ? 'Brouillon récupéré' : 'Travail non achevé'}
                     </span>
                     <span aria-hidden="true">·</span>
