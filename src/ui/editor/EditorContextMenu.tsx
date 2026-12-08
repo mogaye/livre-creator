@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
+  AlignLeft,
   ArrowDown,
   ArrowUp,
   Bookmark,
@@ -14,16 +15,22 @@ import {
   EyeOff,
   FilePlus,
   FilePlus2,
+  FileText,
   Grid,
   Group,
+  Image as ImageIcon,
+  Layers,
   Lock,
   Magnet,
+  Maximize2,
   Move,
+  Paintbrush,
   Palette,
   Ruler,
   Scissors,
   SendToBack,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Star,
   TextSelect,
@@ -35,7 +42,11 @@ import {
 import { createId } from '../../core/model/defaults';
 import { reorderChapters } from '../../core/editorial/editorialTools';
 import { getSelectionCharRange, setSelectionCharRange } from '../../core/editorial/inlineRichText';
-import { useBookStudio } from '../../state/useBookStudio';
+import {
+  useBookStudio,
+  type RightInspectorSection,
+  type RightInspectorTab,
+} from '../../state/useBookStudio';
 
 export interface ContextMenuState {
   x: number;
@@ -68,7 +79,10 @@ interface MenuEntry {
   onSelect: () => void;
 }
 
-type MenuItemOrSeparator = MenuEntry | { type: 'separator'; id: string };
+type MenuItemOrSeparator =
+  | MenuEntry
+  | { type: 'separator'; id: string }
+  | { type: 'heading'; id: string; label: string };
 
 async function readClipboardPlainText(): Promise<string | null> {
   try {
@@ -129,7 +143,7 @@ export const EditorContextMenu: React.FC<{
     detachFlowBlockToCanvas,
     deleteBlock,
     setActiveModal,
-    setRightTab,
+    openInspectorSection,
     updatePreferences,
     showToast,
   } = useBookStudio();
@@ -306,6 +320,32 @@ export const EditorContextMenu: React.FC<{
     if (menu.pageIndex >= nextLen) {
       setActivePageIndex(nextLen - 1);
     }
+  };
+
+  const openElementSection = (elId: string, tab: RightInspectorTab, section: RightInspectorSection) => {
+    setActivePageIndex(menu.pageIndex);
+    setSelectedElementIds([elId]);
+    setSelectedBlockId(null);
+    openInspectorSection(tab, section);
+    onClose();
+  };
+
+  const openFlowSection = (blockId: string, tab: RightInspectorTab, section: RightInspectorSection) => {
+    setActivePageIndex(menu.pageIndex);
+    setSelectedBlockId(blockId);
+    setSelectedElementIds([]);
+    setEditingElementId(null);
+    openInspectorSection(tab, section);
+    onClose();
+  };
+
+  const openPageSection = (tab: RightInspectorTab, section: RightInspectorSection) => {
+    setActivePageIndex(menu.pageIndex);
+    setSelectedElementIds([]);
+    setSelectedBlockId(null);
+    setEditingElementId(null);
+    openInspectorSection(tab, section);
+    onClose();
   };
 
   const items: MenuItemOrSeparator[] = [];
@@ -667,16 +707,84 @@ export const EditorContextMenu: React.FC<{
       });
     }
 
+    const elKindLabelMap: Record<string, string> = {
+      callout: 'Encadré',
+      'custom-component': 'Composant',
+      image: 'Image',
+      icon: 'Icône',
+      shape: 'Forme',
+      text: 'Zone de texte',
+      chart: 'Graphique',
+      table: 'Tableau',
+      equation: 'Équation',
+      barcode: 'Code-barres',
+      drawing: 'Tracé',
+    };
+    const elContentLabelMap: Record<string, string> = {
+      callout: 'Réglages de l’encadré',
+      'custom-component': 'Réglages du composant',
+      image: 'Réglages de l’image (cadre, filtres)',
+      icon: 'Couleurs & style de l’icône',
+      shape: 'Forme, texte & symétrie',
+      text: 'Contenu & mise en page texte',
+      chart: 'Données du graphique',
+      table: 'Réglages du tableau',
+      equation: 'Formule & couleur (KaTeX)',
+      barcode: 'Code-barres ISBN & prix',
+      drawing: 'Couleur & épaisseur du tracé',
+    };
+    const hasElementTypography =
+      el.type === 'callout' ||
+      el.type === 'text' ||
+      el.type === 'shape' ||
+      el.type === 'custom-component' ||
+      el.type === 'table' ||
+      el.type === 'chart';
+
+    items.push(
+      { type: 'separator', id: 'sep-el-inspector' },
+      { type: 'heading', id: 'hd-el-inspector', label: `Réglages sur le côté · ${elKindLabelMap[el.type] ?? 'Élément'}` },
+      {
+        id: 'el-sec-content',
+        label: elContentLabelMap[el.type] ?? 'Réglages spécifiques',
+        icon: el.type === 'image' ? <ImageIcon className="w-3.5 h-3.5" /> : el.type === 'icon' ? <Sparkles className="w-3.5 h-3.5" /> : <SlidersHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'properties', 'content'),
+      },
+      {
+        id: 'el-sec-appearance',
+        label: el.type === 'icon' ? 'Fond & bordure du cadre' : 'Couleurs, fond & contour',
+        icon: <Palette className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'properties', 'appearance'),
+      }
+    );
+
+    if (hasElementTypography) {
+      items.push({
+        id: 'el-sec-typo',
+        label: 'Police & Typographie',
+        icon: <Type className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'typography', 'typography'),
+      });
+    }
+
     items.push(
       {
-        id: 'el-props',
-        label: 'Propriétés détaillées',
-        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
-        onSelect: () => {
-          setRightTab('properties');
-          updatePreferences({ rightPanelOpen: true });
-          onClose();
-        },
+        id: 'el-sec-geometry',
+        label: 'Dimensions, position & opacité',
+        icon: <Maximize2 className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'properties', 'geometry'),
+      },
+      {
+        id: 'el-sec-alignment',
+        label: 'Alignement & plan',
+        icon: <AlignCenterHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'properties', 'alignment'),
+      },
+      {
+        id: 'el-sec-layers',
+        label: 'Calques de la page',
+        icon: <Layers className="w-3.5 h-3.5" />,
+        onSelect: () => openElementSection(el.id, 'layers', 'layers'),
       },
       { type: 'separator', id: 'sep-del' },
       {
@@ -863,6 +971,32 @@ export const EditorContextMenu: React.FC<{
           togglePageMetaFlag(menu.pageIndex, 'hideFooter');
           onClose();
         },
+      },
+      { type: 'separator', id: 'sep-pg-inspector' },
+      { type: 'heading', id: 'hd-pg-inspector', label: `Réglages sur le côté · Page ${menu.pageIndex + 1}` },
+      {
+        id: 'pg-sec-format',
+        label: 'Format & orientation de page',
+        icon: <FileText className="w-3.5 h-3.5" />,
+        onSelect: () => openPageSection('properties', 'page-format'),
+      },
+      {
+        id: 'pg-sec-margins',
+        label: 'Marges & repères',
+        icon: <Ruler className="w-3.5 h-3.5" />,
+        onSelect: () => openPageSection('properties', 'page-margins'),
+      },
+      {
+        id: 'pg-sec-bg',
+        label: 'Couleur, en-tête & pied de page',
+        icon: <Palette className="w-3.5 h-3.5" />,
+        onSelect: () => openPageSection('properties', 'page-background'),
+      },
+      {
+        id: 'pg-sec-layers',
+        label: 'Calques de la page',
+        icon: <Layers className="w-3.5 h-3.5" />,
+        onSelect: () => openPageSection('layers', 'layers'),
       },
       { type: 'separator', id: 'sep-pg-del' },
       {
@@ -1280,19 +1414,151 @@ export const EditorContextMenu: React.FC<{
       );
     }
 
-    items.push(
-      { type: 'separator', id: 'sep-page-props' },
-      {
-        id: 'sheet-props',
-        label: 'Propriétés de la page',
-        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
-        onSelect: () => {
-          setRightTab('properties');
-          updatePreferences({ rightPanelOpen: true });
-          onClose();
-        },
+    items.push({ type: 'separator', id: 'sep-page-props' });
+
+    if (menu.kind === 'flow' && flowBlock) {
+      const flowLabelMap: Record<string, string> = {
+        paragraph: 'Paragraphe',
+        heading: 'Titre',
+        'list-item': 'Liste',
+        callout: 'Encadré',
+        table: 'Tableau',
+        equation: 'Équation',
+        'image-inline': 'Image',
+        toc: 'Sommaire',
+        bibliography: 'Bibliographie',
+        glossary: 'Glossaire',
+        index: 'Index',
+        'page-break': 'Saut de page',
+        'column-break': 'Saut de colonne',
+        'section-break': 'Saut de section',
+      };
+      items.push({
+        type: 'heading',
+        id: 'hd-flow-inspector',
+        label: `Réglages sur le côté · ${flowLabelMap[flowBlock.type] ?? 'Bloc'}`,
+      });
+
+      if (flowBlock.type === 'callout') {
+        items.push({
+          id: 'flow-sec-content',
+          label: 'Réglages de l’encadré',
+          icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+          onSelect: () => openFlowSection(flowBlock.id, 'properties', 'content'),
+        });
+      } else if (flowBlock.type === 'image-inline') {
+        items.push({
+          id: 'flow-sec-content',
+          label: 'Réglages de l’image',
+          icon: <ImageIcon className="w-3.5 h-3.5" />,
+          onSelect: () => openFlowSection(flowBlock.id, 'properties', 'content'),
+        });
+      } else if (flowBlock.type === 'toc') {
+        items.push({
+          id: 'flow-sec-content',
+          label: 'Réglages du sommaire',
+          icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+          onSelect: () => openFlowSection(flowBlock.id, 'properties', 'content'),
+        });
       }
-    );
+
+      if (!isBreakBlock && flowBlock.type !== 'image-inline') {
+        items.push(
+          {
+            id: 'flow-sec-typo',
+            label: 'Police & Typographie',
+            icon: <Type className="w-3.5 h-3.5" />,
+            onSelect: () => openFlowSection(flowBlock.id, 'typography', 'typography'),
+          },
+          {
+            id: 'flow-sec-styles',
+            label: 'Styles & Palette du livre',
+            icon: <Paintbrush className="w-3.5 h-3.5" />,
+            onSelect: () => openFlowSection(flowBlock.id, 'styles', 'styles'),
+          }
+        );
+      }
+
+      if (!isBreakBlock) {
+        items.push({
+          id: 'flow-sec-spacing',
+          label: 'Espacements & Retraits',
+          icon: <AlignLeft className="w-3.5 h-3.5" />,
+          onSelect: () => openFlowSection(flowBlock.id, 'properties', 'spacing'),
+        });
+      } else {
+        items.push(
+          {
+            id: 'flow-sec-page-fmt',
+            label: 'Format & orientation de page',
+            icon: <FileText className="w-3.5 h-3.5" />,
+            onSelect: () => openPageSection('properties', 'page-format'),
+          },
+          {
+            id: 'flow-sec-page-margins',
+            label: 'Marges & repères',
+            icon: <Ruler className="w-3.5 h-3.5" />,
+            onSelect: () => openPageSection('properties', 'page-margins'),
+          }
+        );
+      }
+    } else {
+      items.push(
+        {
+          type: 'heading',
+          id: 'hd-sheet-inspector',
+          label: `Réglages sur le côté · Page ${menu.pageIndex + 1}`,
+        },
+        {
+          id: 'sheet-sec-format',
+          label: 'Format & orientation de page',
+          icon: <FileText className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('properties', 'page-format'),
+        },
+        {
+          id: 'sheet-sec-margins',
+          label: 'Marges & repères',
+          icon: <Ruler className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('properties', 'page-margins'),
+        },
+        {
+          id: 'sheet-sec-bg',
+          label: 'Couleur, en-tête & pied de page',
+          icon: <Palette className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('properties', 'page-background'),
+        },
+        {
+          id: 'sheet-sec-typo',
+          label: 'Police & Typographie du livre',
+          icon: <Type className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('typography', 'typography'),
+        },
+        {
+          id: 'sheet-sec-pairings',
+          label: 'Duos de polices (Titre + Corps)',
+          icon: <Sparkles className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('typography', 'font-pairings'),
+        },
+        {
+          id: 'sheet-sec-palette',
+          label: 'Palette de couleurs du livre',
+          icon: <Palette className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('styles', 'palette'),
+        },
+        {
+          id: 'sheet-sec-styles',
+          label: 'Styles du livre',
+          icon: <Paintbrush className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('styles', 'styles'),
+        },
+        {
+          id: 'sheet-sec-layers',
+          label: 'Calques de la page',
+          icon: <Layers className="w-3.5 h-3.5" />,
+          onSelect: () => openPageSection('layers', 'layers'),
+        }
+      );
+    }
   }
 
   const actionableItems = items.filter((it): it is MenuEntry => !('type' in it));
@@ -1352,6 +1618,16 @@ export const EditorContextMenu: React.FC<{
     >
       {items.map((item) => {
         if ('type' in item) {
+          if (item.type === 'heading') {
+            return (
+              <div
+                key={item.id}
+                className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--bs-muted)]"
+              >
+                {item.label}
+              </div>
+            );
+          }
           return <div key={item.id} role="separator" className="my-1 border-t border-[var(--bs-border)]" />;
         }
         const entryIdx = actionableItems.findIndex((a) => a.id === item.id);

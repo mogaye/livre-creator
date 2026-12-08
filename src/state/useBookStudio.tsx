@@ -97,6 +97,22 @@ export type LeftSidebarTab =
 
 export type RightInspectorTab = 'properties' | 'typography' | 'styles' | 'layers';
 
+export type RightInspectorSection =
+  | 'all'
+  | 'geometry'
+  | 'alignment'
+  | 'appearance'
+  | 'content'
+  | 'typography'
+  | 'font-pairings'
+  | 'spacing'
+  | 'palette'
+  | 'styles'
+  | 'layers'
+  | 'page-format'
+  | 'page-margins'
+  | 'page-background';
+
 export type ActiveTool =
   | 'select'
   | 'text'
@@ -177,6 +193,9 @@ interface BookStudioContextValue {
   setLeftTab: (t: LeftSidebarTab) => void;
   rightTab: RightInspectorTab;
   setRightTab: (t: RightInspectorTab) => void;
+  rightSection: RightInspectorSection;
+  setRightSection: (s: RightInspectorSection) => void;
+  openInspectorSection: (tab: RightInspectorTab, section: RightInspectorSection) => void;
   activeTool: ActiveTool;
   setActiveTool: (t: ActiveTool) => void;
   drawColor: string;
@@ -290,7 +309,8 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [leftDockMode, setLeftDockMode] = useState<'tools' | 'nav'>('nav');
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('thumbnails');
   const bookProfile = useMemo(() => getBookTypeProfile(doc.category), [doc.category]);
-  const [rightTab, setRightTab] = useState<RightInspectorTab>('properties');
+  const [rightTab, setRightTabState] = useState<RightInspectorTab>('properties');
+  const [rightSection, setRightSection] = useState<RightInspectorSection>('all');
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [drawColor, setDrawColor] = useState('#1E3A5F');
   const [drawWidthPt, setDrawWidthPt] = useState(2.2);
@@ -310,6 +330,20 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setEditingWorkshopComponentId(componentId ?? null);
     setActiveModal('editorial-workshop');
   }, []);
+
+  const setRightTab = useCallback((tab: RightInspectorTab) => {
+    setRightTabState(tab);
+    setRightSection('all');
+  }, []);
+
+  const openInspectorSection = useCallback(
+    (tab: RightInspectorTab, section: RightInspectorSection) => {
+      setRightTabState(tab);
+      setRightSection(section);
+      setPreferences((prev) => ({ ...prev, rightPanelOpen: true }));
+    },
+    []
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -2339,6 +2373,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setLeftTab,
         rightTab,
         setRightTab,
+        rightSection,
+        setRightSection,
+        openInspectorSection,
         activeTool,
         setActiveTool,
         drawColor,

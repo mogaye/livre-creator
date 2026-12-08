@@ -2844,4 +2844,156 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 30000);
+
+  it('exposes target-aware settings on right-click and renders only the selected function in RightInspector', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    );
+    expect(model1Btn).toBeDefined();
+    await act(async () => {
+      model1Btn!.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    const textNode = sheet.querySelector<HTMLElement>('[data-bs-canvas-element="true"]')!;
+    expect(textNode).not.toBeNull();
+
+    // 1) Clic droit sur une forme -> affiche ses réglages dédiés, et choisir "Couleurs, fond & contour" n'affiche QUE cette section sur le côté
+    await act(async () => {
+      textNode.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 160 }));
+    });
+    await flush();
+
+    const textMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]')!;
+    expect(textMenu).not.toBeNull();
+    expect(textMenu.textContent).toContain('Forme, texte & symétrie');
+    expect(textMenu.textContent).toContain('Couleurs, fond & contour');
+    expect(textMenu.textContent).toContain('Police & Typographie');
+    expect(textMenu.textContent).toContain('Dimensions, position & opacité');
+
+    const appearanceBtn = Array.from(textMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('Couleurs, fond & contour')
+    );
+    expect(appearanceBtn).toBeDefined();
+    await act(async () => {
+      appearanceBtn!.click();
+    });
+    await flush();
+
+    const asides = Array.from(container.querySelectorAll('aside'));
+    const rightInspector = asides[asides.length - 1];
+    expect(rightInspector.querySelector('[data-testid="bs-inspector-title"]')?.textContent).toContain('Couleurs, Fond & Contour');
+    expect(rightInspector.textContent).toContain('Apparence, Fond & Contour');
+    expect(rightInspector.textContent).not.toContain('Dimensions & Position (mm)');
+    expect(rightInspector.textContent).not.toContain('Propriétés de la forme');
+    expect(rightInspector.textContent).toContain('Tout afficher');
+
+    // 2) Clic droit -> "Police & Typographie" n'affiche QUE la typographie (Google Fonts + style du texte) sans Duos
+    await act(async () => {
+      textNode.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 160 }));
+    });
+    await flush();
+    const textMenu2 = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]')!;
+    const typoBtn = Array.from(textMenu2.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('Police & Typographie')
+    );
+    expect(typoBtn).toBeDefined();
+    await act(async () => {
+      typoBtn!.click();
+    });
+    await flush();
+
+    expect(rightInspector.querySelector('[data-testid="bs-inspector-title"]')?.textContent).toContain('Police & Typographie');
+    expect(rightInspector.querySelector('[aria-label="Sélecteur typographique Google Fonts"]')).not.toBeNull();
+    expect(rightInspector.textContent).toContain('Style du texte');
+    expect(rightInspector.textContent).not.toContain('Duos (Titre + Corps)');
+
+    // 3) Insérer une icône -> clic droit dessus ne propose PAS "Police & Typographie", et "Couleurs & style de l’icône" n'affiche que l'icône
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    );
+    await act(async () => {
+      insertionTab!.click();
+    });
+    await flush();
+    const iconSearch = container.querySelector<HTMLInputElement>('input[aria-label="Rechercher une icône"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(iconSearch, 'crayon');
+      iconSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const pencilBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Insérer l\'icône Pencil"]')!;
+    await act(async () => {
+      pencilBtn.click();
+    });
+    await flush();
+
+    const iconNode = sheet.querySelector('svg.lucide-pencil')?.closest('[data-bs-canvas-element="true"]') as HTMLElement;
+    expect(iconNode).not.toBeNull();
+    await act(async () => {
+      iconNode.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 140 }));
+    });
+    await flush();
+
+    const iconMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]')!;
+    expect(iconMenu.textContent).toContain('Couleurs & style de l’icône');
+    expect(iconMenu.textContent).not.toContain('Police & Typographie');
+    const iconStyleItem = Array.from(iconMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('Couleurs & style de l’icône')
+    )!;
+    await act(async () => {
+      iconStyleItem.click();
+    });
+    await flush();
+
+    expect(rightInspector.textContent).toContain('Icône vectorielle');
+    expect(rightInspector.textContent).not.toContain('Dimensions & Position (mm)');
+    expect(rightInspector.textContent).not.toContain('Apparence, Fond & Contour');
+
+    // 4) Clic droit sur la feuille -> "Format & orientation de page" n'affiche QUE le format sans marges ni arrière-plan
+    await act(async () => {
+      sheet.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 80 }));
+    });
+    await flush();
+    const sheetMenu = document.body.querySelector<HTMLElement>('[data-testid="bs-context-menu"]')!;
+    const fmtItem = Array.from(sheetMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('Format & orientation de page')
+    );
+    expect(fmtItem).toBeDefined();
+    await act(async () => {
+      fmtItem!.click();
+    });
+    await flush();
+
+    expect(rightInspector.querySelector('select[aria-label="Format de la page active"]')).not.toBeNull();
+    expect(rightInspector.textContent).not.toContain('Afficher les repères de marges');
+    expect(rightInspector.textContent).not.toContain('Arrière-plan de cette page');
+
+    // 5) "Tout afficher" restaure les onglets complets
+    const showAllBtn = Array.from(rightInspector.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tout afficher')
+    )!;
+    await act(async () => {
+      showAllBtn.click();
+    });
+    await flush();
+    expect(rightInspector.textContent).toContain('Afficher les repères de marges');
+    expect(rightInspector.querySelector('button[title="Styles"]')).not.toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });

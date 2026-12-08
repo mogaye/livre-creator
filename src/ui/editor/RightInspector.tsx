@@ -63,7 +63,7 @@ import {
   resolveActiveTextTarget,
 } from '../../core/editorial/formatting';
 import { findFontOptionByFamily, FONT_PAIRINGS } from '../../core/themes/themes';
-import { useBookStudio } from '../../state/useBookStudio';
+import { useBookStudio, type RightInspectorSection } from '../../state/useBookStudio';
 import { FontSelect } from '../components/FontSelect';
 import { GoogleFontBrowser } from '../components/GoogleFontBrowser';
 import {
@@ -153,6 +153,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
     setSelectedElementIds,
     rightTab,
     setRightTab,
+    rightSection,
+    setRightSection,
     preferences,
     updatePreferences,
     setZoom,
@@ -191,6 +193,79 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
   const selectedElement = doc.elements.find((e) => e.id === selectedElementIds[0]);
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId);
   const pageLayers = (activePage?.elements ?? []).slice().sort((a, b) => b.zIndex - a.zIndex);
+
+  const hasBlockContentPanel = Boolean(
+    selectedBlock &&
+      ['toc', 'bibliography', 'glossary', 'index', 'callout', 'image-inline', 'equation', 'table'].includes(
+        selectedBlock.type
+      )
+  );
+
+  const effectiveSection: RightInspectorSection = (() => {
+    if (rightSection === 'all') return 'all';
+    if (selectedElement) {
+      if (['page-format', 'page-margins', 'page-background', 'spacing'].includes(rightSection)) {
+        return 'all';
+      }
+      return rightSection;
+    }
+    if (selectedBlock) {
+      if (
+        ['geometry', 'alignment', 'appearance', 'page-format', 'page-margins', 'page-background'].includes(rightSection)
+      ) {
+        return 'all';
+      }
+      if (rightSection === 'content' && !hasBlockContentPanel) {
+        return 'all';
+      }
+      return rightSection;
+    }
+    if (['geometry', 'alignment', 'appearance', 'content', 'spacing'].includes(rightSection)) {
+      return 'all';
+    }
+    return rightSection;
+  })();
+
+  const showAll = effectiveSection === 'all';
+
+  const focusedSectionTitle = (() => {
+    const contentLabel = selectedElement
+      ? ({
+          callout: 'Réglages de l’encadré',
+          'custom-component': 'Réglages du composant',
+          image: 'Réglages de l’image',
+          icon: 'Icône & couleurs',
+          shape: 'Forme & symétrie',
+          text: 'Zone de texte',
+          chart: 'Données du graphique',
+          table: 'Réglages du tableau',
+          equation: 'Équation KaTeX',
+          barcode: 'Code-barres ISBN',
+          drawing: 'Tracé',
+        }[selectedElement.type] ?? 'Réglages')
+      : selectedBlock?.type === 'toc'
+      ? 'Sommaire'
+      : selectedBlock?.type === 'image-inline'
+      ? 'Image dans le flux'
+      : 'Réglages';
+
+    const map: Record<Exclude<RightInspectorSection, 'all'>, string> = {
+      geometry: 'Dimensions & Position',
+      alignment: 'Alignement & Plan',
+      appearance: selectedElement?.type === 'icon' ? 'Fond & Bordure du cadre' : 'Couleurs, Fond & Contour',
+      content: contentLabel,
+      typography: 'Police & Typographie',
+      'font-pairings': 'Duos (Titre + Corps)',
+      spacing: 'Espacements & Retraits',
+      palette: 'Palette du livre',
+      styles: 'Styles du livre',
+      layers: 'Calques de la page',
+      'page-format': 'Format & Orientation',
+      'page-margins': 'Marges & Repères',
+      'page-background': 'Fond, En-tête & Pied',
+    };
+    return effectiveSection === 'all' ? 'Inspecteur' : map[effectiveSection];
+  })();
 
   const textTarget = resolveActiveTextTarget(doc, selectedElementIds, selectedBlockId);
   const fmt = getFormattingSnapshot(doc, textTarget);
@@ -276,7 +351,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
       className="no-print max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:shadow-2xl border-l bs-edit-panel flex flex-col shrink-0 select-none overflow-hidden"
     >
       {/* En-tête compact + bouton Replier */}
-      <div className="h-9 px-3 border-b bs-edit-bar flex items-center justify-between shrink-0">
+      <div className="h-9 px-3 border-b bs-edit-bar flex items-center justify-between gap-2 shrink-0">
         {onCollapse && (
           <button
             onClick={onCollapse}
@@ -287,33 +362,49 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         )}
-        <span className="text-[11px] font-semibold text-[var(--bs-text)]">Inspecteur</span>
+        <span
+          data-testid="bs-inspector-title"
+          className="text-[11px] font-semibold text-[var(--bs-text)] truncate flex-1"
+        >
+          {focusedSectionTitle}
+        </span>
+        {!showAll && (
+          <button
+            type="button"
+            onClick={() => setRightSection('all')}
+            className="px-2 py-0.5 rounded-[6px] bs-edit-btn text-[10px] font-semibold text-blue-600 hover:border-blue-500 transition shrink-0"
+          >
+            Tout afficher
+          </button>
+        )}
       </div>
 
-      {/* Onglets inspecteur sans chevauchement ni troncature */}
-      <div className="p-1.5 border-b border-[var(--bs-border)] shrink-0">
-        <div className="flex items-center gap-1 p-1 rounded-[7px] bs-edit-inset">
-          {RIGHT_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = rightTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setRightTab(tab.id)}
-                title={tab.label}
-                className={`flex-auto min-w-0 py-1.5 px-1.5 rounded-[5px] text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap overflow-hidden transition ${
-                  active
-                    ? 'bs-edit-primary font-semibold'
-                    : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
+      {/* Onglets inspecteur visibles en mode complet */}
+      {showAll && (
+        <div className="p-1.5 border-b border-[var(--bs-border)] shrink-0">
+          <div className="flex items-center gap-1 p-1 rounded-[7px] bs-edit-inset">
+            {RIGHT_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = rightTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setRightTab(tab.id)}
+                  title={tab.label}
+                  className={`flex-auto min-w-0 py-1.5 px-1.5 rounded-[5px] text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap overflow-hidden transition ${
+                    active
+                      ? 'bs-edit-primary font-semibold'
+                      : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
         {/* 1. ONGLET PROPRIÉTÉS CONTEXTUELLES */}
@@ -354,6 +445,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 </div>
 
                 {/* Géométrie mm */}
+                {(showAll || effectiveSection === 'geometry') && (
                 <div>
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Dimensions & Position (mm)</div>
                   <div className="grid grid-cols-2 gap-2">
@@ -434,8 +526,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Alignement & Ordre */}
+                {(showAll || effectiveSection === 'alignment') && (
                 <div>
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Alignement &amp; Plan</div>
                   <div className="grid grid-cols-5 gap-1">
@@ -456,8 +550,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Apparence : couleurs, transparence du fond, bordure, ombre */}
+                {(showAll || effectiveSection === 'appearance') && (
                 <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence, Fond &amp; Contour</div>
 
@@ -695,7 +791,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     Ombre portée éditoriale
                   </label>
                 </div>
+                )}
 
+                {(showAll || effectiveSection === 'content') && (
+                <>
                 {/* Propriétés spécifiques IMAGE */}
                 {selectedElement.type === 'image' && selectedElement.imageData && (
                   <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
@@ -1931,7 +2030,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </div>
                   </div>
                 )}
+                </>
+                )}
 
+                {showAll && (
                 <button
                   onClick={() =>
                     void saveToPersonalLibrary({
@@ -1946,6 +2048,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-blue-600" /> Enregistrer dans ma bibliothèque
                 </button>
+                )}
               </div>
             ) : selectedBlock ? (
               <div className="space-y-3">
@@ -1981,7 +2084,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </div>
                 </div>
 
-                {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
+                {showAll && !['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
                   selectedBlock.type
                 ) && (
                   <button
@@ -2006,6 +2109,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </button>
                 )}
 
+                {(showAll || effectiveSection === 'content') && (
+                <>
                 {selectedBlock.type === 'toc' && (
                   <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
                     <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Sommaire automatique</div>
@@ -2330,7 +2435,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     Éditer la formule (LaTeX)
                   </button>
                 )}
+                </>
+                )}
 
+                {(showAll || effectiveSection === 'styles') && (
                 <label className="block">
                   <span className="text-[11px] text-[var(--bs-muted)]">Style appliqué</span>
                   <select
@@ -2348,8 +2456,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     ))}
                   </select>
                 </label>
+                )}
 
-                {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
+                {showAll && !['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
                   selectedBlock.type
                 ) && (
                   <div className="space-y-1.5 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
@@ -2380,6 +2489,9 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     )}
                   </div>
                 )}
+
+                {(showAll || effectiveSection === 'spacing') && (
+                <>
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
@@ -2453,8 +2565,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   />
                   Conserver les lignes ensemble
                 </label>
+                </>
+                )}
 
-                {selectedBlock.type === 'table' && (
+                {(showAll || effectiveSection === 'content') && selectedBlock.type === 'table' && (
                   <button
                     onClick={() => setActiveModal('table-edit')}
                     className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
@@ -2473,6 +2587,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </div>
                 </div>
 
+                {(showAll || effectiveSection === 'page-format') && (
                 <div className="space-y-2 border-b border-[var(--bs-border)] pb-2.5">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-semibold text-[var(--bs-muted)]">Format de page</span>
@@ -2600,7 +2715,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </button>
                   </div>
                 </div>
+                )}
 
+                {(showAll || effectiveSection === 'page-margins') && (
+                <>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
@@ -2647,7 +2765,11 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   />
                   Afficher les repères de marges
                 </label>
+                </>
+                )}
 
+                {(showAll || effectiveSection === 'page-background') && (
+                <>
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span>Arrière-plan de cette page</span>
                   <div className="flex items-center gap-1.5">
@@ -2707,7 +2829,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   />
                   Masquer en-tête &amp; pied sur cette page
                 </label>
+                </>
+                )}
 
+                {showAll && (
                 <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">
@@ -2752,6 +2877,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <Type className="w-3.5 h-3.5" /> Parcourir &amp; prévisualiser les polices
                   </button>
                 </div>
+                )}
               </div>
             )}
           </>
@@ -2760,69 +2886,155 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
         {/* 2. ONGLET TYPOGRAPHIE (GOOGLE FONTS INDEX.HTML) */}
         {rightTab === 'typography' && (
           <div className="space-y-3" aria-label="Sélecteur typographique Google Fonts">
-            <div className="border-b border-[var(--bs-border)] pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
-                  Typographie · Google Fonts
-                </span>
-                <span className="text-[10px] font-medium text-blue-600">index.html</span>
-              </div>
-              <p className="text-[10.5px] text-[var(--bs-muted)] mt-0.5">
-                Survolez une police pour la prévisualiser en direct, puis cliquez pour l’appliquer.
-              </p>
-            </div>
+            {(showAll || effectiveSection === 'typography') && (
+              <>
+                <div className="border-b border-[var(--bs-border)] pb-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                      Typographie · Google Fonts
+                    </span>
+                    <span className="text-[10px] font-medium text-blue-600">index.html</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--bs-muted)] mt-0.5">
+                    Survolez une police pour la prévisualiser en direct, puis cliquez pour l’appliquer.
+                  </p>
+                </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[10.5px] font-semibold text-[var(--bs-muted)]">Appliquer sur :</div>
-              <div className="grid grid-cols-3 gap-1">
-                {hasSelectionTextTarget && (
-                  <button
-                    type="button"
-                    onClick={() => setTypoTargetMode('auto')}
-                    className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
-                      effectiveTypoScope === 'selection'
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
-                    }`}
-                  >
-                    Sélection
-                  </button>
+                {!showAll && selectedElement && (selectedElement.type === 'text' || selectedElement.type === 'callout' || selectedElement.type === 'shape') && (
+                  <div className="p-2 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
+                    <div className="text-[10.5px] font-bold uppercase text-[var(--bs-muted)]">
+                      Style du texte · {selectedElement.layerName}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span>Taille (pt)</span>
+                        <input
+                          type="number"
+                          min={7}
+                          max={72}
+                          value={
+                            selectedElement.type === 'callout'
+                              ? selectedElement.calloutData?.fontSizePt ?? 10
+                              : selectedElement.type === 'text'
+                              ? selectedElement.textData?.runs[0]?.fontSizePt ?? 11
+                              : selectedElement.shapeData?.labelRuns?.[0]?.fontSizePt ?? 11
+                          }
+                          onChange={(e) => {
+                            const pt = Math.max(7, Number(e.target.value) || 11);
+                            if (selectedElement.type === 'callout' && selectedElement.calloutData) {
+                              updateCanvasElement(
+                                selectedElement.id,
+                                { calloutData: { ...selectedElement.calloutData, fontSizePt: pt } },
+                                'Taille texte encadré'
+                              );
+                            } else {
+                              const patch = applyRunPatchToElement(selectedElement, { fontSizePt: pt });
+                              if (patch) updateCanvasElement(selectedElement.id, patch, 'Taille texte');
+                            }
+                          }}
+                          className="w-11 text-right bg-transparent outline-none font-semibold"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span>Couleur</span>
+                        <input
+                          type="color"
+                          value={fmt.color || '#1E293B'}
+                          onChange={(e) => {
+                            const patch = applyRunPatchToElement(selectedElement, { color: e.target.value });
+                            if (patch) updateCanvasElement(selectedElement.id, patch, 'Couleur texte');
+                          }}
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          ['bold', 'G', 'font-bold', 'Gras'],
+                          ['italic', 'I', 'italic', 'Italique'],
+                          ['underline', 'S', 'underline', 'Souligné'],
+                          ['strike', 'B', 'line-through', 'Barré'],
+                        ] as const
+                      ).map(([prop, lbl, cls, title]) => {
+                        const active = Boolean(fmt[prop]);
+                        return (
+                          <button
+                            key={prop}
+                            type="button"
+                            title={title}
+                            onClick={() => {
+                              const patch = applyRunPatchToElement(selectedElement, { [prop]: !active });
+                              if (patch) updateCanvasElement(selectedElement.id, patch, title);
+                            }}
+                            className={`py-1 rounded border text-[11px] ${cls} ${
+                              active
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setTypoTargetMode('body')}
-                  className={`${hasSelectionTextTarget ? '' : 'col-span-2 '}py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
-                    effectiveTypoScope === 'body'
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
-                  }`}
-                >
-                  Corps du livre
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTypoTargetMode('headings')}
-                  className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
-                    effectiveTypoScope === 'headings'
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
-                  }`}
-                >
-                  Titres
-                </button>
-              </div>
-              <div className="flex items-center justify-between px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 text-[10.5px]">
-                <span className="text-[var(--bs-muted)]">Police active :</span>
-                <span style={{ fontFamily: activeTypoFont }} className="font-semibold truncate max-w-[145px]">
-                  {activeTypoFontName}
-                </span>
-              </div>
-            </div>
 
-            <GoogleFontBrowser value={activeTypoFont} onSelect={applyTypographyFont} />
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-semibold text-[var(--bs-muted)]">Appliquer sur :</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {hasSelectionTextTarget && (
+                      <button
+                        type="button"
+                        onClick={() => setTypoTargetMode('auto')}
+                        className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                          effectiveTypoScope === 'selection'
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                        }`}
+                      >
+                        Sélection
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTypoTargetMode('body')}
+                      className={`${hasSelectionTextTarget ? '' : 'col-span-2 '}py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                        effectiveTypoScope === 'body'
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                      }`}
+                    >
+                      Corps du livre
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTypoTargetMode('headings')}
+                      className={`py-1 px-1.5 rounded-lg border text-[10.5px] font-semibold transition ${
+                        effectiveTypoScope === 'headings'
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
+                      }`}
+                    >
+                      Titres
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 text-[10.5px]">
+                    <span className="text-[var(--bs-muted)]">Police active :</span>
+                    <span style={{ fontFamily: activeTypoFont }} className="font-semibold truncate max-w-[145px]">
+                      {activeTypoFontName}
+                    </span>
+                  </div>
+                </div>
+
+                <GoogleFontBrowser value={activeTypoFont} onSelect={applyTypographyFont} />
+              </>
+            )}
 
             {/* Duos éditoriaux (Titre + Corps) */}
-            <div className="pt-2 border-t border-[var(--bs-border)] space-y-1.5">
+            {(showAll || effectiveSection === 'font-pairings') && (
+            <div className={`${showAll ? 'pt-2 border-t border-[var(--bs-border)] ' : ''}space-y-1.5`}>
               <div className="text-[10.5px] font-bold uppercase text-[var(--bs-muted)]">
                 Duos (Titre + Corps)
               </div>
@@ -2859,6 +3071,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 ))}
               </div>
             </div>
+            )}
           </div>
         )}
 
@@ -2866,7 +3079,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
         {rightTab === 'styles' && (
           <div className="space-y-3">
             {/* Palette globale du livre */}
-            {(() => {
+            {(showAll || effectiveSection === 'palette' || (effectiveSection === 'styles' && Boolean(selectedBlock))) && (() => {
               const pal = doc.bookPalette ?? paletteFromTheme(doc.themeId);
               return (
                 <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
@@ -2917,6 +3130,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 </div>
               );
             })()}
+            {(showAll || effectiveSection === 'styles') && (
+            <>
             <div className="flex items-center justify-between">
               <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Styles du livre</span>
               <button
@@ -3079,6 +3294,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </label>
                 </div>
               </div>
+            )}
+            </>
             )}
           </div>
         )}
