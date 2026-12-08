@@ -3,6 +3,7 @@ import type { BookDocument } from '../model/types';
 import { getPlainTextFromRuns, paginateDocument } from '../layout/paginator';
 import { CALLOUT_PRESETS } from '../model/defaults';
 import { computeListMarkersMap } from '../editorial/editorialTools';
+import { shouldRenderCalloutPrimaryBody } from '../editorial/editorialZones';
 import { getThemeById } from '../themes/themes';
 import { renderIconSvgMarkup } from '../editorial/iconSvgExtractor';
 
@@ -59,20 +60,47 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
     for (const slice of page.flowSlices) {
       if (slice.block.type === 'callout' && slice.block.callout) {
         const preset = CALLOUT_PRESETS[slice.block.callout.variant] ?? CALLOUT_PRESETS.retenir;
-        const bodyTxt = slice.lines?.map((l) => l.text).join('\n') || getPlainTextFromRuns(slice.block.runs);
-        const zonesTxt = (slice.block.callout.zones ?? [])
-          .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
-          .filter(Boolean)
-          .join('\n');
-        const fullTxt = [slice.block.callout.title || preset.label, bodyTxt, zonesTxt].filter(Boolean).join('\n');
-        slide.addText(fullTxt, {
+        const zones = slice.block.callout.zones ?? [];
+        const showBody = shouldRenderCalloutPrimaryBody(slice.block.callout.layoutVariant, zones);
+        const bodyTxt = showBody
+          ? slice.lines?.map((l) => l.text).join('\n') || getPlainTextFromRuns(slice.block.runs)
+          : '';
+        const accentHex = (
+          slice.block.callout.styleOverrides?.primaryColor ||
+          slice.block.callout.color ||
+          preset.defaultColor
+        ).replace('#', '');
+        const fillHex = (slice.block.callout.styleOverrides?.bgColor || preset.bgTint).replace('#', '');
+        const textRuns: PptxGenJS.TextProps[] = [
+          { text: `${slice.block.callout.title || preset.label}\n`, options: { bold: true, color: accentHex, fontSize: 11 } },
+        ];
+        if (bodyTxt.trim()) {
+          textRuns.push({ text: `${bodyTxt}\n`, options: { color: theme.palette.text.replace('#', ''), fontSize: 10 } });
+        }
+        zones.forEach((z, idx) => {
+          const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+          const numPrefix = slice.block.callout!.layoutVariant === 'checklist' ? '☐ ' : `${idx + 1}. `;
+          textRuns.push({
+            text: numPrefix + (cleanLbl ? `${cleanLbl} : ` : ''),
+            options: { bold: true, color: accentHex, fontSize: 9.5 },
+          });
+          textRuns.push({
+            text: `${z.content}${idx < zones.length - 1 ? '\n' : ''}`,
+            options: { color: theme.palette.text.replace('#', ''), fontSize: 9.5 },
+          });
+        });
+        const footerTxt = [slice.block.callout.referenceText, slice.block.callout.footerNote].filter(Boolean).join(' · ');
+        if (footerTxt) {
+          textRuns.push({ text: `\n${footerTxt}`, options: { italic: true, color: '64748B', fontSize: 8.5 } });
+        }
+        slide.addText(textRuns, {
           x: toInX(slice.xMm),
           y: toInY(slice.yMm),
           w: toInW(slice.widthMm),
           h: toInH(slice.heightMm),
-          fontSize: 10.5,
-          fill: { color: preset.bgTint.replace('#', '') },
-          color: theme.palette.text.replace('#', ''),
+          valign: 'top',
+          fill: { color: fillHex },
+          line: { color: accentHex, pt: 1 },
         });
         continue;
       }
@@ -164,20 +192,46 @@ export async function exportDocumentToPptxBlob(doc: BookDocument): Promise<Blob>
         });
       } else if (el.type === 'callout' && el.calloutData) {
         const preset = CALLOUT_PRESETS[el.calloutData.variant] ?? CALLOUT_PRESETS.retenir;
-        const bodyTxt = getPlainTextFromRuns(el.calloutData.runs);
-        const zonesTxt = (el.calloutData.zones ?? [])
-          .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
-          .filter(Boolean)
-          .join('\n');
-        const fullTxt = [el.calloutData.title || preset.label, bodyTxt, zonesTxt].filter(Boolean).join('\n');
-        slide.addText(fullTxt, {
+        const zones = el.calloutData.zones ?? [];
+        const showBody = shouldRenderCalloutPrimaryBody(el.calloutData.layoutVariant, zones);
+        const bodyTxt = showBody ? getPlainTextFromRuns(el.calloutData.runs) : '';
+        const accentHex = (
+          el.calloutData.styleOverrides?.primaryColor ||
+          el.calloutData.color ||
+          preset.defaultColor
+        ).replace('#', '');
+        const fillHex = (el.calloutData.styleOverrides?.bgColor || preset.bgTint).replace('#', '');
+        const basePt = el.calloutData.fontSizePt ?? 10;
+        const textRuns: PptxGenJS.TextProps[] = [
+          { text: `${el.calloutData.title || preset.label}\n`, options: { bold: true, color: accentHex, fontSize: basePt + 0.5 } },
+        ];
+        if (bodyTxt.trim()) {
+          textRuns.push({ text: `${bodyTxt}\n`, options: { color: '1E293B', fontSize: basePt } });
+        }
+        zones.forEach((z, idx) => {
+          const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+          const numPrefix = el.calloutData!.layoutVariant === 'checklist' ? '☐ ' : `${idx + 1}. `;
+          textRuns.push({
+            text: numPrefix + (cleanLbl ? `${cleanLbl} : ` : ''),
+            options: { bold: true, color: accentHex, fontSize: Math.max(8, basePt - 0.5) },
+          });
+          textRuns.push({
+            text: `${z.content}${idx < zones.length - 1 ? '\n' : ''}`,
+            options: { color: '1E293B', fontSize: Math.max(8, basePt - 0.5) },
+          });
+        });
+        const footerTxt = [el.calloutData.referenceText, el.calloutData.footerNote].filter(Boolean).join(' · ');
+        if (footerTxt) {
+          textRuns.push({ text: `\n${footerTxt}`, options: { italic: true, color: '64748B', fontSize: 8 } });
+        }
+        slide.addText(textRuns, {
           x: toInX(el.xMm),
           y: toInY(el.yMm),
           w: toInW(el.widthMm),
           h: toInH(el.heightMm),
-          fontSize: el.calloutData.fontSizePt ?? 10,
-          fill: { color: preset.bgTint.replace('#', '') },
-          color: '1E293B',
+          valign: 'top',
+          fill: { color: fillHex },
+          line: { color: accentHex, pt: 1 },
         });
       } else if (el.type === 'table' && el.tableData) {
         const tableRows = el.tableData.rows.map((r) => r.map((c) => ({ text: getPlainTextFromRuns(c.runs) })));

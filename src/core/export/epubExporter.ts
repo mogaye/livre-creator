@@ -1,5 +1,7 @@
 import type { BookDocument, FlowBlock, TextRun } from '../model/types';
 import { getPlainTextFromRuns } from '../layout/paginator';
+import { shouldRenderCalloutPrimaryBody } from '../editorial/editorialZones';
+import { CALLOUT_PRESETS } from '../model/defaults';
 import { getThemeById } from '../themes/themes';
 
 const encoder = new TextEncoder();
@@ -152,18 +154,33 @@ function blockToXhtml(blk: FlowBlock): string {
     return `<p class="list-item">• ${runsToXhtml(blk.runs)}</p>`;
   }
   if (blk.type === 'callout' && blk.callout) {
-    const zonesHtml =
-      blk.callout.zones && blk.callout.zones.length > 0
-        ? blk.callout.zones
-            .map(
-              (z) =>
-                `<p>${z.label ? `<strong>${escapeXml(z.label)} : </strong>` : ''}${escapeXml(z.content)}</p>`
-            )
-            .join('\n')
+    const preset = CALLOUT_PRESETS[blk.callout.variant] ?? CALLOUT_PRESETS.retenir;
+    const accentColor = blk.callout.styleOverrides?.primaryColor || blk.callout.color || preset.defaultColor;
+    const bgTint = blk.callout.styleOverrides?.bgColor || preset.bgTint;
+    const zones = blk.callout.zones ?? [];
+    const showBody = shouldRenderCalloutPrimaryBody(blk.callout.layoutVariant, zones);
+    const bodyHtml = showBody && getPlainTextFromRuns(blk.runs).trim() ? `<p>${runsToXhtml(blk.runs)}</p>` : '';
+    let zonesHtml = '';
+    if (zones.length > 0) {
+      const isOrdered = !blk.callout.layoutVariant || blk.callout.layoutVariant === 'numbered-steps' || blk.callout.layoutVariant === 'timeline' || blk.callout.layoutVariant === 'qcm';
+      const listTag = isOrdered ? 'ol' : 'ul';
+      const listClass = blk.callout.layoutVariant === 'qcm' ? 'callout-qcm' : isOrdered ? 'callout-steps' : 'callout-list';
+      zonesHtml = `<${listTag} class="${listClass}">\n${zones
+        .map((z) => {
+          const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+          const prefix = blk.callout!.layoutVariant === 'checklist' ? '☐ ' : '';
+          return `<li>${prefix}${cleanLbl ? `<strong style="color:${escapeXml(accentColor)}">${escapeXml(cleanLbl)}&#160;: </strong>` : ''}${escapeXml(z.content)}</li>`;
+        })
+        .join('\n')}\n</${listTag}>`;
+    }
+    const footerParts = [blk.callout.referenceText, blk.callout.footerNote].filter(Boolean);
+    const footerHtml =
+      footerParts.length > 0
+        ? `<div class="callout-footer">${escapeXml(footerParts.join(' · '))}</div>`
         : '';
-    return `<aside class="callout">
-      <div class="callout-title">${escapeXml(blk.callout.title || 'Encadré')}</div>
-      <div class="callout-body">${runsToXhtml(blk.runs)}${zonesHtml}</div>
+    return `<aside class="callout" style="border-left-color:${escapeXml(accentColor)};background-color:${escapeXml(bgTint)}">
+      <div class="callout-title" style="color:${escapeXml(accentColor)}">${escapeXml(blk.callout.title || preset.label)}</div>
+      <div class="callout-body">${bodyHtml}${zonesHtml}${footerHtml}</div>
     </aside>`;
   }
   if (blk.type === 'table' && blk.table) {
@@ -276,12 +293,27 @@ p {
   background-color: ${palette.softSurface};
   padding: 0.75em 1em;
   margin: 1em 0;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 .callout-title {
-  font-weight: bold;
-  color: ${palette.primary};
+  font-weight: 700;
   margin-bottom: 0.35em;
+}
+.callout-steps, .callout-list, .callout-qcm {
+  margin: 0.35em 0 0 1.2em;
+  padding: 0;
+}
+.callout-qcm {
+  list-style-type: upper-alpha;
+}
+.callout-steps li, .callout-list li, .callout-qcm li {
+  margin-bottom: 0.25em;
+}
+.callout-footer {
+  margin-top: 0.4em;
+  font-size: 0.85em;
+  font-style: italic;
+  color: #64748b;
 }
 table {
   width: 100%;

@@ -8,6 +8,10 @@ import type {
   TextRun,
 } from '../model/types';
 import { formatNumber, getSectionDimensionsMm, ptToMm } from './units';
+import {
+  estimateCalloutHeightMm,
+  shouldRenderCalloutPrimaryBody,
+} from '../editorial/editorialZones';
 
 export interface FlowLineSlice {
   text: string;
@@ -282,24 +286,33 @@ function estimateBlockMetrics(
         fixedHeightMm: 42,
       };
     }
-    const titleLines = 1;
+    const zones = block.callout?.zones ?? [];
+    const showBody = shouldRenderCalloutPrimaryBody(block.callout?.layoutVariant, zones);
     const bodyText = getPlainTextFromRuns(block.runs);
-    const bodyLines = wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5), false, {
-      fontFamily: block.callout?.fontFamily ?? fontFamily,
-    });
-    const zonesCount = block.callout?.zones?.length ?? 0;
-    const isGridLayout =
-      (block.callout?.columns ?? 1) >= 2 ||
-      block.callout?.layoutVariant === 'two-columns' ||
-      block.callout?.layoutVariant === 'comparison' ||
-      block.callout?.layoutVariant === 'gallery' ||
-      block.callout?.layoutVariant === 'asymmetric' ||
-      block.callout?.layoutVariant === 'magazine';
-    const zoneExtraMm =
-      zonesCount > 0 ? (isGridLayout ? Math.ceil(zonesCount / 2) * 11 : zonesCount * 7.5) : 0;
-    const footerExtraMm = block.callout?.referenceText || block.callout?.footerNote ? 5 : 0;
-    const fixedHeightMm =
-      11 + (titleLines + bodyLines.length) * (lineHeightMm * 0.95) + zoneExtraMm + footerExtraMm;
+    const bodyLines = showBody
+      ? wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5), false, {
+          fontFamily: block.callout?.fontFamily ?? fontFamily,
+        })
+      : [];
+    const fixedHeightMm = estimateCalloutHeightMm(
+      {
+        componentId: block.callout?.componentId,
+        title: block.callout?.title,
+        layoutVariant: block.callout?.layoutVariant,
+        columns: block.callout?.columns,
+      },
+      zones,
+      bodyText,
+      24,
+      {
+        widthMm: effectiveWidth,
+        fontSizePt: block.callout?.fontSizePt ?? fontSizePt,
+        lineHeight: block.callout?.lineHeight ?? style.lineHeight ?? 1.4,
+        allowShrink: true,
+        showControls: zones.length > 0,
+        hasFooterNote: Boolean(block.callout?.referenceText || block.callout?.footerNote),
+      }
+    );
     return { lines: bodyLines, lineHeightMm, spaceBeforeMm: spaceBeforeMm + 2, spaceAfterMm: spaceAfterMm + 2, fixedHeightMm };
   }
 

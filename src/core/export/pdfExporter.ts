@@ -15,6 +15,8 @@ import type {
   BookTocEntryOverride,
   CanvasElement,
   CoverLayoutKind,
+  EditorialLayoutVariant,
+  EditorialZoneItem,
   FlowBlock,
 } from '../model/types';
 import { getPlainTextFromRuns, paginateDocument, sliceRunsByCharRange, wrapTextToLines } from '../layout/paginator';
@@ -25,6 +27,7 @@ import {
   computeListMarkersMap,
   resolveHeaderFooterText,
 } from '../editorial/editorialTools';
+import { shouldRenderCalloutPrimaryBody } from '../editorial/editorialZones';
 import { getThemeById } from '../themes/themes';
 import {
   normalizeBookStructure,
@@ -1562,14 +1565,30 @@ export async function exportDocumentToPdfBytes(
             pdfPage.drawRectangle({ x: boxX + 4, y: boxBottom + 4, width: 3, height: Math.max(4, boxH - 8), color: hexToRgb(accentHex) });
           }
 
+          const titleShiftPt = ov.iconName ? 14 : 0;
+          if (ov.iconName) {
+            const svgPaths = extractIconSvgPaths(ov.iconName);
+            const iconBoxPt = 10;
+            const iconColor = sp === 'header-bar' ? rgb(1, 1, 1) : hexToRgb(ov.iconColor || accentHex);
+            for (const d of svgPaths) {
+              pdfPage.drawSvgPath(d, {
+                x: boxX + 10,
+                y: toPdfYTop(slice.yMm + 2.2),
+                scale: iconBoxPt / 24,
+                borderColor: iconColor,
+                borderWidth: 1.6,
+              });
+            }
+          }
           pdfPage.drawText(toWinAnsiSafe(blk.callout.title || preset.label), {
-            x: boxX + 12,
+            x: boxX + 12 + titleShiftPt,
             y: toPdfYTop(slice.yMm + 5.2),
             size: 10.5,
             font: fonts.sansBold,
             color: sp === 'header-bar' ? rgb(1, 1, 1) : sp === 'minimal-shadow' ? rgb(0.06, 0.09, 0.16) : hexToRgb(ov.titleColor || accentHex),
           });
-          const bodyLines = slice.lines ?? [];
+          const showPrimaryBody = shouldRenderCalloutPrimaryBody(blk.callout.layoutVariant, blk.callout.zones);
+          const bodyLines = showPrimaryBody ? (slice.lines ?? []) : [];
           let cursorY = slice.yMm + 11;
           bodyLines.forEach((ln) => {
             pdfPage.drawText(toWinAnsiSafe(ln.text), {
@@ -1581,24 +1600,23 @@ export async function exportDocumentToPdfBytes(
             });
             cursorY += lineHeightMm;
           });
-          if (blk.callout.zones && blk.callout.zones.length > 0) {
-            blk.callout.zones.forEach((z) => {
-              const zLine = z.label ? `${z.label} : ${z.content}` : z.content;
-              const wrapped = wrapTextToLines(zLine, Math.max(20, slice.widthMm - 10), 8.5);
-              wrapped.forEach((wl) => {
-                if (cursorY < slice.yMm + slice.heightMm - 3) {
-                  pdfPage.drawText(toWinAnsiSafe(wl.text), {
-                    x: boxX + 12,
-                    y: toPdfYTop(cursorY),
-                    size: 8.5,
-                    font: fonts.sans,
-                    color: hexToRgb(ov.textColor || theme.palette.text),
-                  });
-                  cursorY += 3.8;
-                }
-              });
-            });
-          }
+          drawCalloutZonesAndFooterToPdf({
+            pdfPage,
+            zones: blk.callout.zones,
+            layoutVariant: blk.callout.layoutVariant,
+            footerNote: blk.callout.footerNote,
+            referenceText: blk.callout.referenceText,
+            startXPt: boxX + 10,
+            startYMm: cursorY,
+            maxYMm: slice.yMm + slice.heightMm - 2.5,
+            availWidthMm: Math.max(20, slice.widthMm - 10),
+            fontSizePt: Math.max(8, (ov.fontSizePt ?? fontSizePt) * 0.92),
+            accentRgb: hexToRgb(accentHex),
+            textRgb: hexToRgb(ov.textColor || theme.palette.text),
+            opacity: 1,
+            toPdfYTop,
+            fonts,
+          });
           continue;
         }
 
@@ -1939,6 +1957,178 @@ export async function exportDocumentToPdfBytes(
   });
 }
 
+function drawCalloutZonesAndFooterToPdf(params: {
+  pdfPage: PDFPage;
+  zones: EditorialZoneItem[] | undefined;
+  layoutVariant: EditorialLayoutVariant | undefined;
+  footerNote?: string;
+  referenceText?: string;
+  startXPt: number;
+  startYMm: number;
+  maxYMm: number;
+  availWidthMm: number;
+  fontSizePt: number;
+  accentRgb: ReturnType<typeof rgb>;
+  textRgb: ReturnType<typeof rgb>;
+  opacity: number;
+  toPdfYTop: (y: number) => number;
+  fonts: { sans: PDFFont; sansBold: PDFFont; serifItalic: PDFFont };
+}) {
+  const {
+    pdfPage,
+    zones,
+    layoutVariant,
+    footerNote,
+    referenceText,
+    startXPt,
+    startYMm,
+    maxYMm,
+    availWidthMm,
+    fontSizePt,
+    accentRgb,
+    textRgb,
+    opacity,
+    toPdfYTop,
+    fonts,
+  } = params;
+
+  let curY = startYMm;
+  const lineStepMm = Math.max(3.6, ptToMm(fontSizePt) * 1.35);
+
+  if (zones && zones.length > 0) {
+    zones.forEach((z, idx) => {
+      if (curY >= maxYMm) return;
+      const cleanLbl = (z.label || '')
+        .replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '')
+        .replace(/\s*:+\s*$/, '')
+        .trim();
+      const contentStr = (z.content || '').replace(/^\s*\d+[.)\-]\s*/, '');
+
+      const isChecklist = layoutVariant === 'checklist';
+      const isQcm = layoutVariant === 'qcm';
+      const isTimeline = layoutVariant === 'timeline';
+
+      const badgeCenterX = startXPt + 5.5;
+      const badgeCenterY = toPdfYTop(curY - 1.1);
+      if (isChecklist) {
+        pdfPage.drawRectangle({
+          x: startXPt + 1,
+          y: badgeCenterY - 4,
+          width: 8,
+          height: 8,
+          borderColor: accentRgb,
+          borderWidth: 0.9,
+          borderOpacity: opacity,
+        });
+      } else if (isQcm) {
+        pdfPage.drawRectangle({
+          x: startXPt + 0.5,
+          y: badgeCenterY - 4.5,
+          width: 10,
+          height: 9,
+          borderColor: accentRgb,
+          borderWidth: 0.8,
+          borderOpacity: opacity,
+        });
+        const letter = cleanLbl || String.fromCharCode(65 + idx);
+        pdfPage.drawText(toWinAnsiSafe(letter.slice(0, 2)), {
+          x: startXPt + 3.2,
+          y: badgeCenterY - 2.6,
+          size: Math.max(7, fontSizePt - 1),
+          font: fonts.sansBold,
+          color: accentRgb,
+          opacity,
+        });
+      } else if (isTimeline) {
+        pdfPage.drawCircle({
+          x: badgeCenterX,
+          y: badgeCenterY,
+          size: 2.5,
+          color: accentRgb,
+          opacity,
+        });
+      } else {
+        pdfPage.drawCircle({
+          x: badgeCenterX,
+          y: badgeCenterY,
+          size: 5,
+          color: accentRgb,
+          opacity,
+        });
+        const numStr = String(idx + 1);
+        pdfPage.drawText(numStr, {
+          x: badgeCenterX - (numStr.length > 1 ? 3.4 : 1.9),
+          y: badgeCenterY - 2.4,
+          size: 7,
+          font: fonts.sansBold,
+          color: rgb(1, 1, 1),
+          opacity,
+        });
+      }
+
+      const textOffsetPt = 16;
+      const labelPrefix = !isQcm && cleanLbl ? `${cleanLbl} : ` : '';
+      const fullLine = `${labelPrefix}${contentStr}`;
+      const wrapped = wrapTextToLines(
+        fullLine,
+        Math.max(15, availWidthMm - 7),
+        fontSizePt
+      );
+
+      wrapped.forEach((wl, lineIdx) => {
+        if (curY >= maxYMm) return;
+        const yTop = toPdfYTop(curY);
+        if (lineIdx === 0 && labelPrefix && wl.text.startsWith(labelPrefix)) {
+          const safeLbl = toWinAnsiSafe(labelPrefix);
+          pdfPage.drawText(safeLbl, {
+            x: startXPt + textOffsetPt,
+            y: yTop,
+            size: fontSizePt,
+            font: fonts.sansBold,
+            color: accentRgb,
+            opacity,
+          });
+          const lblWidth = fonts.sansBold.widthOfTextAtSize(safeLbl, fontSizePt);
+          const rest = wl.text.slice(labelPrefix.length);
+          if (rest) {
+            pdfPage.drawText(toWinAnsiSafe(rest), {
+              x: startXPt + textOffsetPt + lblWidth,
+              y: yTop,
+              size: fontSizePt,
+              font: fonts.sans,
+              color: textRgb,
+              opacity,
+            });
+          }
+        } else {
+          pdfPage.drawText(toWinAnsiSafe(wl.text), {
+            x: startXPt + textOffsetPt,
+            y: yTop,
+            size: fontSizePt,
+            font: fonts.sans,
+            color: textRgb,
+            opacity,
+          });
+        }
+        curY += lineStepMm;
+      });
+      curY += 1.2;
+    });
+  }
+
+  const footerTxt = [referenceText, footerNote].filter(Boolean).join(' · ');
+  if (footerTxt && curY < maxYMm + 1) {
+    pdfPage.drawText(toWinAnsiSafe(footerTxt), {
+      x: startXPt + 2,
+      y: toPdfYTop(Math.min(maxYMm, curY + 0.5)),
+      size: 7.5,
+      font: fonts.serifItalic,
+      color: rgb(0.39, 0.45, 0.55),
+      opacity,
+    });
+  }
+}
+
 async function drawTableToPdf(
   pdfPage: PDFPage,
   table: NonNullable<FlowBlock['table']>,
@@ -2202,14 +2392,33 @@ async function drawCanvasElementToPdf(
     } else if (sp === 'accent-left') {
       pdfPage.drawRectangle({ x: x + 4, y: y + 4, width: 3, height: Math.max(4, h - 8), color: accent, opacity });
     }
+    const titleShiftPt = ov.iconName ? 14 : 0;
+    if (ov.iconName) {
+      const svgPaths = extractIconSvgPaths(ov.iconName);
+      const iconBoxPt = 10;
+      const iconColor = sp === 'header-bar' ? rgb(1, 1, 1) : ov.iconColor ? hexToRgb(ov.iconColor) : accent;
+      for (const d of svgPaths) {
+        pdfPage.drawSvgPath(d, {
+          x: x + 10,
+          y: toPdfYTop(el.yMm + 2.2),
+          scale: iconBoxPt / 24,
+          borderColor: iconColor,
+          borderWidth: 1.6,
+          borderOpacity: opacity,
+        });
+      }
+    }
     pdfPage.drawText(toWinAnsiSafe(el.calloutData.title || preset.label), {
-      x: x + 10,
+      x: x + 10 + titleShiftPt,
       y: toPdfYTop(el.yMm + 5.2),
       size: Math.max(9.5, bodySize * 1.05),
       font: fonts.sansBold,
       color: sp === 'header-bar' ? rgb(1, 1, 1) : sp === 'minimal-shadow' ? rgb(0.06, 0.09, 0.16) : ov.titleColor ? hexToRgb(ov.titleColor) : accent,
     });
-    const lines = wrapTextToLines(getPlainTextFromRuns(el.calloutData.runs), Math.max(15, el.widthMm - 8), bodySize);
+    const showPrimaryBody = shouldRenderCalloutPrimaryBody(el.calloutData.layoutVariant, el.calloutData.zones);
+    const lines = showPrimaryBody
+      ? wrapTextToLines(getPlainTextFromRuns(el.calloutData.runs), Math.max(15, el.widthMm - 8), bodySize)
+      : [];
     let curY = el.yMm + 11;
     lines.forEach((ln) => {
       pdfPage.drawText(toWinAnsiSafe(ln.text), {
@@ -2221,24 +2430,23 @@ async function drawCanvasElementToPdf(
       });
       curY += 4.6;
     });
-    if (el.calloutData.zones && el.calloutData.zones.length > 0) {
-      el.calloutData.zones.forEach((z) => {
-        const zTxt = z.label ? `${z.label} : ${z.content}` : z.content;
-        const zLines = wrapTextToLines(zTxt, Math.max(15, el.widthMm - 10), Math.max(8, bodySize - 1));
-        zLines.forEach((zl) => {
-          if (curY < el.yMm + el.heightMm - 3) {
-            pdfPage.drawText(toWinAnsiSafe(zl.text), {
-              x: x + 10,
-              y: toPdfYTop(curY),
-              size: Math.max(8, bodySize - 1),
-              font: fonts.sans,
-              color: ov.textColor ? hexToRgb(ov.textColor) : rgb(0.15, 0.2, 0.28),
-            });
-            curY += 3.8;
-          }
-        });
-      });
-    }
+    drawCalloutZonesAndFooterToPdf({
+      pdfPage,
+      zones: el.calloutData.zones,
+      layoutVariant: el.calloutData.layoutVariant,
+      footerNote: el.calloutData.footerNote,
+      referenceText: el.calloutData.referenceText,
+      startXPt: x + 10,
+      startYMm: curY,
+      maxYMm: el.yMm + el.heightMm - 2.5,
+      availWidthMm: Math.max(15, el.widthMm - 10),
+      fontSizePt: Math.max(8, bodySize * 0.92),
+      accentRgb: accent,
+      textRgb: ov.textColor ? hexToRgb(ov.textColor) : rgb(0.15, 0.2, 0.28),
+      opacity,
+      toPdfYTop,
+      fonts,
+    });
     return;
   }
 

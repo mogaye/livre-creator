@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
-import { Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import type {
   CalloutStylePreset,
   CalloutVariant,
@@ -17,7 +17,11 @@ import type {
 import { CALLOUT_PRESETS } from '../../core/model/defaults';
 import { getPlainTextFromRuns } from '../../core/layout/paginator';
 import { getLucideIconComponent } from '../../core/editorial/iconLibrary';
-import { createNextZoneForCallout, getZonesUiMeta } from '../../core/editorial/editorialZones';
+import {
+  createNextZoneForCallout,
+  getZonesUiMeta,
+  shouldRenderCalloutPrimaryBody,
+} from '../../core/editorial/editorialZones';
 import {
   domToTextRuns,
   getCaretCharOffset,
@@ -985,6 +989,15 @@ export const CalloutCardRenderer: React.FC<{
     onZonesChange(zones.filter((_, idx) => idx !== zoneIdx));
   };
 
+  const handleMoveZone = (zoneIdx: number, delta: -1 | 1) => {
+    if (!onZonesChange || !zones) return;
+    const targetIdx = zoneIdx + delta;
+    if (targetIdx < 0 || targetIdx >= zones.length) return;
+    const next = [...zones];
+    [next[zoneIdx], next[targetIdx]] = [next[targetIdx], next[zoneIdx]];
+    onZonesChange(next);
+  };
+
   const handleAddZone = () => {
     if (!onZonesChange) return;
     const current = zones ?? [];
@@ -997,26 +1010,66 @@ export const CalloutCardRenderer: React.FC<{
     onFocusEdit?.();
   };
 
+  const handleZoneFieldFocus = () => {
+    setPendingFocusZoneId(null);
+    onFocusEdit?.();
+  };
+
   const isZoneFieldFocused = (zoneId: string, field: 'label' | 'content') =>
     (editingZoneTarget?.zoneId === zoneId && editingZoneTarget?.field === field) ||
     (pendingFocusZoneId === zoneId && field === 'content');
 
   const renderZoneRemoveBtn = (zoneIdx: number, itemLabel?: string) => {
     if (!canManageZones) return null;
+    const totalZones = zones?.length ?? 0;
     return (
-      <button
-        type="button"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          handleRemoveZone(zoneIdx);
-        }}
-        title={`Supprimer ${itemLabel || zonesUiMeta.itemSingular.toLowerCase()}`}
-        aria-label={`Supprimer ${itemLabel || zonesUiMeta.itemSingular}`}
-        className="no-print opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50"
-      >
-        <X className="w-3 h-3" />
-      </button>
+      <span className="no-print inline-flex items-center gap-0.5 shrink-0 opacity-45 group-hover/zone:opacity-100 focus-within:opacity-100 transition-opacity">
+        {totalZones > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={zoneIdx === 0}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleMoveZone(zoneIdx, -1);
+              }}
+              title={`Monter ${itemLabel || zonesUiMeta.itemSingular.toLowerCase()}`}
+              aria-label={`Monter ${itemLabel || zonesUiMeta.itemSingular}`}
+              className="w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 disabled:opacity-25 disabled:pointer-events-none"
+            >
+              <ArrowUp className="w-2.5 h-2.5" />
+            </button>
+            <button
+              type="button"
+              disabled={zoneIdx === totalZones - 1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleMoveZone(zoneIdx, 1);
+              }}
+              title={`Descendre ${itemLabel || zonesUiMeta.itemSingular.toLowerCase()}`}
+              aria-label={`Descendre ${itemLabel || zonesUiMeta.itemSingular}`}
+              className="w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 disabled:opacity-25 disabled:pointer-events-none"
+            >
+              <ArrowDown className="w-2.5 h-2.5" />
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleRemoveZone(zoneIdx);
+          }}
+          title={`Supprimer ${itemLabel || zonesUiMeta.itemSingular.toLowerCase()}`}
+          aria-label={`Supprimer ${itemLabel || zonesUiMeta.itemSingular}`}
+          className="w-4 h-4 rounded flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </span>
     );
   };
 
@@ -1050,10 +1103,11 @@ export const CalloutCardRenderer: React.FC<{
     displayTransform?: (raw: string) => string
   ) => {
     const rawVal = z.label ?? fallback;
+    const normalizedVal = displayTransform ? displayTransform(rawVal) : rawVal;
     if (canEditZonesInline) {
       return (
         <EditableZoneText
-          value={rawVal}
+          value={normalizedVal}
           placeholder={fallback}
           zoneId={z.id}
           field="label"
@@ -1061,13 +1115,16 @@ export const CalloutCardRenderer: React.FC<{
           ariaLabel={`Libellé ${zonesUiMeta.itemSingular} ${zoneIdx + 1}`}
           style={inlineStyle}
           className={className}
-          onChange={(val) => handleUpdateZone(zoneIdx, { label: val })}
-          onFocus={onFocusEdit}
+          onChange={(val) =>
+            handleUpdateZone(zoneIdx, {
+              label: displayTransform ? val.replace(/\s*:+\s*$/, '') : val,
+            })
+          }
+          onFocus={handleZoneFieldFocus}
           onEscape={onEscapeEdit}
         />
       );
     }
-    const text = displayTransform ? displayTransform(rawVal) : rawVal;
     return (
       <span
         data-callout-part="zone"
@@ -1076,7 +1133,7 @@ export const CalloutCardRenderer: React.FC<{
         style={inlineStyle}
         className={className}
       >
-        {text}
+        {normalizedVal}
       </span>
     );
   };
@@ -1091,10 +1148,11 @@ export const CalloutCardRenderer: React.FC<{
     displayTransform?: (raw: string) => string
   ) => {
     const rawVal = z.content ?? '';
+    const normalizedVal = displayTransform ? displayTransform(rawVal) : rawVal;
     if (canEditZonesInline) {
       return (
         <EditableZoneText
-          value={rawVal}
+          value={normalizedVal}
           placeholder={placeholder}
           zoneId={z.id}
           field="content"
@@ -1104,12 +1162,11 @@ export const CalloutCardRenderer: React.FC<{
           style={inlineStyle}
           className={className}
           onChange={(val) => handleUpdateZone(zoneIdx, { content: val })}
-          onFocus={onFocusEdit}
+          onFocus={handleZoneFieldFocus}
           onEscape={onEscapeEdit}
         />
       );
     }
-    const text = displayTransform ? displayTransform(rawVal) : rawVal;
     return (
       <span
         data-callout-part="zone"
@@ -1118,7 +1175,7 @@ export const CalloutCardRenderer: React.FC<{
         style={inlineStyle}
         className={className}
       >
-        {text}
+        {normalizedVal}
       </span>
     );
   };
@@ -1229,13 +1286,13 @@ export const CalloutCardRenderer: React.FC<{
                           z,
                           idx,
                           `Critère ${idx + 1}`,
-                          'font-semibold mr-1',
+                          'font-semibold leading-snug',
                           { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` },
                           (raw) => raw.replace(/\s*:+\s*$/, '').trim()
                         )}
                         {cleanLbl && (
-                          <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                            {' : '}
+                          <span className="font-bold mr-1.5 leading-snug" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
+                            {' :'}
                           </span>
                         )}
                       </>
@@ -1244,8 +1301,9 @@ export const CalloutCardRenderer: React.FC<{
                       z,
                       idx,
                       'Élément à vérifier…',
-                      'inline',
-                      { fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor }
+                      'inline leading-snug',
+                      { fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt`, color: effectiveTextColor },
+                      true
                     )}
                   </div>
                   {renderZoneRemoveBtn(idx, cleanLbl || undefined)}
@@ -1445,13 +1503,13 @@ export const CalloutCardRenderer: React.FC<{
                           z,
                           idx,
                           'Formule',
-                          'text-[7pt] font-bold uppercase mr-1',
+                          'text-[7pt] font-bold uppercase',
                           { color: accent },
                           (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
                         )}
                         {cleanLbl && (
                           <span className="text-[7pt] font-bold uppercase mr-1.5" style={{ color: accent }}>
-                            {' : '}
+                            {' :'}
                           </span>
                         )}
                       </>
@@ -1563,36 +1621,37 @@ export const CalloutCardRenderer: React.FC<{
     }
 
     // numbered-steps & fallback
+    const stepFontSize = `${Math.max(7.5, effectiveFontSize * 0.92)}pt`;
     return (
-      <div className="mt-1.5">
-        <div className="space-y-1">
+      <div className={shouldRenderCalloutPrimaryBody(layoutVariant, zones) ? 'mt-1.5' : ''}>
+        <div className="space-y-1.5">
           {zoneList.map((z, idx) => {
             const cleanLbl = (z.label || '')
               .replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '')
               .replace(/\s*:+\s*$/, '')
               .trim();
             return (
-              <div key={z.id || idx} className="group/zone flex items-start gap-1.5">
+              <div key={z.id || idx} className="group/zone flex items-start gap-2">
                 <span
                   className="w-4 h-4 rounded-full text-white text-[7pt] font-bold flex items-center justify-center shrink-0 mt-0.5"
                   style={{ backgroundColor: accent }}
                 >
                   {idx + 1}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 leading-snug" style={{ fontSize: stepFontSize }}>
                   {(cleanLbl || canEditZonesInline) && (
                     <>
                       {renderZoneLabelNode(
                         z,
                         idx,
-                        `Étape ${idx + 1}`,
-                        'font-bold mr-1',
-                        { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` },
+                        `Point ${idx + 1}`,
+                        'font-bold leading-snug',
+                        { color: accent, fontSize: stepFontSize },
                         (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
                       )}
                       {cleanLbl && (
-                        <span className="font-bold mr-1" style={{ color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` }}>
-                          {' : '}
+                        <span className="font-bold mr-1.5 leading-snug" style={{ color: accent, fontSize: stepFontSize }}>
+                          {' :'}
                         </span>
                       )}
                     </>
@@ -1600,10 +1659,10 @@ export const CalloutCardRenderer: React.FC<{
                   {renderZoneContentNode(
                     z,
                     idx,
-                    'Contenu de l’étape…',
-                    'inline',
-                    { fontSize: `${Math.max(7.5, effectiveFontSize * 0.9)}pt`, color: effectiveTextColor },
-                    false,
+                    'Préciser ce point…',
+                    'inline leading-snug',
+                    { fontSize: stepFontSize, color: effectiveTextColor },
+                    true,
                     (raw) => raw.replace(/^\s*\d+[.)\-]\s*/, '')
                   )}
                 </div>
@@ -1618,12 +1677,7 @@ export const CalloutCardRenderer: React.FC<{
   };
 
   const renderBodyNode = (className: string) => {
-    const showBodyPrimary =
-      !zones ||
-      zones.length === 0 ||
-      canEditInline ||
-      layoutVariant === 'qcm' ||
-      layoutVariant === 'pull-quote';
+    const showBodyPrimary = shouldRenderCalloutPrimaryBody(layoutVariant, zones);
     return (
       <div className={`${className} flex-1 min-h-0 flex flex-col ${canEditInline ? 'overflow-y-auto' : 'overflow-hidden'}`}>
         {showBodyPrimary &&
@@ -1681,7 +1735,7 @@ export const CalloutCardRenderer: React.FC<{
       )}
       {IconComp && (
         <IconComp
-          className="w-3.5 h-3.5 shrink-0"
+          className={`${stylePreset === 'header-bar' ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`}
           style={{ color: ov.iconColor || (stylePreset === 'header-bar' ? '#FFFFFF' : accent) }}
         />
       )}
@@ -1695,12 +1749,13 @@ export const CalloutCardRenderer: React.FC<{
         },
         onClick: (e: React.MouseEvent<HTMLDivElement>) => {
           const target = e.target as HTMLElement | null;
-          if (!target || target.closest('button, [contenteditable="true"]')) return;
+          if (!target || target.closest('button, [contenteditable="true"], [data-zone-field]')) return;
           const sel = typeof window !== 'undefined' ? window.getSelection() : null;
           if (sel && !sel.isCollapsed) return;
           const zoneRow = target.closest('.group\\/zone');
-          const rowField = zoneRow?.querySelector<HTMLElement>('[data-zone-field="content"][contenteditable="true"]')
-            ?? zoneRow?.querySelector<HTMLElement>('[contenteditable="true"]');
+          const rowField =
+            zoneRow?.querySelector<HTMLElement>('[data-zone-field="content"][contenteditable="true"]') ??
+            zoneRow?.querySelector<HTMLElement>('[contenteditable="true"]');
           if (rowField) {
             rowField.focus({ preventScroll: true });
             setCaretCharOffset(rowField, (rowField.textContent ?? '').length);

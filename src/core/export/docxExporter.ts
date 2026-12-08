@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   Footer,
   Header,
@@ -8,6 +9,7 @@ import {
   PageBreak,
   PageNumber,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
@@ -18,6 +20,7 @@ import {
 import type { BookDocument, TextAlign } from '../model/types';
 import { getPlainTextFromRuns, paginateDocument } from '../layout/paginator';
 import { buildAlphabeticalIndex, computeListMarkersMap } from '../editorial/editorialTools';
+import { shouldRenderCalloutPrimaryBody } from '../editorial/editorialZones';
 import { CALLOUT_PRESETS } from '../model/defaults';
 
 function mapAlignment(align: TextAlign | undefined) {
@@ -91,30 +94,80 @@ export async function exportDocumentToDocxBlob(doc: BookDocument): Promise<Blob>
 
     if (blk.type === 'callout' && blk.callout) {
       const preset = CALLOUT_PRESETS[blk.callout.variant] ?? CALLOUT_PRESETS.retenir;
-      const zonesText = (blk.callout.zones ?? [])
-        .map((z) => [z.label ? `${z.label} :` : '', z.content].filter(Boolean).join(' '))
-        .filter(Boolean);
+      const accentHex = (
+        blk.callout.styleOverrides?.primaryColor ||
+        blk.callout.color ||
+        preset.defaultColor
+      ).replace('#', '');
+      const tintHex = (blk.callout.styleOverrides?.bgColor || preset.bgTint || 'EFF6FF').replace('#', '');
+      const zones = blk.callout.zones ?? [];
+      const showPrimaryBody = shouldRenderCalloutPrimaryBody(blk.callout.layoutVariant, zones);
+      const bodyTxt = showPrimaryBody ? getPlainTextFromRuns(blk.runs) : '';
+      const hasFooter = Boolean(blk.callout.referenceText || blk.callout.footerNote);
+      const calloutBorder = {
+        left: { style: BorderStyle.SINGLE, size: 18, space: 8, color: accentHex },
+      };
+      const calloutShading = { type: ShadingType.CLEAR, fill: tintHex, color: 'auto' };
+
       children.push(
         new Paragraph({
-          spacing: { before: 160, after: zonesText.length > 0 ? 60 : 160 },
+          spacing: { before: 160, after: zones.length > 0 || hasFooter ? 60 : 160 },
+          border: calloutBorder,
+          shading: calloutShading,
           children: [
             new DocxTextRun({
-              text: `[${blk.callout.title || preset.label}] `,
+              text: blk.callout.title || preset.label,
               bold: true,
-              color: (blk.callout.color || preset.defaultColor).replace('#', ''),
+              color: accentHex,
             }),
-            new DocxTextRun({ text: getPlainTextFromRuns(blk.runs) }),
+            ...(bodyTxt.trim() ? [new DocxTextRun({ text: `\n${bodyTxt}` })] : []),
           ],
         })
       );
-      zonesText.forEach((line, idx) => {
+      zones.forEach((z, idx) => {
+        const cleanLbl = (z.label || '').replace(/\s*:+\s*$/, '').trim();
+        const isLast = idx === zones.length - 1 && !hasFooter;
+        const prefix =
+          blk.callout!.layoutVariant === 'checklist'
+            ? '☐ '
+            : blk.callout!.layoutVariant === 'qcm'
+            ? `${String.fromCharCode(65 + idx)}. `
+            : `${idx + 1}. `;
         children.push(
           new Paragraph({
-            spacing: { after: idx === zonesText.length - 1 ? 160 : 40 },
-            children: [new DocxTextRun({ text: `• ${line}` })],
+            spacing: { after: isLast ? 160 : 50 },
+            indent: { left: 260 },
+            border: calloutBorder,
+            shading: calloutShading,
+            children: [
+              new DocxTextRun({ text: prefix, bold: true, color: accentHex }),
+              ...(cleanLbl
+                ? [
+                    new DocxTextRun({ text: `${cleanLbl} : `, bold: true, color: accentHex }),
+                  ]
+                : []),
+              new DocxTextRun({ text: z.content || '' }),
+            ],
           })
         );
       });
+      if (hasFooter) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 160 },
+            border: calloutBorder,
+            shading: calloutShading,
+            children: [
+              new DocxTextRun({
+                text: [blk.callout.referenceText, blk.callout.footerNote].filter(Boolean).join(' · '),
+                italics: true,
+                size: 18,
+                color: '64748B',
+              }),
+            ],
+          })
+        );
+      }
       continue;
     }
 

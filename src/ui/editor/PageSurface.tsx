@@ -21,7 +21,10 @@ import {
   computeListMarkersMap,
   resolveHeaderFooterText,
 } from '../../core/editorial/editorialTools';
-import { estimateCalloutHeightMm } from '../../core/editorial/editorialZones';
+import {
+  estimateCalloutHeightMm,
+  shouldRenderCalloutPrimaryBody,
+} from '../../core/editorial/editorialZones';
 import { buildInlineRunCss } from '../../core/editorial/formatting';
 import {
   domToTextRuns,
@@ -2637,37 +2640,67 @@ const CanvasElementNode: React.FC<{
                 'Titre encadré'
               )
             }
-            onRunsChange={(nextRuns) =>
+            onRunsChange={(nextRuns) => {
+              const showBody = shouldRenderCalloutPrimaryBody(
+                el.calloutData?.layoutVariant,
+                el.calloutData?.zones
+              );
+              const nextHeightMm = showBody
+                ? estimateCalloutHeightMm(
+                    {
+                      componentId: el.calloutData?.componentId,
+                      title: el.calloutData?.title,
+                      layoutVariant: el.calloutData?.layoutVariant,
+                      columns: el.calloutData?.columns,
+                    },
+                    el.calloutData?.zones ?? [],
+                    getPlainTextFromRuns(nextRuns),
+                    el.heightMm,
+                    {
+                      widthMm: el.widthMm,
+                      fontSizePt: el.calloutData?.fontSizePt ?? 10,
+                      lineHeight: el.calloutData?.lineHeight ?? 1.4,
+                      allowShrink: true,
+                      showControls: interactive && (selected || editing),
+                      hasFooterNote: Boolean(el.calloutData?.footerNote || el.calloutData?.referenceText),
+                    }
+                  )
+                : el.heightMm;
               onUpdateElement(
                 {
+                  ...(nextHeightMm !== el.heightMm ? { heightMm: nextHeightMm } : {}),
                   calloutData: {
                     ...el.calloutData!,
                     runs: nextRuns,
                   },
                 },
                 'Édition encadré'
-              )
-            }
+              );
+            }}
             onZonesChange={(nextZones) => {
-              const prevZones = el.calloutData?.zones ?? [];
               const bodyPlain = getPlainTextFromRuns(el.calloutData?.runs ?? []);
-              const nextHeightMm =
-                nextZones.length > prevZones.length
-                  ? estimateCalloutHeightMm(
-                      {
-                        componentId: el.calloutData?.componentId,
-                        title: el.calloutData?.title,
-                        layoutVariant: el.calloutData?.layoutVariant,
-                        columns: el.calloutData?.columns,
-                      },
-                      nextZones,
-                      bodyPlain,
-                      el.heightMm
-                    )
-                  : el.heightMm;
+              const nextHeightMm = estimateCalloutHeightMm(
+                {
+                  componentId: el.calloutData?.componentId,
+                  title: el.calloutData?.title,
+                  layoutVariant: el.calloutData?.layoutVariant,
+                  columns: el.calloutData?.columns,
+                },
+                nextZones,
+                bodyPlain,
+                el.heightMm,
+                {
+                  widthMm: el.widthMm,
+                  fontSizePt: el.calloutData?.fontSizePt ?? 10,
+                  lineHeight: el.calloutData?.lineHeight ?? 1.4,
+                  allowShrink: true,
+                  showControls: interactive && (selected || editing),
+                  hasFooterNote: Boolean(el.calloutData?.footerNote || el.calloutData?.referenceText),
+                }
+              );
               onUpdateElement(
                 {
-                  ...(nextHeightMm > el.heightMm ? { heightMm: nextHeightMm } : {}),
+                  ...(nextHeightMm !== el.heightMm ? { heightMm: nextHeightMm } : {}),
                   calloutData: {
                     ...el.calloutData!,
                     zones: nextZones,

@@ -327,24 +327,29 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
 
   const updateZones = (nextZones: EditorialZoneItem[], label = 'Zones éditoriales') => {
     if (mode === 'element' && element && element.calloutData) {
-      const shouldGrow = nextZones.length > zones.length;
-      const nextHeightMm = shouldGrow
-        ? estimateCalloutHeightMm(
-            {
-              componentId: element.calloutData.componentId,
-              title: element.calloutData.title,
-              layoutVariant: element.calloutData.layoutVariant,
-              columns: element.calloutData.columns,
-            },
-            nextZones,
-            bodyPlainText,
-            element.heightMm
-          )
-        : element.heightMm;
+      const nextHeightMm = estimateCalloutHeightMm(
+        {
+          componentId: element.calloutData.componentId,
+          title: element.calloutData.title,
+          layoutVariant: element.calloutData.layoutVariant,
+          columns: element.calloutData.columns,
+        },
+        nextZones,
+        bodyPlainText,
+        element.heightMm,
+        {
+          widthMm: element.widthMm,
+          fontSizePt: element.calloutData.fontSizePt ?? 10,
+          lineHeight: element.calloutData.lineHeight ?? 1.4,
+          allowShrink: true,
+          showControls: true,
+          hasFooterNote: Boolean(element.calloutData.footerNote || element.calloutData.referenceText),
+        }
+      );
       updateCanvasElement(
         element.id,
         {
-          ...(nextHeightMm > element.heightMm ? { heightMm: nextHeightMm } : {}),
+          ...(nextHeightMm !== element.heightMm ? { heightMm: nextHeightMm } : {}),
           calloutData: {
             ...element.calloutData,
             zones: nextZones,

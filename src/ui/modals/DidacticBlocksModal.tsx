@@ -422,7 +422,15 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 },
                 finalZones,
                 finalBody,
-                48
+                24,
+                {
+                  widthMm: 155,
+                  fontSizePt: mergedOverrides.fontSizePt ?? 10,
+                  lineHeight: mergedOverrides.lineHeight ?? 1.4,
+                  allowShrink: true,
+                  showControls: false,
+                  hasFooterNote: Boolean(model.footerNote || model.referenceText),
+                }
               )
             : 38,
         rotationDeg: 0,
@@ -515,7 +523,27 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         xMm: 24 + (pageElemCount % 3) * 6,
         yMm: 42 + (pageElemCount % 5) * 16,
         widthMm: 155,
-        heightMm: 42,
+        heightMm:
+          preset.zones && preset.zones.length > 0
+            ? estimateCalloutHeightMm(
+                {
+                  componentId: preset.componentId,
+                  title: finalTitle,
+                  layoutVariant: preset.layoutVariant,
+                  columns: preset.columns ?? 1,
+                },
+                preset.zones,
+                preset.starterText,
+                24,
+                {
+                  widthMm: 155,
+                  fontSizePt: overrides.fontSizePt ?? 10,
+                  lineHeight: overrides.lineHeight ?? 1.4,
+                  allowShrink: true,
+                  showControls: false,
+                }
+              )
+            : 42,
         rotationDeg: 0,
         zIndex: doc.elements.length + 1,
         opacity: 1,

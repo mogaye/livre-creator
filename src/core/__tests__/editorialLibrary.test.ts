@@ -36,6 +36,7 @@ import {
   estimateCalloutHeightMm,
   getZonesUiMeta,
   isTrueFalseCallout,
+  shouldRenderCalloutPrimaryBody,
 } from '../editorial/editorialZones';
 import { replaceAllInDocument, searchInDocument } from '../editorial/editorialTools';
 import { paginateDocument } from '../layout/paginator';
@@ -263,5 +264,52 @@ describe('Universal Editorial Library Catalog & Storage', () => {
     });
     expect(replaced.replacementsCount).toBe(1);
     expect(replaced.doc.elements[0].calloutData?.zones?.[1].content).toContain('Nouvelle B');
+  });
+
+  it('keeps semantic labels, tight auto-fit height, and structured EPUB output for numbered-steps callouts', async () => {
+    const c001 = EDITORIAL_COMPONENTS_100.find((c) => c.id === 'C001')!;
+    const zones = [...(c001.sampleZones ?? [])];
+    expect(shouldRenderCalloutPrimaryBody('numbered-steps', zones)).toBe(false);
+    expect(shouldRenderCalloutPrimaryBody('qcm', zones)).toBe(true);
+
+    const fourthZone = createNextZoneForCallout(
+      { componentId: c001.id, title: c001.sampleTitle, layoutVariant: c001.defaultLayout },
+      zones
+    );
+    expect(fourthZone.label).toBe('Application');
+
+    const fifthZone = createNextZoneForCallout(
+      { componentId: c001.id, title: c001.sampleTitle, layoutVariant: c001.defaultLayout },
+      [...zones, fourthZone]
+    );
+    expect(fifthZone.label).toBe('Objectif 5');
+
+    const tightHeight = estimateCalloutHeightMm(
+      { componentId: c001.id, title: c001.sampleTitle, layoutVariant: c001.defaultLayout },
+      zones,
+      c001.sampleBody ?? '',
+      80,
+      { widthMm: 155, allowShrink: true, showControls: false }
+    );
+    expect(tightHeight).toBeLessThan(48);
+
+    const longZones = [
+      ...zones,
+      {
+        id: 'z-long',
+        label: 'Application',
+        content:
+          'Mettre en pratique l’ensemble des notions étudiées sur une situation complexe multi-étapes avec justification complète et vérification finale.',
+        role: 'step' as const,
+      },
+    ];
+    const expandedHeight = estimateCalloutHeightMm(
+      { componentId: c001.id, title: c001.sampleTitle, layoutVariant: c001.defaultLayout },
+      longZones,
+      c001.sampleBody ?? '',
+      tightHeight,
+      { widthMm: 155, allowShrink: true, showControls: false }
+    );
+    expect(expandedHeight).toBeGreaterThan(tightHeight);
   });
 });
