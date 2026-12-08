@@ -1,0 +1,963 @@
+# PROMPT COMPLET — AMÉLIORATION DE LA MANIPULATION DES ÉLÉMENTS, DE L'ÉDITION ET DE LA GESTION DES PAGES DE BOOKSTUDIO
+
+## OBJECTIF GÉNÉRAL
+
+Je souhaite améliorer en profondeur le fonctionnement de l'éditeur de BookStudio pour rendre la création de livres, de manuels scolaires, de magazines, de documents professionnels et de tout autre type d'ouvrage beaucoup plus simple, rapide, intuitive et agréable.
+
+Le problème à résoudre est le suivant : créer un livre ne doit pas nécessiter de nombreuses manipulations compliquées pour ajouter un texte, déplacer une image, modifier une forme, organiser une page ou répartir un contenu sur plusieurs pages.
+
+Je veux que l'utilisateur puisse travailler naturellement, comme dans un logiciel professionnel de publication assistée par ordinateur, tout en bénéficiant d'une interface accessible aux débutants.
+
+Il faut donc améliorer :
+- La manipulation des textes.
+- La manipulation des images.
+- La manipulation des formes.
+- La manipulation des tableaux.
+- La manipulation des blocs de contenu.
+- La sélection et le déplacement des objets.
+- Le redimensionnement.
+- L'alignement et la disposition.
+- La gestion des pages.
+- L'ajout automatique de pages.
+- La répartition automatique du texte.
+- La duplication des éléments.
+- La réutilisation des contenus.
+- La création de mises en page.
+- La navigation entre les pages.
+
+**RÈGLE FONDAMENTALE : conserver tous les outils, toutes les fonctionnalités, tous les éléments et toutes les possibilités existantes. Il s'agit d'améliorer leur utilisation, pas de réduire le logiciel.**
+
+---
+
+# PARTIE 1 — SIMPLIFIER LA MANIPULATION DE TOUS LES ÉLÉMENTS
+
+## 1. Sélectionner facilement les éléments
+
+Chaque élément présent sur une page doit pouvoir être sélectionné facilement.
+
+Cela concerne :
+- Les blocs de texte.
+- Les titres.
+- Les sous-titres.
+- Les images.
+- Les formes.
+- Les lignes.
+- Les tableaux.
+- Les zones colorées.
+- Les encadrés.
+- Les illustrations.
+- Les numéros de page.
+- Les blocs décoratifs.
+- Les autres objets disponibles dans l'éditeur.
+
+Lorsqu'un utilisateur clique sur un élément, celui-ci doit être immédiatement sélectionné.
+
+L'élément sélectionné doit afficher une bordure de sélection discrète et des poignées de manipulation clairement visibles.
+
+Les poignées ne doivent pas être trop petites.
+
+L'utilisateur doit pouvoir comprendre immédiatement :
+- Quel élément est sélectionné.
+- Comment le déplacer.
+- Comment le redimensionner.
+- Comment le faire pivoter.
+- Comment modifier ses propriétés.
+
+Ajouter une indication visuelle claire lorsque la souris se trouve sur un élément manipulable.
+
+Éviter les difficultés de sélection lorsque plusieurs éléments sont superposés.
+
+Prévoir un moyen de sélectionner un élément situé derrière un autre, notamment à travers le panneau des calques.
+
+## 2. Déplacer les éléments avec simplicité
+
+Permettre de déplacer les éléments directement avec la souris.
+
+L'utilisateur doit pouvoir :
+1. Cliquer sur un élément.
+2. Maintenir le clic.
+3. Déplacer l'élément.
+4. Le relâcher à la position souhaitée.
+
+Le déplacement doit être fluide et précis.
+
+Ajouter :
+- Des guides d'alignement automatiques.
+- Des repères de centrage.
+- Des repères de marges.
+- Des repères de bord de page.
+- Des repères d'alignement avec les autres objets.
+- Une indication de distance entre les éléments lorsque cela est utile.
+
+Permettre également de déplacer les éléments avec les touches directionnelles du clavier.
+
+Utiliser les touches directionnelles pour un déplacement précis et une combinaison de touches pour un déplacement plus important.
+
+Ne jamais provoquer de déplacement involontaire pendant la sélection ou la modification d'un texte.
+
+## 3. Redimensionner facilement les éléments
+
+Tous les éléments redimensionnables doivent posséder des poignées adaptées.
+
+Pour les images :
+- Redimensionnement depuis les coins.
+- Conservation des proportions par défaut.
+- Possibilité de modifier librement la largeur et la hauteur.
+- Possibilité de recadrer.
+- Possibilité de déplacer l'image à l'intérieur de son cadre.
+- Possibilité de remplacer l'image sans refaire toute sa mise en page.
+
+Pour les formes :
+- Modification de la largeur.
+- Modification de la hauteur.
+- Modification des proportions.
+- Modification des dimensions selon le type de forme.
+
+Pour les blocs de texte :
+- Modification de la largeur.
+- Modification de la hauteur lorsque le mode de texte le permet.
+- Ajustement automatique de la hauteur selon le contenu.
+- Possibilité de définir des dimensions précises.
+
+Afficher les dimensions pendant le redimensionnement lorsque cela facilite le travail.
+
+## 4. Rotation et manipulation avancée
+
+Ajouter une poignée de rotation simple pour les objets qui acceptent cette opération.
+
+Permettre :
+- La rotation libre.
+- La rotation par angles réguliers.
+- Le retour à une rotation de zéro degré.
+- L'affichage de l'angle pendant la manipulation.
+
+Les objets qui ne doivent pas être tournés, comme certains éléments structurels, doivent conserver leur comportement actuel.
+
+---
+
+# PARTIE 2 — AMÉLIORER L'ÉDITION DU TEXTE
+
+## 5. Écrire directement sur la page
+
+L'utilisateur doit pouvoir cliquer dans une zone de texte et commencer immédiatement à écrire.
+
+Il ne doit pas être obligé d'ouvrir plusieurs fenêtres ou panneaux pour modifier un texte simple.
+
+Lorsqu'un bloc de texte est sélectionné, afficher les commandes utiles :
+- Police.
+- Taille.
+- Gras.
+- Italique.
+- Soulignement.
+- Couleur.
+- Alignement.
+- Interligne.
+- Espacement des paragraphes.
+- Listes.
+- Retraits.
+- Marges internes.
+- Options de disposition.
+
+La modification du texte doit être fluide et ne doit pas déformer accidentellement les autres éléments de la page.
+
+## 6. Ajouter une barre de mise en forme contextuelle
+
+Lorsqu'un utilisateur sélectionne un texte, afficher une barre d'outils adaptée.
+
+Elle doit permettre de modifier rapidement les propriétés les plus utilisées.
+
+Cette barre doit apparaître à proximité du texte sélectionné, sans cacher le contenu.
+
+Elle doit rester accessible et ne pas gêner la saisie.
+
+Les options avancées peuvent rester disponibles dans l'inspecteur latéral.
+
+## 7. Gérer les styles de texte
+
+Créer un système de styles réutilisables.
+
+Exemples :
+- Titre principal.
+- Titre de chapitre.
+- Titre de section.
+- Sous-titre.
+- Corps du texte.
+- Citation.
+- Définition.
+- Exemple.
+- Attention.
+- Résumé.
+- Exercice.
+- Référence.
+- Légende d'image.
+
+Lorsqu'un utilisateur modifie un style, il doit pouvoir choisir entre :
+- Modifier uniquement le texte sélectionné.
+- Mettre à jour le style pour les éléments qui l'utilisent.
+- Appliquer le style à plusieurs éléments sélectionnés.
+
+Les styles doivent être enregistrés dans le document et conservés lors de la sauvegarde et de l'exportation.
+
+---
+
+# PARTIE 3 — ÉCRIRE UNE SEULE FOIS ET RÉPARTIR AUTOMATIQUEMENT LE CONTENU SUR LES PAGES
+
+## 8. Mettre en place un véritable système de texte continu
+
+C'est une fonctionnalité prioritaire.
+
+Je veux pouvoir écrire un chapitre entier une seule fois, sans devoir créer manuellement plusieurs blocs de texte et copier-coller le contenu page par page.
+
+Exemple :
+
+L'utilisateur écrit un chapitre de plusieurs milliers de mots.
+
+BookStudio doit pouvoir :
+1. Recevoir l'intégralité du texte.
+2. Calculer l'espace disponible sur la page.
+3. Placer automatiquement le contenu.
+4. Créer les pages supplémentaires nécessaires.
+5. Continuer le texte sur les pages suivantes.
+6. Conserver l'ordre des paragraphes.
+7. Respecter les marges et les dimensions du document.
+8. Conserver les styles et la mise en forme.
+9. Recalculer la pagination lorsque le texte change.
+
+L'utilisateur doit pouvoir écrire son contenu une seule fois et laisser BookStudio gérer la répartition.
+
+Le système ne doit jamais couper arbitrairement un paragraphe au milieu d'un mot.
+
+Il doit respecter les règles de composition typographique.
+
+## 9. Relier automatiquement les blocs de texte
+
+Créer un système de blocs de texte liés.
+
+Exemple :
+
+Page 1 : début du chapitre.
+
+Page 2 : continuation automatique.
+
+Page 3 : continuation automatique.
+
+Page 4 : fin du chapitre.
+
+Ces blocs doivent appartenir à un même flux de texte.
+
+Lorsque l'utilisateur ajoute du texte sur la première page, les pages suivantes doivent se mettre à jour automatiquement.
+
+Lorsque l'utilisateur supprime du texte, le contenu doit se redistribuer correctement.
+
+Lorsque l'utilisateur modifie la taille de la police, la largeur du bloc ou les marges, la pagination doit être recalculée.
+
+L'utilisateur doit pouvoir interrompre ce lien s'il souhaite créer une mise en page indépendante.
+
+Prévoir les commandes :
+- Lier au bloc suivant.
+- Lier au bloc précédent.
+- Délier les blocs.
+- Afficher les blocs liés.
+- Reprendre le flux de texte.
+- Réinitialiser la répartition.
+
+## 10. Gestion intelligente des débordements
+
+Si un texte dépasse l'espace disponible sur une page, BookStudio doit détecter automatiquement le débordement.
+
+Afficher une indication claire.
+
+Proposer :
+- Continuer automatiquement sur une nouvelle page.
+- Continuer dans un bloc existant.
+- Créer une page supplémentaire.
+- Réduire l'espacement selon les préférences de l'utilisateur.
+- Ajuster la mise en page manuellement.
+
+Ne jamais supprimer silencieusement du texte qui dépasse.
+
+Ne jamais tronquer le contenu sans avertissement.
+
+Si l'utilisateur choisit la pagination automatique, créer les pages nécessaires et conserver la continuité du contenu.
+
+## 11. Conserver les mises en forme pendant la pagination
+
+Le système de pagination doit préserver :
+- Les titres.
+- Les paragraphes.
+- Les listes.
+- Les tableaux.
+- Les citations.
+- Les liens.
+- Les images insérées dans le flux.
+- Les styles.
+- Les espacements.
+- Les notes et références.
+
+Prévoir des règles de composition :
+- Éviter les titres seuls en bas de page.
+- Éviter les premières lignes isolées d'un paragraphe.
+- Éviter les dernières lignes isolées lorsque cela peut être évité.
+- Garder les légendes proches de leurs images.
+- Garder les éléments associés ensemble lorsque cela est demandé.
+- Éviter de séparer inutilement les éléments d'un même groupe.
+
+Lorsque la conservation d'un groupe n'est pas possible, proposer une répartition cohérente.
+
+## 12. Distinguer texte continu et mise en page libre
+
+Tous les textes ne doivent pas nécessairement être répartis automatiquement.
+
+Prévoir deux modes :
+
+**Mode texte continu :**
+Le contenu se répartit automatiquement entre les pages.
+
+**Mode mise en page libre :**
+L'utilisateur place librement ses blocs de texte et contrôle leur position.
+
+L'utilisateur doit pouvoir passer d'un mode à l'autre lorsque cela est techniquement possible, sans perdre son contenu.
+
+---
+
+# PARTIE 4 — AJOUTER RAPIDEMENT DES ÉLÉMENTS AUX PAGES
+
+## 13. Améliorer la fonction Ajouter
+
+Créer un système d'ajout simple et intuitif.
+
+L'utilisateur doit pouvoir ajouter rapidement :
+- Un bloc de texte.
+- Un titre.
+- Une image.
+- Une forme.
+- Une ligne.
+- Un tableau.
+- Une zone de couleur.
+- Un encadré.
+- Une citation.
+- Une définition.
+- Un exemple.
+- Une illustration.
+- Un numéro de page.
+- Un bloc prédéfini.
+- Un modèle de mise en page.
+
+Chaque élément doit pouvoir être ajouté directement à la page active.
+
+Après l'ajout, l'élément doit être immédiatement sélectionné et prêt à être manipulé.
+
+Ne pas imposer de fenêtre de configuration avant chaque insertion.
+
+Utiliser des paramètres par défaut intelligents et laisser la possibilité de les modifier ensuite.
+
+## 14. Réutiliser un élément sur plusieurs pages
+
+Permettre de créer un élément une seule fois et de le réutiliser sur plusieurs pages.
+
+Exemple :
+
+L'utilisateur crée un encadré pédagogique avec :
+- Un titre.
+- Une couleur.
+- Une bordure.
+- Une icône.
+- Un texte.
+
+Il peut ensuite l'ajouter à plusieurs pages sans le reconstruire.
+
+Prévoir :
+- Ajouter à la bibliothèque personnelle.
+- Insérer sur la page actuelle.
+- Insérer sur les pages sélectionnées.
+- Dupliquer.
+- Modifier l'original.
+- Enregistrer comme modèle.
+
+Distinguer deux comportements :
+
+**Copie indépendante :** chaque insertion peut être modifiée séparément.
+
+**Élément synchronisé :** les modifications de l'original peuvent être répercutées sur les copies qui lui sont liées, avec possibilité de détacher une copie.
+
+Ne pas synchroniser automatiquement tous les éléments sans demander à l'utilisateur.
+
+## 15. Ajouter un élément à plusieurs pages en une seule opération
+
+Permettre de sélectionner plusieurs pages dans le panneau des pages et d'y insérer un élément commun.
+
+Exemples :
+- Ajouter un logo sur toutes les pages.
+- Ajouter un pied de page.
+- Ajouter une ligne décorative.
+- Ajouter un élément de navigation.
+- Ajouter un encadré identique sur plusieurs pages.
+- Ajouter une image récurrente.
+
+Proposer des choix :
+- Page actuelle.
+- Pages sélectionnées.
+- Toutes les pages.
+- Pages d'une section.
+- Pages paires.
+- Pages impaires.
+
+L'application doit vérifier que l'élément ne masque pas les contenus existants.
+
+## 16. Créer une bibliothèque d'éléments réutilisables
+
+Ajouter une bibliothèque qui permet de sauvegarder les éléments créés.
+
+Catégories :
+- Textes.
+- Titres.
+- Encadrés.
+- Formes.
+- Illustrations.
+- Tableaux.
+- Compositions.
+- Blocs pédagogiques.
+- Éléments décoratifs.
+- En-têtes et pieds de page.
+
+Chaque élément sauvegardé doit pouvoir être prévisualisé, renommé, modifié, dupliqué et supprimé.
+
+Cette bibliothèque doit rester disponible dans les projets où elle est autorisée, selon le système de stockage existant.
+
+---
+
+# PARTIE 5 — AMÉLIORER LA GESTION DES IMAGES
+
+## 17. Insérer et manipuler facilement les images
+
+Lorsqu'une image est ajoutée :
+- Elle apparaît directement sur la page.
+- Elle est sélectionnée automatiquement.
+- Elle peut être déplacée.
+- Elle peut être redimensionnée.
+- Elle peut être recadrée.
+- Elle peut être remplacée.
+- Elle peut être alignée.
+- Elle peut être dupliquée.
+
+Proposer un ajustement automatique :
+- Contenir l'image.
+- Remplir le cadre.
+- Ajuster au format original.
+- Recadrer librement.
+
+Conserver les proportions originales lorsque c'est souhaité.
+
+## 18. Remplacer une image sans perdre sa mise en page
+
+Si l'utilisateur souhaite changer une image, il doit pouvoir la remplacer directement.
+
+Conserver :
+- La position.
+- Les dimensions.
+- Le recadrage lorsque cela reste compatible.
+- Les bordures.
+- Les effets.
+- Les paramètres de disposition.
+
+Le remplacement ne doit pas obliger à refaire la composition de la page.
+
+---
+
+# PARTIE 6 — AMÉLIORER LA MANIPULATION DES FORMES ET DES TABLEAUX
+
+## 19. Formes
+
+Faciliter la création et la modification des formes.
+
+Permettre :
+- Le déplacement.
+- Le redimensionnement.
+- La rotation.
+- Le changement de couleur.
+- Le changement de bordure.
+- Le réglage de l'épaisseur.
+- Le réglage de la transparence.
+- La duplication.
+- L'alignement.
+- Le regroupement.
+
+Pour les formes complexes, proposer des poignées adaptées.
+
+## 20. Tableaux
+
+Faciliter :
+- L'ajout de lignes.
+- L'ajout de colonnes.
+- La suppression de lignes.
+- La suppression de colonnes.
+- Le redimensionnement des cellules.
+- Le déplacement du tableau.
+- La fusion des cellules.
+- La séparation des cellules.
+- La modification des bordures.
+- Le changement des couleurs.
+- L'alignement du texte.
+
+Permettre de continuer un tableau sur plusieurs pages lorsqu'il dépasse la hauteur disponible.
+
+Lorsque le tableau continue sur une autre page, permettre de répéter automatiquement son en-tête.
+
+Éviter de séparer inutilement une ligne de tableau entre deux pages.
+
+---
+
+# PARTIE 7 — GROUPEMENT ET ORGANISATION DES ÉLÉMENTS
+
+## 21. Sélection multiple
+
+Permettre de sélectionner plusieurs éléments avec la touche Maj ou une sélection par rectangle.
+
+Les éléments sélectionnés doivent pouvoir être :
+- Déplacés ensemble.
+- Alignés.
+- Redimensionnés lorsque cela est compatible.
+- Dupliqués.
+- Copiés.
+- Coupés.
+- Supprimés.
+- Regroupés.
+
+## 22. Grouper et dégrouper
+
+Créer une fonction de groupement.
+
+Exemple :
+
+Un utilisateur sélectionne un titre, une forme, une icône et un encadré.
+
+Il peut les regrouper pour les déplacer ensemble.
+
+Prévoir :
+- Grouper.
+- Dégrouper.
+- Modifier un élément à l'intérieur du groupe.
+- Déplacer le groupe.
+- Dupliquer le groupe.
+
+Le groupement ne doit pas fusionner définitivement les éléments.
+
+## 23. Calques et ordre d'affichage
+
+Améliorer le panneau des calques.
+
+Afficher les éléments de la page avec :
+- Leur nom.
+- Leur type.
+- Leur ordre.
+- Leur visibilité.
+- Leur verrouillage.
+
+Permettre :
+- Mettre au premier plan.
+- Mettre à l'arrière-plan.
+- Avancer d'un niveau.
+- Reculer d'un niveau.
+- Verrouiller.
+- Déverrouiller.
+- Masquer.
+- Afficher.
+- Renommer.
+
+Permettre de sélectionner un objet depuis le panneau même lorsqu'il est difficile à sélectionner directement sur la page.
+
+---
+
+# PARTIE 8 — ALIGNEMENT ET MISE EN PAGE INTELLIGENTE
+
+## 24. Guides automatiques
+
+Créer un système de guides intelligents.
+
+Lorsque l'utilisateur déplace un élément, afficher des lignes de repère pour :
+- Le centre horizontal.
+- Le centre vertical.
+- Les bords des autres éléments.
+- Les marges.
+- Les espacements réguliers.
+- Les alignements communs.
+
+Les guides doivent apparaître uniquement lorsqu'ils sont utiles.
+
+## 25. Outils d'alignement
+
+Ajouter les commandes :
+- Aligner à gauche.
+- Centrer horizontalement.
+- Aligner à droite.
+- Aligner en haut.
+- Centrer verticalement.
+- Aligner en bas.
+- Distribuer horizontalement.
+- Distribuer verticalement.
+- Même largeur.
+- Même hauteur.
+- Même taille.
+
+Ces commandes doivent fonctionner sur une sélection multiple.
+
+## 26. Magnétisme intelligent
+
+Permettre d'activer ou de désactiver le magnétisme.
+
+Le magnétisme doit aider à aligner les objets sans empêcher leur déplacement libre.
+
+Prévoir des réglages pour :
+- Marges.
+- Guides.
+- Grille.
+- Autres objets.
+- Centre de page.
+
+L'utilisateur doit toujours pouvoir travailler librement lorsqu'il désactive ces aides.
+
+---
+
+# PARTIE 9 — AMÉLIORER LA GESTION DES PAGES
+
+## 27. Ajouter rapidement une page
+
+Faciliter l'ajout de pages.
+
+Prévoir des commandes claires :
+- Ajouter une page après.
+- Ajouter une page avant.
+- Dupliquer la page.
+- Supprimer la page.
+- Ajouter plusieurs pages.
+- Insérer une page à un emplacement précis.
+
+Lorsqu'une page est ajoutée, elle doit reprendre les paramètres du document et proposer les mêmes possibilités de création que les autres pages.
+
+## 28. Dupliquer une page intelligemment
+
+La duplication doit conserver :
+- Les éléments.
+- Les positions.
+- Les styles.
+- Les dimensions.
+- Les paramètres de page.
+- Les relations entre les éléments lorsque cela est approprié.
+
+Proposer une duplication :
+- Identique.
+- Avec uniquement la structure.
+- Avec le contenu et les éléments modifiables.
+
+Ne pas modifier l'original lorsqu'une copie est modifiée.
+
+## 29. Réorganiser les pages
+
+Permettre de déplacer les pages par glisser-déposer dans le panneau des miniatures.
+
+Ajouter :
+- Déplacement d'une page.
+- Sélection de plusieurs pages.
+- Déplacement de plusieurs pages ensemble.
+- Duplication multiple.
+- Suppression multiple.
+- Déplacement vers une autre section.
+
+Les références internes, la numérotation et les liens doivent être actualisés correctement après réorganisation.
+
+## 30. Modèles de pages
+
+Permettre de sauvegarder une page comme modèle.
+
+Exemples :
+- Page de couverture.
+- Page de chapitre.
+- Page de cours.
+- Page d'exercices.
+- Page de résumé.
+- Page de conclusion.
+- Page d'illustration.
+- Page de tableau.
+- Page de citations.
+
+Lorsqu'un modèle est appliqué, l'utilisateur doit pouvoir choisir de conserver ou non certains contenus existants.
+
+---
+
+# PARTIE 10 — AMÉLIORER LES ACTIONS RAPIDES
+
+## 31. Copier, coller et dupliquer
+
+Garantir un fonctionnement naturel des commandes :
+- Ctrl+C : copier.
+- Ctrl+X : couper.
+- Ctrl+V : coller.
+- Ctrl+D : dupliquer.
+- Ctrl+Z : annuler.
+- Ctrl+Y : rétablir.
+- Suppr : supprimer l'élément sélectionné.
+
+La copie doit préserver les propriétés pertinentes de l'élément.
+
+## 32. Historique des actions
+
+Créer un historique fiable.
+
+Chaque action importante doit pouvoir être annulée et rétablie.
+
+Exemples :
+- Déplacement.
+- Redimensionnement.
+- Modification de texte.
+- Modification de couleur.
+- Insertion d'image.
+- Suppression.
+- Duplication.
+- Réorganisation.
+- Modification de page.
+
+L'historique ne doit pas enregistrer chaque caractère comme une action indépendante lorsque cela rend son utilisation pénible.
+
+Prévoir des regroupements intelligents des actions de saisie.
+
+## 33. Menu contextuel
+
+Lorsqu'un utilisateur fait un clic droit sur un élément, afficher un menu adapté.
+
+Pour un texte :
+- Modifier.
+- Copier.
+- Couper.
+- Dupliquer.
+- Supprimer.
+- Modifier le style.
+- Lier au texte suivant si compatible.
+
+Pour une image :
+- Remplacer.
+- Recadrer.
+- Copier.
+- Dupliquer.
+- Positionner.
+- Supprimer.
+
+Pour une forme :
+- Modifier.
+- Changer la couleur.
+- Modifier la bordure.
+- Dupliquer.
+- Grouper.
+- Supprimer.
+
+Pour une page :
+- Ajouter.
+- Dupliquer.
+- Renommer.
+- Déplacer.
+- Supprimer.
+
+Le menu doit afficher uniquement les commandes applicables à l'élément concerné, tout en conservant les autres fonctionnalités disponibles dans leurs emplacements habituels.
+
+---
+
+# PARTIE 11 — AMÉLIORER L'EXPÉRIENCE DE TRAVAIL
+
+## 34. Manipulation sans fenêtres inutiles
+
+Les actions courantes doivent pouvoir être réalisées directement sur la page.
+
+Ne pas ouvrir une grande fenêtre pour une modification simple.
+
+Utiliser :
+- Les barres contextuelles.
+- Les inspecteurs latéraux.
+- Les commandes rapides.
+- Les menus contextuels.
+- Les raccourcis clavier.
+
+Les paramètres avancés doivent rester accessibles.
+
+## 35. Retour visuel immédiat
+
+Chaque action doit produire un retour visuel clair.
+
+Exemples :
+- Élément ajouté.
+- Élément sélectionné.
+- Élément déplacé.
+- Image remplacée.
+- Page créée.
+- Texte réparti.
+- Modification enregistrée.
+
+Afficher des messages discrets et ne pas bloquer le travail.
+
+## 36. Mode de travail
+
+Permettre à l'utilisateur de choisir son niveau de confort.
+
+- Mode normal : toutes les commandes habituelles.
+- Mode mise en page : priorité aux outils de positionnement.
+- Mode écriture : priorité au texte et à la saisie.
+- Mode lecture : aperçu du document sans poignées de manipulation.
+
+Ces modes doivent changer la présentation de l'espace de travail, sans supprimer les fonctionnalités.
+
+---
+
+# PARTIE 12 — FIABILITÉ TECHNIQUE ET SAUVEGARDE
+
+## 37. Préserver le contenu pendant toutes les manipulations
+
+Chaque action doit préserver les données.
+
+Ne jamais perdre :
+- Du texte.
+- Une image.
+- Une mise en forme.
+- Une position.
+- Une relation entre blocs.
+- Une page.
+- Un tableau.
+- Un élément groupé.
+
+Mettre en place une sauvegarde automatique fiable.
+
+Afficher clairement l'état :
+- Enregistrement en cours.
+- Enregistré.
+- Modifications non enregistrées.
+- Erreur d'enregistrement.
+
+Éviter qu'une sauvegarde ancienne écrase des modifications plus récentes.
+
+## 38. Performance
+
+Les opérations de manipulation et de pagination doivent rester fluides.
+
+Éviter de recalculer inutilement toutes les pages lorsqu'une petite modification ne concerne qu'une zone limitée.
+
+Mettre en place :
+- Un recalcul intelligent de la pagination.
+- Une mise à jour incrémentale.
+- Une gestion efficace des éléments sélectionnés.
+- Une optimisation des grands documents.
+- Une limitation des rendus inutiles.
+- Une gestion correcte des événements de souris et de clavier.
+
+Le système doit rester utilisable avec des livres contenant plusieurs centaines de pages.
+
+---
+
+# PARTIE 13 — ARCHITECTURE ET MÉTHODE D'IMPLÉMENTATION
+
+Avant de modifier le code :
+
+1. Examiner l'architecture actuelle.
+2. Identifier le moteur de rendu des pages.
+3. Identifier le système de sélection des objets.
+4. Identifier le système de déplacement et de redimensionnement.
+5. Identifier la structure des blocs de texte.
+6. Identifier le système de pagination.
+7. Identifier la gestion des pages.
+8. Identifier le stockage des documents.
+9. Identifier le système d'historique.
+10. Identifier les composants d'interface concernés.
+
+Ne pas inventer des fichiers ou des fonctions sans examiner le projet.
+
+Réutiliser les composants existants lorsqu'ils sont adaptés.
+
+Éviter de reconstruire entièrement l'éditeur si des systèmes fonctionnels existent déjà.
+
+Créer des fonctions et composants réutilisables lorsque cela améliore réellement l'architecture.
+
+Préserver la compatibilité avec les anciens documents.
+
+Si le modèle de données doit évoluer pour gérer les blocs liés ou les éléments réutilisables, prévoir une migration compatible et une solution de récupération.
+
+## Ordre de développement recommandé
+
+Phase 1 :
+Améliorer la sélection, le déplacement, le redimensionnement et la manipulation des éléments.
+
+Phase 2 :
+Améliorer l'édition du texte et les outils contextuels.
+
+Phase 3 :
+Développer le système de texte continu et la pagination automatique.
+
+Phase 4 :
+Développer les éléments réutilisables et leur insertion sur plusieurs pages.
+
+Phase 5 :
+Améliorer les images, formes, tableaux, groupes et calques.
+
+Phase 6 :
+Améliorer la gestion des pages et les actions rapides.
+
+Phase 7 :
+Optimiser les performances, la sauvegarde et la compatibilité.
+
+Ne pas commencer toutes les modifications en même temps. Procéder par étapes et vérifier chaque partie.
+
+---
+
+# PARTIE 14 — TESTS OBLIGATOIRES
+
+Tester les scénarios suivants :
+
+1. Créer une page et ajouter un texte.
+2. Déplacer ce texte.
+3. Modifier ses dimensions.
+4. Modifier sa police.
+5. Ajouter une image.
+6. Recadrer l'image.
+7. Remplacer l'image.
+8. Ajouter une forme.
+9. Grouper plusieurs objets.
+10. Déplacer un groupe.
+11. Dupliquer une page.
+12. Réorganiser plusieurs pages.
+13. Écrire un chapitre de plusieurs pages.
+14. Vérifier sa répartition automatique.
+15. Modifier le texte de la première page.
+16. Vérifier que les pages suivantes sont actualisées.
+17. Insérer un élément sur plusieurs pages.
+18. Modifier une copie indépendante.
+19. Vérifier les éléments synchronisés.
+20. Annuler et rétablir plusieurs actions.
+21. Fermer et rouvrir le projet.
+22. Vérifier que tout le contenu est conservé.
+23. Exporter le document en PDF.
+24. Vérifier la pagination du PDF.
+
+Exécuter également les tests, le lint, TypeScript et la compilation selon les commandes réellement disponibles dans le projet.
+
+Corriger les erreurs avant de considérer le travail terminé.
+
+---
+
+# RÉSULTAT FINAL ATTENDU
+
+Je veux que BookStudio devienne un logiciel dans lequel un utilisateur peut travailler naturellement.
+
+Il doit pouvoir écrire un chapitre entier sans se soucier de créer manuellement toutes les pages.
+
+Il doit pouvoir ajouter un élément en un clic, le déplacer facilement, le redimensionner, le dupliquer et le réutiliser.
+
+Il doit pouvoir sélectionner plusieurs objets et les organiser ensemble.
+
+Il doit pouvoir créer une page, la dupliquer et la réorganiser sans difficulté.
+
+Il doit pouvoir insérer un même élément sur plusieurs pages sans devoir le reconstruire à chaque fois.
+
+Il doit pouvoir modifier son contenu sans provoquer des problèmes de pagination ou de mise en page.
+
+**PRIORITÉ ABSOLUE : FACILITÉ DE MANIPULATION, AUTOMATISATION INTELLIGENTE ET PRÉSERVATION DU CONTENU.**
+
+Je ne veux pas une simple amélioration esthétique. Je veux une véritable amélioration du fonctionnement de l'éditeur.
+
+Conserve tous les outils et toutes les fonctionnalités actuelles. Ne supprime aucun élément. Ne remplace pas les outils existants par des versions simplifiées qui auraient moins de possibilités.
+
+Étudie d'abord le code réel, puis implémente les améliorations directement dans le projet, en respectant son architecture et en vérifiant chaque modification.

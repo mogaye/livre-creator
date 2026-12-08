@@ -1210,6 +1210,7 @@ export interface BookDocument {
   comments: CommentItem[];
   numbering: NumberingSettings;
   snapshots: DocumentSnapshot[];
+  wordGoal?: number;
 }
 
 export interface LibraryAsset {
@@ -1247,6 +1248,8 @@ export interface UIPreferences {
   rightPanelWidthPx: number;
   autoSaveIntervalMs: number;
   favoriteFonts: string[];
+  favoritePageDesignIds?: string[];
+  recentPageDesignIds?: string[];
   aiEndpoint?: string;
   aiApiKey?: string;
   aiModel?: string;

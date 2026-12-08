@@ -86,13 +86,13 @@ const BookStudioShell: React.FC = () => {
           <div className="no-print md:hidden flex items-center justify-between px-3 py-1.5 border-b bs-edit-bar text-xs">
             <button
               onClick={() => updatePreferences({ leftPanelOpen: !leftOpen })}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bs-edit-btn"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bs-edit-btn"
             >
               <PanelLeft className="w-3.5 h-3.5" /> {leftOpen ? 'Masquer nav.' : 'Navigation'}
             </button>
             <button
               onClick={() => updatePreferences({ rightPanelOpen: !rightOpen })}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bs-edit-btn"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bs-edit-btn"
             >
               {rightOpen ? 'Masquer prop.' : 'Propriétés'} <PanelRight className="w-3.5 h-3.5" />
             </button>
@@ -166,7 +166,7 @@ const BookStudioShell: React.FC = () => {
       )}
 
       {toastMessage && (
-        <div className="no-print fixed bottom-11 right-6 z-[60] px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-medium shadow-2xl border border-slate-700/70 backdrop-blur-sm">
+        <div className="no-print fixed bottom-11 right-6 z-[60] px-4 py-2.5 rounded-[8px] bg-slate-900 text-white text-xs font-medium shadow-lg border border-slate-700/80">
           {toastMessage}
         </div>
       )}

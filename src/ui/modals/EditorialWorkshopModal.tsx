@@ -771,7 +771,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
         className="hidden"
       />
 
-      <div className="bs-win-card rounded-2xl w-full max-w-7xl h-[92vh] max-h-[880px] flex flex-col overflow-hidden">
+      <div className="bs-win-card rounded-[9px] w-full max-w-7xl h-[92vh] max-h-[880px] flex flex-col overflow-hidden">
         {/* Barre supérieure */}
         <div className="px-4 py-2.5 border-b border-[var(--bs-border)] bs-win-header flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -793,14 +793,14 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Nom du composant…"
-              className="w-48 px-2.5 py-1 rounded-xl bs-win-inset text-xs font-semibold outline-none"
+              className="w-48 px-2.5 py-1 rounded-[6px] bs-win-inset text-xs font-semibold outline-none"
             />
 
             <select
               aria-label="Famille de destination"
               value={familyId}
               onChange={(e) => setFamilyId(e.target.value)}
-              className="px-2 py-1 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
             >
               {families.map((fam) => (
                 <option key={fam.id} value={fam.id}>
@@ -813,13 +813,13 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={() => setManageFamiliesOpen((v) => !v)}
               title="Créer, renommer ou réorganiser vos familles"
-              className="px-2 py-1 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] flex items-center gap-1"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[11px] flex items-center gap-1"
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Familles</span>
             </button>
 
-            <div className="flex items-center gap-1 border border-[var(--bs-border)] rounded-xl px-1.5 py-0.5 bg-[var(--bs-surface)] text-[11px]">
+            <div className="flex items-center gap-1 border border-[var(--bs-border)] rounded-[6px] px-1.5 py-0.5 bg-[var(--bs-surface)] text-[11px]">
               <button type="button" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))} title="Dézoomer">
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -833,7 +833,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={() => setShowRulers((v) => !v)}
               title="Afficher / masquer les règles (mm)"
-              className={`p-1.5 rounded-lg border text-xs ${showRulers ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
+              className={`p-1.5 rounded-[5px] border text-xs ${showRulers ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
             >
               <Ruler className="w-3.5 h-3.5" />
             </button>
@@ -841,7 +841,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={() => setShowGrid((v) => !v)}
               title="Afficher / masquer la grille"
-              className={`p-1.5 rounded-lg border text-xs ${showGrid ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
+              className={`p-1.5 rounded-[5px] border text-xs ${showGrid ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
             >
               <Grid className="w-3.5 h-3.5" />
             </button>
@@ -849,7 +849,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={() => setSnapEnabled((v) => !v)}
               title="Aimantation & guides d’alignement"
-              className={`p-1.5 rounded-lg border text-xs ${snapEnabled ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
+              className={`p-1.5 rounded-[5px] border text-xs ${snapEnabled ? 'bg-blue-600 text-white border-blue-600' : 'border-[var(--bs-border)]'}`}
             >
               <Magnet className="w-3.5 h-3.5" />
             </button>
@@ -858,7 +858,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={() => importRef.current?.click()}
               title="Importer un composant JSON"
-              className="p-1.5 rounded-lg border border-[var(--bs-border)] hover:border-blue-500"
+              className="p-1.5 rounded-[5px] border border-[var(--bs-border)] hover:border-blue-500"
             >
               <Upload className="w-3.5 h-3.5" />
             </button>
@@ -871,7 +871,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
                 )
               }
               title="Exporter ce composant en JSON"
-              className="p-1.5 rounded-lg border border-[var(--bs-border)] hover:border-blue-500"
+              className="p-1.5 rounded-[5px] border border-[var(--bs-border)] hover:border-blue-500"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
@@ -879,7 +879,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
             <button
               type="button"
               onClick={handleSaveComponent}
-              className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
+              className="px-3 py-1 rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
             >
               {savedFeedback ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
               <span>{savedFeedback ? 'Enregistré' : 'Enregistrer'}</span>
@@ -888,7 +888,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
             <button
               type="button"
               onClick={handleSaveAndInsert}
-              className="px-3 py-1 rounded-xl bs-edit-primary text-xs font-semibold flex items-center gap-1"
+              className="px-3 py-1 rounded-[6px] bs-edit-primary text-xs font-semibold flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Insérer sur la page</span>
@@ -898,7 +898,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
               type="button"
               onClick={onClose}
               aria-label="Fermer l’atelier"
-              className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)]"
+              className="p-1.5 rounded-[5px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1022,7 +1022,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
                       e.dataTransfer.setData('application/x-bs-workshop-kind', item.kind);
                     }}
                     onClick={() => addWorkshopElement(item.kind)}
-                    className="px-2 py-1.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-indigo-500 text-[11px] font-medium text-left truncate flex items-center gap-1 transition"
+                    className="px-2 py-1.5 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-indigo-500 text-[11px] font-medium text-left truncate flex items-center gap-1 transition"
                     title={`Ajouter : ${item.label}`}
                   >
                     <Plus className="w-3 h-3 text-indigo-600 shrink-0" />
@@ -1034,12 +1034,12 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
           </div>
 
           {/* Canevas central interactif */}
-          <div className="flex-1 min-h-0 overflow-auto bg-slate-100 dark:bg-slate-900/70 flex items-center justify-center p-6 relative">
+          <div className="flex-1 min-h-0 overflow-auto bg-[var(--bs-canvas)] flex items-center justify-center p-6 relative">
             <div className="relative">
               {showRulers && (
                 <>
                   <div
-                    className="h-5 mb-1 flex items-center justify-between px-1 text-[9px] font-mono text-slate-500 bg-white/80 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-t"
+                    className="h-5 mb-1 flex items-center justify-between px-1 text-[9px] font-mono text-[var(--bs-muted)] bg-[var(--bs-surface)] border border-[var(--bs-border)] rounded-t"
                     style={{ width: `${boardPxW}px` }}
                   >
                     <span>0 mm</span>
@@ -1073,7 +1073,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
                     : undefined,
                   backgroundSize: showGrid ? '20px 20px' : undefined,
                 }}
-                className="relative shadow-xl overflow-hidden select-none"
+                className="relative shadow-[var(--bs-shadow-lg)] overflow-hidden select-none"
               >
                 {activeGuideX !== null && (
                   <div
@@ -1382,7 +1382,7 @@ export const EditorialWorkshopModal: React.FC<{ onClose: () => void }> = ({ onCl
                       </div>
 
                       {/* Configuration Champ dynamique (§9.5) */}
-                      <div className="p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
+                      <div className="p-2.5 rounded-[7px] border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
                         <label className="flex items-center justify-between font-bold text-[11px] text-indigo-700 dark:text-indigo-300 cursor-pointer">
                           <span className="flex items-center gap-1">
                             <BadgeCheck className="w-3.5 h-3.5" /> Champ personnalisable

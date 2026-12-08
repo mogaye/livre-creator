@@ -533,7 +533,7 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
       <div
         role="tablist"
         aria-label="Onglets de l’inspecteur éditorial"
-        className="grid grid-cols-3 gap-1 p-1 rounded-xl bs-edit-inset"
+        className="grid grid-cols-3 gap-1 p-1 rounded-[7px] bs-edit-inset"
       >
         {INSPECTOR_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -545,10 +545,10 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`py-1 px-1.5 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 transition ${
+              className={`py-1 px-1.5 rounded-[5px] text-[10.5px] font-medium flex items-center justify-center gap-1 transition ${
                 active
                   ? 'bs-edit-primary font-semibold'
-                  : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                  : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
               }`}
             >
               <Icon className="w-3 h-3 shrink-0" />
@@ -1610,7 +1610,7 @@ export const EditorialInspectorTabs: React.FC<EditorialInspectorTabsProps> = ({
           )}
 
           {callout && (
-            <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 space-y-1.5">
+            <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-1.5">
               <div className="text-[10.5px] font-semibold text-[var(--bs-text)] flex items-center gap-1">
                 <BookmarkPlus className="w-3.5 h-3.5 text-blue-600" />
                 Enregistrer comme nouveau modèle

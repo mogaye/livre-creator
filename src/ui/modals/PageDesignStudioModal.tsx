@@ -222,9 +222,9 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
 
   return (
     <div className="fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-3 sm:p-5">
-      <div className="w-full max-w-6xl h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden">
+      <div className="w-full max-w-6xl h-[90vh] rounded-[9px] bs-win-shell flex flex-col overflow-hidden">
         {/* En-tête */}
-        <div className="px-6 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bs-win-header flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base font-bold truncate">
               Modèles Design de Page · Créateur &amp; Galerie
@@ -237,7 +237,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
             type="button"
             onClick={onClose}
             aria-label="Fermer l'atelier design de page"
-            className="p-2 rounded-xl bs-win-btn shrink-0"
+            className="p-2 rounded-[6px] bs-win-btn shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -255,13 +255,13 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Rechercher un modèle design…"
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bs-win-inset text-xs outline-none"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-[6px] bs-win-inset text-xs outline-none"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleNewCustomBlank}
-                className="px-3 py-1.5 rounded-xl bs-win-primary text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                className="px-3 py-1.5 rounded-[6px] bs-win-primary text-xs font-semibold flex items-center gap-1.5 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" /> Nouveau modèle créable
               </button>
@@ -273,7 +273,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
+                  className={`px-2.5 py-1 rounded-[5px] text-[11px] font-medium transition ${
                     categoryFilter === cat.id
                       ? 'bg-blue-600 text-white'
                       : 'bs-win-btn text-[var(--bs-text)]'
@@ -296,7 +296,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     return (
                       <div
                         key={preset.id}
-                        className={`group relative rounded-2xl p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
+                        className={`group relative rounded-[8px] p-2 border transition cursor-pointer flex flex-col gap-1.5 ${
                           isSelected
                             ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30 ring-1 ring-blue-500'
                             : 'border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-400'
@@ -333,7 +333,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                               e.stopPropagation();
                               handleDeleteCustomPreset(preset.id);
                             }}
-                            className="absolute top-2.5 right-2.5 p-1 rounded-lg bg-white/90 text-rose-600 border border-rose-200 opacity-0 group-hover:opacity-100 transition"
+                            className="absolute top-2.5 right-2.5 p-1 rounded-[5px] bg-[var(--bs-surface)] text-rose-600 border border-[var(--bs-border)] opacity-0 group-hover:opacity-100 transition"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -347,12 +347,12 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
           </div>
 
           {/* Colonne droite : Aperçu en direct & Créateur / Personnalisateur */}
-          <div className="lg:col-span-5 flex flex-col min-h-0 overflow-y-auto p-4 space-y-4 bg-[var(--bs-surface-alt)]/35 text-xs">
+          <div className="lg:col-span-5 flex flex-col min-h-0 overflow-y-auto p-4 space-y-4 bg-[var(--bs-surface-alt)] text-xs">
             {/* Aperçu */}
-            <div className="flex items-start gap-4 p-3 rounded-2xl bs-win-card">
+            <div className="flex items-start gap-4 p-3 rounded-[8px] bs-win-card">
               <div className="w-36 shrink-0">
                 <div
-                  className="relative bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden"
+                  className="relative bg-white rounded-[6px] border border-[var(--bs-border)] shadow-sm overflow-hidden"
                   style={{ aspectRatio: '210 / 297' }}
                 >
                   <PageDesignOverlay
@@ -383,7 +383,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   <button
                     type="button"
                     onClick={() => setPreviewEven(false)}
-                    className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold ${
+                    className={`px-2 py-1 rounded-[5px] text-[10.5px] font-semibold ${
                       !previewEven ? 'bg-blue-600 text-white' : 'bs-win-btn'
                     }`}
                   >
@@ -392,7 +392,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   <button
                     type="button"
                     onClick={() => setPreviewEven(true)}
-                    className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold ${
+                    className={`px-2 py-1 rounded-[5px] text-[10.5px] font-semibold ${
                       previewEven ? 'bg-blue-600 text-white' : 'bs-win-btn'
                     }`}
                   >
@@ -403,7 +403,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
             </div>
 
             {/* Haut modifiable */}
-            <div className="p-3 rounded-2xl bs-win-card space-y-2.5">
+            <div className="p-3 rounded-[8px] bs-win-card space-y-2.5">
               <div className="font-bold text-[11px] uppercase tracking-wide text-[var(--bs-muted)]">
                 Haut modifiable
               </div>
@@ -412,7 +412,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                 value={draft.headerText}
                 onChange={(e) => setDraft({ ...draft, headerText: e.target.value })}
                 placeholder="Ex. CHAPITRE 1 · {chapterTitle}"
-                className="w-full px-3 py-1.5 rounded-xl bs-win-inset outline-none font-medium"
+                className="w-full px-3 py-1.5 rounded-[6px] bs-win-inset outline-none font-medium"
               />
               <div className="flex flex-wrap gap-1">
                 {[
@@ -425,7 +425,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     key={tok}
                     type="button"
                     onClick={() => setDraft({ ...draft, headerText: tok })}
-                    className="px-2 py-0.5 rounded-md bs-win-btn text-[10px]"
+                    className="px-2 py-0.5 rounded-[5px] bs-win-btn text-[10px]"
                   >
                     {lbl}
                   </button>
@@ -439,7 +439,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, headerBadgeStyle: e.target.value as PageDesignHeaderBadgeStyle })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {HEADER_BADGE_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -455,7 +455,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, headerAlign: e.target.value as 'left' | 'center' | 'right' })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     <option value="center">Centré</option>
                     <option value="left">À gauche</option>
@@ -469,13 +469,13 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   ariaLabel="Police de l'en-tête du modèle design"
                   value={draft.headerFontFamily || 'Plus Jakarta Sans'}
                   onChange={(font) => setDraft({ ...draft, headerFontFamily: font })}
-                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset text-xs"
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset text-xs"
                 />
               </label>
             </div>
 
             {/* Bas = Numéro de page & Géométrie */}
-            <div className="p-3 rounded-2xl bs-win-card space-y-2.5">
+            <div className="p-3 rounded-[8px] bs-win-card space-y-2.5">
               <div className="font-bold text-[11px] uppercase tracking-wide text-[var(--bs-muted)]">
                 Bas (Numéro de page) &amp; Ornements
               </div>
@@ -487,7 +487,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, footerNumberStyle: e.target.value as PageDesignFooterNumberStyle })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {FOOTER_NUMBER_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -503,7 +503,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, cornerStyle: e.target.value as PageDesignCornerStyle })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {CORNER_STYLE_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -519,7 +519,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, topRuleStyle: e.target.value as PageDesignRuleStyle })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {RULE_STYLE_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -535,7 +535,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, bottomRuleStyle: e.target.value as PageDesignRuleStyle })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {RULE_STYLE_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -551,7 +551,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, sideAccent: e.target.value as PageDesignSideAccent })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {SIDE_ACCENT_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -567,7 +567,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                     onChange={(e) =>
                       setDraft({ ...draft, motif: e.target.value as PageDesignMotifKind })
                     }
-                    className="w-full mt-0.5 px-2 py-1.5 rounded-lg bs-win-inset outline-none"
+                    className="w-full mt-0.5 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
                   >
                     {MOTIF_OPTIONS.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -593,7 +593,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                       type="color"
                       value={draft[key]}
                       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                      className="w-full h-7 mt-0.5 rounded cursor-pointer border border-[var(--bs-border)] bg-transparent"
+                      className="w-full h-7 mt-0.5 rounded-[5px] cursor-pointer border border-[var(--bs-border)] bg-transparent"
                     />
                   </label>
                 ))}
@@ -610,7 +610,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
             </div>
 
             {/* Enregistrer comme modèle créable */}
-            <div className="p-3 rounded-2xl bs-win-card space-y-2">
+            <div className="p-3 rounded-[8px] bs-win-card space-y-2">
               <div className="font-bold text-[11px] uppercase tracking-wide text-[var(--bs-muted)]">
                 Enregistrer ce modèle dans ma bibliothèque
               </div>
@@ -620,13 +620,13 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder="Nom du modèle…"
-                  className="px-2.5 py-1.5 rounded-lg bs-win-inset outline-none"
+                  className="px-2.5 py-1.5 rounded-[6px] bs-win-inset outline-none"
                 />
                 <select
                   aria-label="Catégorie du modèle"
                   value={draft.category}
                   onChange={(e) => setDraft({ ...draft, category: e.target.value as PageDesignCategory })}
-                  className="px-2.5 py-1.5 rounded-lg bs-win-inset outline-none"
+                  className="px-2.5 py-1.5 rounded-[6px] bs-win-inset outline-none"
                 >
                   {PAGE_DESIGN_CATEGORIES.filter((c) => c.id !== 'all' && c.id !== 'custom').map((c) => (
                     <option key={c.id} value={c.id}>
@@ -638,7 +638,7 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
               <button
                 type="button"
                 onClick={handleSaveCustomPreset}
-                className="w-full py-2 px-3 rounded-xl bs-win-btn font-semibold flex items-center justify-center gap-1.5"
+                className="w-full py-2 px-3 rounded-[6px] bs-win-btn font-semibold flex items-center justify-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5 text-emerald-600" />
                 Enregistrer comme modèle créable
@@ -648,11 +648,11 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
         </div>
 
         {/* Barre d'actions finale */}
-        <div className="px-6 py-3.5 bs-win-header border-t border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+        <div className="px-5 py-3.5 bs-win-header border-t border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
           <button
             type="button"
             onClick={clearDesign}
-            className="px-3 py-1.5 rounded-xl bs-win-btn text-rose-600 font-semibold"
+            className="px-3 py-1.5 rounded-[6px] bs-win-btn text-rose-600 font-semibold"
           >
             Retirer le design
           </button>
@@ -660,21 +660,21 @@ export const PageDesignStudioModal: React.FC<{ onClose: () => void }> = ({ onClo
             <button
               type="button"
               onClick={() => applyDesign('page')}
-              className="px-3.5 py-1.5 rounded-xl bs-win-btn font-semibold"
+              className="px-3.5 py-1.5 rounded-[6px] bs-win-btn font-semibold"
             >
               Appliquer à cette page
             </button>
             <button
               type="button"
               onClick={() => applyDesign('book')}
-              className="px-3.5 py-1.5 rounded-xl bs-win-btn font-semibold"
+              className="px-3.5 py-1.5 rounded-[6px] bs-win-btn font-semibold"
             >
               Appliquer à tout le livre
             </button>
             <button
               type="button"
               onClick={() => applyDesign('section')}
-              className="px-4 py-1.5 rounded-xl bs-win-primary font-semibold flex items-center gap-1.5"
+              className="px-4 py-1.5 rounded-[6px] bs-win-primary font-semibold flex items-center gap-1.5"
             >
               <Check className="w-3.5 h-3.5" /> Appliquer à la section
             </button>

@@ -143,10 +143,10 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
   return (
     <div className="fixed inset-0 z-50 bs-win-backdrop flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden">
-        <div className="px-6 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
+      <div className="w-full max-w-4xl max-h-[90vh] rounded-[9px] bs-win-shell flex flex-col overflow-hidden">
+        <div className="px-5 py-3.5 bs-win-header flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bs-win-primary flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-[7px] bs-win-primary flex items-center justify-center shrink-0">
               <Sparkles className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
@@ -160,7 +160,7 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="p-2 rounded-xl bs-win-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0"
+            className="p-2 rounded-[6px] bs-win-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -191,7 +191,7 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
                   value={promptInput}
                   onChange={(e) => setPromptInput(e.target.value)}
                   placeholder="Collez un passage ou décrivez l’idée à développer / illustrer…"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35 resize-none leading-relaxed"
+                  className="w-full px-3.5 py-2.5 rounded-[7px] bs-win-inset outline-none focus:ring-2 focus:ring-blue-500/35 resize-none leading-relaxed"
                 />
               </label>
 
@@ -199,7 +199,7 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 type="button"
                 onClick={() => void handleRun()}
                 disabled={loading}
-                className="w-full py-2.5 px-4 rounded-xl bs-win-primary font-semibold flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 rounded-[6px] bs-win-primary font-semibold flex items-center justify-center gap-2"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                 Générer une proposition
@@ -236,7 +236,7 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </div>
 
           {proposal && (
-            <div className="bs-win-card rounded-2xl p-5 space-y-3">
+            <div className="bs-win-card rounded-[8px] p-5 space-y-3">
               <div>
                 <div className="font-bold text-sm text-blue-700 dark:text-blue-300">{proposal.title}</div>
                 <div className="text-[11px] text-[var(--bs-muted)] mt-0.5">{proposal.explanation}</div>
@@ -246,14 +246,14 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 <img
                   src={proposal.suggestedIllustrationDataUrl}
                   alt="Aperçu illustration IA"
-                  className="w-full max-h-64 object-contain rounded-xl border border-slate-200 bg-white"
+                  className="w-full max-h-64 object-contain rounded-[7px] border border-[var(--bs-border)] bg-white"
                 />
               ) : (
                 <textarea
                   rows={6}
                   value={editedText}
                   onChange={(e) => setEditedText(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bs-win-inset text-xs leading-relaxed outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-[7px] bs-win-inset text-xs leading-relaxed outline-none"
                 />
               )}
 
@@ -261,14 +261,14 @@ export const AIAssistantModal: React.FC<{ onClose: () => void }> = ({ onClose })
                 <button
                   type="button"
                   onClick={() => setProposal(null)}
-                  className="px-4 py-2 rounded-xl bs-win-btn font-semibold"
+                  className="px-4 py-2 rounded-[6px] bs-win-btn font-semibold"
                 >
                   Refuser
                 </button>
                 <button
                   type="button"
                   onClick={handleAccept}
-                  className="px-4 py-2 rounded-xl bs-win-primary font-semibold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-[6px] bs-win-primary font-semibold flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" /> Accepter et appliquer
                 </button>

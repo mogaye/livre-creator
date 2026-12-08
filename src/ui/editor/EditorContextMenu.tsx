@@ -1348,11 +1348,11 @@ export const EditorContextMenu: React.FC<{
       onKeyDown={handleMenuKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
-      className="no-print fixed z-[1000] min-w-[244px] max-w-[300px] max-h-[82vh] overflow-y-auto py-1.5 px-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-[12px] text-slate-800 dark:text-slate-100 select-none"
+      className="no-print fixed z-[1000] min-w-[244px] max-w-[300px] max-h-[82vh] overflow-y-auto py-1.5 px-1 rounded-[8px] bg-[var(--bs-surface)] border border-[var(--bs-border)] shadow-[var(--bs-shadow-lg)] text-[12px] text-[var(--bs-text)] select-none"
     >
       {items.map((item) => {
         if ('type' in item) {
-          return <div key={item.id} role="separator" className="my-1 border-t border-slate-200/80 dark:border-slate-700/80" />;
+          return <div key={item.id} role="separator" className="my-1 border-t border-[var(--bs-border)]" />;
         }
         const entryIdx = actionableItems.findIndex((a) => a.id === item.id);
         return (
@@ -1366,12 +1366,12 @@ export const EditorContextMenu: React.FC<{
               e.stopPropagation();
               if (!item.disabled) item.onSelect();
             }}
-            className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-left transition outline-none ${
+            className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[5px] text-left transition outline-none ${
               item.disabled
                 ? 'opacity-45 cursor-not-allowed'
                 : item.danger
-                ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 focus-visible:bg-rose-50 dark:focus-visible:bg-rose-950/50'
-                : 'hover:bg-blue-50 dark:hover:bg-slate-800 focus-visible:bg-blue-50 dark:focus-visible:bg-slate-800'
+                ? 'text-[var(--bs-danger)] hover:bg-rose-50 dark:hover:bg-rose-950/50 focus-visible:bg-rose-50 dark:focus-visible:bg-rose-950/50'
+                : 'hover:bg-[var(--bs-surface-alt)] focus-visible:bg-[var(--bs-surface-alt)]'
             }`}
           >
             <span className="flex items-center gap-2 min-w-0 truncate font-medium">

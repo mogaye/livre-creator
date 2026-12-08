@@ -502,11 +502,11 @@ export const Dashboard: React.FC = () => {
         className="sr-only"
       />
 
-      {/* En-tête accueil effet verre dépoli & relief tactile */}
+      {/* En-tête accueil sobre & professionnel */}
       <header className="sticky top-0 z-30 h-16 bs-home-header">
         <div className="max-w-[1360px] h-full mx-auto px-5 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
-            <span className="w-9 h-9 rounded-2xl bs-home-primary bs-home-tile flex items-center justify-center font-bold text-base">
+            <span className="w-9 h-9 rounded-[7px] bs-home-primary bs-home-tile flex items-center justify-center font-bold text-base">
               B
             </span>
             <div className="leading-tight">
@@ -519,14 +519,14 @@ export const Dashboard: React.FC = () => {
 
           {!isFullscreen && (
             <div className="hidden md:flex flex-1 max-w-md relative">
-              <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Rechercher un livre, un auteur ou une catégorie…"
-                className="w-full pl-10 pr-4 py-2 rounded-2xl bs-home-inset text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-500/35 transition"
+                className="w-full h-9 pl-9 pr-4 rounded-[7px] bs-home-inset text-xs sm:text-sm outline-none transition"
               />
             </div>
           )}
@@ -536,11 +536,11 @@ export const Dashboard: React.FC = () => {
               type="button"
               onClick={() => void toggleFullscreen()}
               title={isFullscreen ? 'Quitter le mode plein écran' : 'Passer en plein écran'}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`h-9 px-3 rounded-[7px] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 isFullscreen ? 'bs-home-primary' : 'bs-home-btn'
               }`}
             >
-              {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
+              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
               <span className="hidden sm:inline">{isFullscreen ? 'Quitter plein écran' : 'Plein écran'}</span>
             </button>
 
@@ -548,9 +548,9 @@ export const Dashboard: React.FC = () => {
               type="button"
               onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}
               title={preferences.uiTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="px-3 py-2 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="h-9 px-3 rounded-[7px] bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              {preferences.uiTheme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {preferences.uiTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               <span className="hidden lg:inline">{preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}</span>
             </button>
 
@@ -560,7 +560,7 @@ export const Dashboard: React.FC = () => {
                 setInitialCategory('all');
                 setShowNewModal(true);
               }}
-              className="px-4 py-2 rounded-xl bs-home-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="h-9 px-4 rounded-[7px] bs-home-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               Nouveau projet
@@ -573,29 +573,29 @@ export const Dashboard: React.FC = () => {
         {/* Recherche mobile */}
         {!isFullscreen && (
           <div className="md:hidden relative">
-            <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[var(--bs-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={mobileSearchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un livre, un auteur ou une catégorie…"
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bs-home-inset text-sm outline-none focus:ring-2 focus:ring-blue-500/35"
+              className="w-full h-10 pl-9 pr-4 rounded-[7px] bs-home-inset text-sm outline-none"
             />
           </div>
         )}
 
-        {/* Carte de reprise (Travail non achevé) centrée comme dans le modèle d'accueil */}
+        {/* Carte de reprise (Travail non achevé) */}
         {resumeCandidate && (
           <section className="max-w-5xl mx-auto">
-            <div className="rounded-3xl bs-home-card p-5 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="rounded-[9px] bs-home-card p-5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div className="flex items-center gap-4 sm:gap-5 min-w-0">
                 <div
                   style={{
                     backgroundColor: resumeCandidate.project.cover.bgColor || '#2563EB',
                     color: resumeCandidate.project.cover.textColor || '#FFFFFF',
                   }}
-                  className="w-12 h-16 rounded-r-lg rounded-l-[3px] bs-home-tile p-1.5 flex flex-col justify-between shrink-0 relative overflow-hidden"
+                  className="w-12 h-16 rounded-r-[5px] rounded-l-[2px] bs-home-tile p-1.5 flex flex-col justify-between shrink-0 relative overflow-hidden"
                 >
                   <div
                     aria-hidden="true"
@@ -645,11 +645,11 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => resumeProject(resumeCandidate.project, resumeCandidate.pageIndex)}
-                  className="px-4 py-2.5 rounded-2xl bs-home-primary text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0"
+                  className="h-9 px-4 rounded-[7px] bs-home-primary text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   Reprendre (Page {resumeCandidate.pageIndex + 1})
@@ -659,7 +659,7 @@ export const Dashboard: React.FC = () => {
                   onClick={dismissResumeBanner}
                   title="Masquer la reprise du travail en cours"
                   aria-label="Masquer la reprise du travail en cours"
-                  className="p-2.5 rounded-2xl bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                  className="h-9 w-9 rounded-[7px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -682,20 +682,20 @@ export const Dashboard: React.FC = () => {
                 type="button"
                 onClick={() => setShowModels((v) => !v)}
                 aria-expanded={showModels}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
+                className={`h-9 px-3.5 rounded-[7px] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
                   showModels ? 'bs-home-primary' : 'bs-home-btn'
                 }`}
               >
-                <Layers className={`w-3.5 h-3.5 ${showModels ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
+                <Layers className={`w-4 h-4 ${showModels ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
                 Modèles
               </button>
               <button
                 type="button"
                 disabled={isImporting}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                className="h-9 px-3.5 rounded-[7px] bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
               >
-                <Upload className="w-3.5 h-3.5 text-blue-600" />
+                <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 {isImporting ? 'Importation…' : 'Importer fichier'}
               </button>
             </div>
@@ -723,9 +723,9 @@ export const Dashboard: React.FC = () => {
                   onClick={() => setShowModels(false)}
                   aria-label="Masquer les modèles"
                   title="Masquer les modèles"
-                  className="p-1.5 rounded-xl bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                  className="p-1.5 rounded-[6px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -746,11 +746,11 @@ export const Dashboard: React.FC = () => {
                   key={tpl.id}
                   type="button"
                   onClick={() => void handleQuickTemplate(tpl.id)}
-                  className="group text-left rounded-2xl bs-home-card bs-home-card-hover p-3.5 flex flex-col justify-between gap-2.5"
+                  className="group text-left rounded-[9px] bs-home-card bs-home-card-hover p-3.5 flex flex-col justify-between gap-2.5"
                 >
                   <div className="space-y-2">
                     {/* Aperçu structurel miniature sans texte ni image */}
-                    <div className="h-20 rounded-xl bs-home-inset p-2 flex items-center justify-center gap-1 overflow-hidden">
+                    <div className="h-20 rounded-[6px] bs-home-inset p-2 flex items-center justify-center gap-1 overflow-hidden">
                       <div
                         style={{ backgroundColor: pageBg, borderColor: pal.border }}
                         className={`${isSpread ? 'w-11' : 'w-12'} h-16 rounded border p-1 flex flex-col gap-1 shrink-0`}
@@ -836,7 +836,7 @@ export const Dashboard: React.FC = () => {
         {/* Mes Projets & Stockage */}
         <section className="max-w-5xl mx-auto space-y-4 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 p-1.5 rounded-2xl bs-home-inset">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-[7px] bs-home-inset">
               {(
                 [
                   ['all', 'Tous les projets'],
@@ -851,9 +851,9 @@ export const Dashboard: React.FC = () => {
                   key={id}
                   type="button"
                   onClick={() => setFilterTab(id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition ${
+                  className={`px-3 py-1.5 rounded-[5px] text-xs whitespace-nowrap shrink-0 transition ${
                     filterTab === id
-                      ? 'bs-home-card font-bold text-[var(--bs-text)]'
+                      ? 'bs-home-card font-semibold text-[var(--bs-text)]'
                       : 'font-medium text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                   }`}
                 >
@@ -863,7 +863,7 @@ export const Dashboard: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bs-home-card text-[11px] font-editorial-mono text-[var(--bs-muted)]">
+              <div className="hidden lg:flex items-center gap-2.5 h-9 px-3 rounded-[7px] bs-home-card text-[11px] font-editorial-mono text-[var(--bs-muted)]">
                 <span>{projects.length} liv.</span>
                 <span aria-hidden="true">·</span>
                 <span>{totalPages} p.</span>
@@ -878,46 +878,46 @@ export const Dashboard: React.FC = () => {
                 aria-label="Trier les projets"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'date' | 'name' | 'type')}
-                className="px-3 py-2 rounded-xl bs-home-btn text-xs font-semibold outline-none cursor-pointer"
+                className="h-9 px-3 rounded-[7px] bs-home-btn text-xs font-semibold outline-none cursor-pointer"
               >
                 <option value="date">Trier : Dernière modification</option>
                 <option value="name">Trier : Titre (A-Z)</option>
                 <option value="type">Trier : Catégorie</option>
               </select>
 
-              <div className="flex items-center rounded-xl bs-home-inset p-0.5">
+              <div className="flex items-center h-9 rounded-[7px] bs-home-inset p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
                   title="Vue grille"
                   aria-label="Vue grille"
-                  className={`p-1.5 rounded-lg transition ${
+                  className={`h-7 w-7 rounded-[5px] flex items-center justify-center transition ${
                     viewMode === 'grid'
                       ? 'bs-home-btn text-blue-600 dark:text-blue-400'
                       : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                   }`}
                 >
-                  <Grid className="w-3.5 h-3.5" />
+                  <Grid className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
                   title="Vue liste"
                   aria-label="Vue liste"
-                  className={`p-1.5 rounded-lg transition ${
+                  className={`h-7 w-7 rounded-[5px] flex items-center justify-center transition ${
                     viewMode === 'list'
                       ? 'bs-home-btn text-blue-600 dark:text-blue-400'
                       : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                   }`}
                 >
-                  <List className="w-3.5 h-3.5" />
+                  <List className="w-4 h-4" />
                 </button>
               </div>
             </div>
           </div>
 
           {filteredProjects.length === 0 ? (
-            <div className="rounded-3xl bs-home-card p-12 text-center space-y-3">
+            <div className="rounded-[9px] bs-home-card p-12 text-center space-y-3">
               <FileText className="w-8 h-8 text-[var(--bs-muted)] mx-auto opacity-60" />
               <div>
                 <p className="text-sm font-bold">Aucun ouvrage dans cette vue</p>
@@ -931,9 +931,9 @@ export const Dashboard: React.FC = () => {
                   setInitialCategory('all');
                   setShowNewModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bs-home-primary text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[7px] bs-home-primary text-xs font-semibold"
               >
-                <Plus className="w-3.5 h-3.5" /> Nouveau projet
+                <Plus className="w-4 h-4" /> Nouveau projet
               </button>
             </div>
           ) : viewMode === 'grid' ? (
@@ -951,18 +951,18 @@ export const Dashboard: React.FC = () => {
                     tabIndex={0}
                     data-project-card="true"
                     onKeyDown={(e) => handleProjectCardKeyDown(e, p)}
-                    className="group relative rounded-3xl bs-home-card bs-home-card-hover overflow-hidden flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group relative rounded-[9px] bs-home-card bs-home-card-hover overflow-hidden flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <div
                       onClick={() => openProject(p)}
-                      className="cursor-pointer h-48 p-5 flex items-center justify-center bs-home-inset m-2.5 rounded-2xl relative"
+                      className="cursor-pointer h-48 p-5 flex items-center justify-center bs-home-inset m-2.5 rounded-[7px] relative"
                     >
                       <div
                         style={{
                           backgroundColor: p.cover.bgColor || '#1E3A5F',
                           color: p.cover.textColor || '#FFFFFF',
                         }}
-                        className="w-28 h-38 rounded-r-md rounded-l-[3px] bs-home-tile p-2.5 flex flex-col justify-between relative overflow-hidden group-hover:scale-[1.03] transition-transform"
+                        className="w-28 h-38 rounded-r-[5px] rounded-l-[2px] bs-home-tile p-2.5 flex flex-col justify-between relative overflow-hidden group-hover:scale-[1.02] transition-transform"
                       >
                         <div
                           aria-hidden="true"
@@ -989,7 +989,7 @@ export const Dashboard: React.FC = () => {
                         }}
                         title={p.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
                         aria-label={p.isFavorite ? `Retirer ${p.title} des favoris` : `Ajouter ${p.title} aux favoris`}
-                        className={`absolute top-2.5 right-2.5 p-1.5 rounded-xl bs-home-btn transition ${
+                        className={`absolute top-2.5 right-2.5 p-1.5 rounded-[6px] bs-home-btn transition ${
                           p.isFavorite ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                         }`}
                       >
@@ -1023,7 +1023,7 @@ export const Dashboard: React.FC = () => {
                               if (e.key === 'Enter') void commitRename(p);
                               if (e.key === 'Escape') setRenamingId(null);
                             }}
-                            className="w-full px-2.5 py-1 text-sm font-bold rounded-xl bs-home-inset outline-none"
+                            className="w-full px-2.5 py-1 text-sm font-bold rounded-[6px] bs-home-inset outline-none"
                           />
                         ) : (
                           <h3
@@ -1040,7 +1040,7 @@ export const Dashboard: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2.5 border-t border-slate-200/70 dark:border-slate-700/50 text-[11px] text-[var(--bs-muted)]">
+                      <div className="flex items-center justify-between pt-2.5 border-t border-[var(--bs-border)] text-[11px] text-[var(--bs-muted)]">
                         <span className="font-editorial-mono">
                           {new Date(p.updatedAt).toLocaleDateString('fr-FR')}
                         </span>
@@ -1048,7 +1048,7 @@ export const Dashboard: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openProject(p)}
-                            className="px-3.5 py-1.5 rounded-xl bs-home-primary text-xs font-semibold"
+                            className="h-8 px-3.5 rounded-[6px] bs-home-primary text-xs font-semibold"
                           >
                             Ouvrir
                           </button>
@@ -1056,7 +1056,7 @@ export const Dashboard: React.FC = () => {
                             type="button"
                             aria-label={`Plus d'actions pour ${p.title}`}
                             onClick={() => setOpenMenuId(openMenuId === p.id ? null : p.id)}
-                            className="p-1.5 rounded-xl bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+                            className="h-8 w-8 rounded-[6px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center"
                           >
                             <MoreHorizontal className="w-4 h-4" />
                           </button>
@@ -1064,7 +1064,7 @@ export const Dashboard: React.FC = () => {
                           {openMenuId === p.id && (
                             <div
                               onMouseLeave={() => setOpenMenuId(null)}
-                              className="absolute right-0 bottom-10 z-40 w-48 rounded-2xl bs-home-card py-1.5 text-xs"
+                              className="absolute right-0 bottom-10 z-40 w-48 rounded-[8px] bs-home-card shadow-lg py-1.5 text-xs"
                             >
                               <button
                                 type="button"
@@ -1155,16 +1155,16 @@ export const Dashboard: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="rounded-3xl bs-home-card overflow-x-auto">
+            <div className="rounded-[9px] bs-home-card overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-slate-200/70 dark:border-slate-700/50 text-[var(--bs-muted)]">
+                <thead className="border-b border-[var(--bs-border)] text-[var(--bs-muted)] bg-[var(--bs-surface-alt)]/55">
                   <tr>
-                    <th className="py-3 px-4 font-semibold">Ouvrage</th>
-                    <th className="py-3 px-4 font-semibold">Catégorie</th>
-                    <th className="py-3 px-4 font-semibold text-right">Pages</th>
-                    <th className="py-3 px-4 font-semibold">Statut</th>
-                    <th className="py-3 px-4 font-semibold">Modifié</th>
-                    <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                    <th className="py-2.5 px-4 font-semibold">Ouvrage</th>
+                    <th className="py-2.5 px-4 font-semibold">Catégorie</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Pages</th>
+                    <th className="py-2.5 px-4 font-semibold">Statut</th>
+                    <th className="py-2.5 px-4 font-semibold">Modifié</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1176,7 +1176,7 @@ export const Dashboard: React.FC = () => {
                         tabIndex={0}
                         data-project-card="true"
                         onKeyDown={(e) => handleProjectCardKeyDown(e, p)}
-                        className="border-b border-slate-200/50 dark:border-slate-700/40 last:border-b-0 hover:bg-blue-500/5 transition-colors outline-none focus-visible:bg-blue-500/10"
+                        className="border-b border-[var(--bs-border)] last:border-b-0 hover:bg-blue-500/5 transition-colors outline-none focus-visible:bg-blue-500/10"
                       >
                         <td className="py-3 px-4 font-semibold">
                           <div className="flex items-center gap-2">
@@ -1184,7 +1184,7 @@ export const Dashboard: React.FC = () => {
                               type="button"
                               aria-label={p.isFavorite ? `Retirer ${p.title} des favoris` : `Ajouter ${p.title} aux favoris`}
                               onClick={() => void toggleProjectFavorite(p.id)}
-                              className="p-1 rounded-lg bs-home-btn"
+                              className="p-1 rounded-[6px] bs-home-btn"
                             >
                               <Heart
                                 className={`w-3.5 h-3.5 ${p.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-[var(--bs-muted)]'}`}
@@ -1200,7 +1200,7 @@ export const Dashboard: React.FC = () => {
                                   if (e.key === 'Enter') void commitRename(p);
                                   if (e.key === 'Escape') setRenamingId(null);
                                 }}
-                                className="px-2 py-0.5 text-xs font-semibold rounded-lg bs-home-inset outline-none"
+                                className="px-2 py-0.5 text-xs font-semibold rounded-[6px] bs-home-inset outline-none"
                               />
                             ) : (
                               <button type="button" onClick={() => openProject(p)} className="hover:text-blue-600 text-left">
@@ -1219,7 +1219,7 @@ export const Dashboard: React.FC = () => {
                             aria-label={`Statut de ${p.title}`}
                             value={p.status}
                             onChange={(e) => void updateProjectStatus(p.id, e.target.value as ProjectStatus)}
-                            className="px-2 py-1 rounded-lg bs-home-inset text-[11px] font-medium"
+                            className="px-2 py-1 rounded-[6px] bs-home-inset text-[11px] font-medium"
                           >
                             <option value="draft">Brouillon</option>
                             <option value="review">En révision</option>
@@ -1237,7 +1237,7 @@ export const Dashboard: React.FC = () => {
                               onClick={() => openProject(p)}
                               title={`Ouvrir « ${p.title} »`}
                               aria-label={`Ouvrir ${p.title}`}
-                              className="w-7 h-7 rounded-lg bs-home-btn text-blue-600 dark:text-blue-400 inline-flex items-center justify-center"
+                              className="w-7 h-7 rounded-[6px] bs-home-btn text-blue-600 dark:text-blue-400 inline-flex items-center justify-center"
                             >
                               <FolderOpen className="w-3.5 h-3.5" />
                             </button>
@@ -1249,7 +1249,7 @@ export const Dashboard: React.FC = () => {
                               }}
                               title={`Renommer « ${p.title} »`}
                               aria-label={`Renommer ${p.title}`}
-                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                              className="w-7 h-7 rounded-[6px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -1258,7 +1258,7 @@ export const Dashboard: React.FC = () => {
                               onClick={() => void toggleProjectShared(p.id)}
                               title={p.isShared ? `Retirer « ${p.title} » du partage` : `Partager « ${p.title} »`}
                               aria-label={p.isShared ? `Retirer ${p.title} du partage` : `Partager ${p.title}`}
-                              className={`w-7 h-7 rounded-lg bs-home-btn inline-flex items-center justify-center ${
+                              className={`w-7 h-7 rounded-[6px] bs-home-btn inline-flex items-center justify-center ${
                                 p.isShared ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                               }`}
                             >
@@ -1269,7 +1269,7 @@ export const Dashboard: React.FC = () => {
                               onClick={() => void duplicateProject(p)}
                               title={`Dupliquer « ${p.title} »`}
                               aria-label={`Dupliquer ${p.title}`}
-                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                              className="w-7 h-7 rounded-[6px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
                             >
                               <Copy className="w-3.5 h-3.5" />
                             </button>
@@ -1278,7 +1278,7 @@ export const Dashboard: React.FC = () => {
                               onClick={() => void updateProjectStatus(p.id, p.status === 'archived' ? 'draft' : 'archived')}
                               title={p.status === 'archived' ? `Restaurer « ${p.title} »` : `Archiver « ${p.title} »`}
                               aria-label={p.status === 'archived' ? `Restaurer ${p.title}` : `Archiver ${p.title}`}
-                              className="w-7 h-7 rounded-lg bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
+                              className="w-7 h-7 rounded-[6px] bs-home-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] inline-flex items-center justify-center"
                             >
                               <Archive className="w-3.5 h-3.5" />
                             </button>
@@ -1287,7 +1287,7 @@ export const Dashboard: React.FC = () => {
                               onClick={() => void removeProject(p.id)}
                               title={`Supprimer « ${p.title} »`}
                               aria-label={`Supprimer ${p.title}`}
-                              className="w-7 h-7 rounded-lg bs-home-btn text-rose-600 hover:bg-rose-500/10 inline-flex items-center justify-center"
+                              className="w-7 h-7 rounded-[6px] bs-home-btn text-rose-600 hover:bg-rose-500/10 inline-flex items-center justify-center"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1324,11 +1324,11 @@ export const Dashboard: React.FC = () => {
                     className="flex items-center gap-2.5 shrink-0"
                   >
                     <span
-                      className={`w-8 h-8 rounded-xl bg-gradient-to-br ${entry.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0`}
+                      className={`w-8 h-8 rounded-[7px] bg-gradient-to-br ${entry.tileGrad} text-white bs-home-tile flex items-center justify-center shrink-0`}
                     >
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-xs font-bold whitespace-nowrap">
+                    <span className="text-xs font-semibold whitespace-nowrap">
                       {formatBookTypeTickerLabel(entry.label)}
                     </span>
                   </div>

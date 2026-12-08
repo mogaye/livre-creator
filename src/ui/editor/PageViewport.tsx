@@ -331,7 +331,7 @@ export const PageViewport: React.FC = () => {
                 minWidth: '300px',
                 fontSize: `${Math.max(10, Math.round(14 * preferences.zoom))}px`,
               }}
-              className="bg-white text-slate-900 rounded-xl shadow-lg p-8 space-y-3 shrink-0 transition-[width] duration-150"
+              className="bg-white text-slate-900 rounded-[8px] border border-[var(--bs-border)] shadow-[var(--bs-shadow-md)] p-8 space-y-3 shrink-0 transition-[width] duration-150"
             >
               <div className="text-xs font-bold uppercase tracking-wider text-blue-600 border-b pb-2 mb-4">
                 Mode Flux Continu — Rédaction rapide (pagination calculée en direct)

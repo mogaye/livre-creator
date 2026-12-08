@@ -2229,7 +2229,7 @@ export const SideToolPanel: React.FC = () => {
             <div
               role="group"
               aria-label="Portée d'application du thème"
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] mb-2"
+              className="grid grid-cols-4 gap-1 p-1 rounded-[7px] bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] mb-2"
             >
               {(
                 [
@@ -2243,9 +2243,9 @@ export const SideToolPanel: React.FC = () => {
                   key={sc}
                   type="button"
                   onClick={() => setThemeScope(sc)}
-                  className={`py-1 px-1 rounded-lg text-[10px] font-semibold transition ${
+                  className={`py-1 px-1 rounded-[5px] text-[10px] font-semibold transition ${
                     themeScope === sc
-                      ? 'bg-blue-600 text-white shadow-2xs'
+                      ? 'bs-edit-primary'
                       : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                   }`}
                 >
@@ -2259,10 +2259,10 @@ export const SideToolPanel: React.FC = () => {
                   key={t.id}
                   onClick={() => applyThemeWithScope(t.id, themeScope)}
                   title={t.description}
-                  className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
+                  className={`w-full px-2.5 py-2 rounded-[7px] border text-left flex items-center justify-between gap-2 transition ${
                     doc.themeId === t.id
                       ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-200 font-semibold'
-                      : 'border-[var(--bs-border)] hover:border-blue-400 bg-[var(--bs-surface-alt)]/50'
+                      : 'border-[var(--bs-border)] hover:border-blue-400 bg-[var(--bs-surface-alt)]'
                   }`}
                 >
                   <div className="min-w-0">
@@ -2460,7 +2460,7 @@ export const SideToolPanel: React.FC = () => {
                   key={s.kind}
                   onClick={() => insertShape(s.kind, s.label)}
                   title={`${s.group} : ${s.label}`}
-                  className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 hover:border-blue-500 hover:bg-[var(--bs-surface-alt)] flex items-center gap-2 text-left transition"
+                  className="p-2 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 hover:bg-[var(--bs-surface)] flex items-center gap-2 text-left transition"
                 >
                   <div className="w-5 h-5 shrink-0">
                     <ShapeSvgRenderer kind={s.kind} fill="#DBEAFE" stroke="#2563EB" strokeWidthPt={1.5} />

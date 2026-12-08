@@ -20,6 +20,7 @@ import {
   Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   CalloutStylePreset,
@@ -724,7 +725,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un bloc, style ou thème…"
               aria-label="Rechercher un bloc didactique"
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bs-surface-alt)]/60 border border-[var(--bs-border)]/70 text-xs outline-none focus:border-blue-500"
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-[6px] bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] text-xs outline-none focus:border-blue-500"
             />
           </div>
 
@@ -733,9 +734,9 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               type="button"
               onClick={() => setFiltersOpen((v) => !v)}
               aria-expanded={filtersOpen}
-              className={`px-2 py-1 rounded-lg flex items-center gap-1 font-medium transition ${
+              className={`px-2 py-1 rounded-[6px] flex items-center gap-1 font-medium transition ${
                 filtersOpen
-                  ? 'text-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
+                  ? 'text-blue-600 bg-blue-50 dark:bg-blue-950/30'
                   : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
               }`}
             >
@@ -774,12 +775,12 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
 
         {/* Panneau Filtres & Import/Export dépliable uniquement sur clic */}
         {filtersOpen && (
-          <div className="px-5 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 flex flex-wrap items-center gap-2 text-[11px] shrink-0">
+          <div className="px-5 py-2 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] flex flex-wrap items-center gap-2 text-[11px] shrink-0">
             <select
               aria-label="Filtrer par genre de livre"
               value={genreFilter}
               onChange={(e) => setGenreFilter(e.target.value as BookGenreKey | 'all')}
-              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <option value="all">Tous les genres</option>
               {BOOK_GENRE_OPTIONS.map((g) => (
@@ -795,7 +796,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               onChange={(e) =>
                 setStyleFilter(e.target.value as 'all' | 'minimaliste' | 'illustre' | 'professionnel' | 'academique')
               }
-              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <option value="all">Tous les styles</option>
               <option value="minimaliste">Minimaliste</option>
@@ -808,7 +809,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               aria-label="Filtrer par complexité"
               value={complexityFilter}
               onChange={(e) => setComplexityFilter(e.target.value as 'all' | ComponentComplexity)}
-              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <option value="all">Complexité</option>
               <option value="simple">Simple</option>
@@ -820,7 +821,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               aria-label="Filtrer par présence d’image"
               value={imageFilter}
               onChange={(e) => setImageFilter(e.target.value as 'all' | 'with' | 'without')}
-              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <option value="all">Image : tout</option>
               <option value="with">Avec image</option>
@@ -831,7 +832,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               aria-label="Trier les composants"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-              className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)]"
             >
               <option value="recommended">Tri : Recommandés</option>
               <option value="most-used">Plus utilisés</option>
@@ -844,7 +845,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               <button
                 type="button"
                 onClick={() => importInputRef.current?.click()}
-                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
+                className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
               >
                 <Upload className="w-3 h-3" />
                 <span>Importer (.json)</span>
@@ -855,7 +856,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   downloadJsonFile('bibliotheque-editoriale-bookstudio.json', exportEditorialPackJson());
                   showToast('Pack éditorial JSON exporté');
                 }}
-                className="px-2 py-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
+                className="px-2 py-1 rounded-[6px] border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 flex items-center gap-1"
               >
                 <Download className="w-3 h-3" />
                 <span>Exporter</span>
@@ -867,7 +868,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         {/* Barre fine des blocs affichés dehors : cliquez un emplacement pour le personnaliser */}
         <section
           aria-label="Sélection affichée dehors"
-          className="px-5 py-1.5 border-b border-[var(--bs-border)]/70 bg-[var(--bs-surface-alt)]/25 shrink-0 space-y-1.5"
+          className="px-5 py-1.5 border-b border-[var(--bs-border)] bg-[var(--bs-surface-alt)] shrink-0 space-y-1.5"
         >
           <div className="flex items-center gap-1.5 overflow-x-auto">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--bs-muted)] shrink-0 mr-1">
@@ -892,12 +893,12 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       if (comp) handleSelectComponent(comp);
                     }}
                     aria-label={`Emplacement externe ${slot.label}`}
-                    className={`px-2 py-1 rounded-md text-[11px] transition flex items-center gap-1.5 min-w-0 shrink-0 ${
+                    className={`px-2 py-1 rounded-[5px] text-[11px] transition flex items-center gap-1.5 min-w-0 shrink-0 ${
                       isSelectedSlot && dockExpanded
                         ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-200 font-semibold border-b-2 border-blue-600'
                         : isSelectedSlot
                         ? 'text-[var(--bs-text)] font-semibold bg-[var(--bs-surface)]'
-                        : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)]/70'
+                        : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface)]'
                     }`}
                   >
                     <span
@@ -919,14 +920,14 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               }}
               title="Réinitialiser les raccourcis dehors"
               aria-label="Réinitialiser les raccourcis dehors"
-              className="p-1 text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0 transition"
+              className="p-1 rounded-[5px] text-[var(--bs-muted)] hover:text-[var(--bs-text)] shrink-0 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {dockExpanded && activeSlot && (
-            <div className="pt-1 border-t border-[var(--bs-border)]/60 flex flex-wrap items-center gap-2 text-[11px]">
+            <div className="pt-1 border-t border-[var(--bs-border)] flex flex-wrap items-center gap-2 text-[11px]">
               <span className="text-[10.5px] font-semibold text-blue-600 shrink-0">
                 Personnaliser ce raccourci :
               </span>
@@ -938,7 +939,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   setPinnedSlots(updatePinnedSlot(doc.category, selectedSlotIdx, { label: e.target.value }))
                 }
                 placeholder="Nom affiché dehors…"
-                className="w-40 px-2 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px] font-medium outline-none focus:border-blue-500"
+                className="w-40 px-2 py-0.5 rounded-[5px] border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px] font-medium outline-none focus:border-blue-500"
               />
               <label className="flex items-center gap-1 text-[var(--bs-muted)]">
                 <span>Couleur</span>
@@ -964,7 +965,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     })
                   )
                 }
-                className="px-2 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px]"
+                className="px-2 py-0.5 rounded-[5px] border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px]"
               >
                 {CALLOUT_STYLE_PRESETS.map((sp) => (
                   <option key={sp.id} value={sp.id}>
@@ -993,7 +994,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     setSelectedSlotIdx((i) => Math.max(0, i - 1));
                   }}
                   title="Déplacer vers la gauche"
-                  className="p-1 rounded hover:bg-[var(--bs-surface)] disabled:opacity-35"
+                  className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)] disabled:opacity-35"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
@@ -1005,7 +1006,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     setSelectedSlotIdx((i) => Math.min(pinnedSlots.length - 1, i + 1));
                   }}
                   title="Déplacer vers la droite"
-                  className="p-1 rounded hover:bg-[var(--bs-surface)] disabled:opacity-35"
+                  className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)] disabled:opacity-35"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -1026,15 +1027,15 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
         {importFeedback && (
           <div className="px-5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between shrink-0">
             <span>{importFeedback}</span>
-            <button type="button" onClick={() => setImportFeedback(null)} className="font-bold px-1">
-              ✕
+            <button type="button" onClick={() => setImportFeedback(null)} aria-label="Fermer le message" className="p-1 rounded-[5px] hover:bg-emerald-100 dark:hover:bg-emerald-900/40">
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
         {/* Corps principal : Une seule colonne gauche scrollable + Zone centrale */}
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[248px_1fr] overflow-hidden">
-          <aside className="border-b md:border-b-0 md:border-r border-[var(--bs-border)] overflow-y-auto bg-[var(--bs-surface-alt)]/25 p-2.5 space-y-3">
+          <aside className="border-b md:border-b-0 md:border-r border-[var(--bs-border)] overflow-y-auto bg-[var(--bs-surface-alt)] p-2.5 space-y-3">
             <div className="space-y-0.5">
               {navItems.map((item) => {
                 const active = navView === item.id;
@@ -1043,7 +1044,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     key={item.id}
                     type="button"
                     onClick={() => setNavView(item.id)}
-                    className={`w-full px-2.5 py-1.5 rounded-lg text-[11.5px] text-left truncate transition ${
+                    className={`w-full px-2.5 py-1.5 rounded-[6px] text-[11.5px] text-left truncate transition ${
                       active
                         ? 'bg-blue-600 text-white font-semibold'
                         : 'text-[var(--bs-text)] hover:bg-[var(--bs-surface)]'
@@ -1055,7 +1056,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               })}
             </div>
 
-            <div className="border-t border-[var(--bs-border)]/70 pt-2.5 space-y-1.5">
+            <div className="border-t border-[var(--bs-border)] pt-2.5 space-y-1.5">
               {filteredComponents.length === 0 ? (
                 <div className="py-6 text-center text-xs text-[var(--bs-muted)]">
                   Aucun composant trouvé.
@@ -1070,7 +1071,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         key={comp.id}
                         type="button"
                         onClick={() => handleSelectComponent(comp)}
-                        className={`w-full text-left px-2 py-1.5 rounded-lg text-[11.5px] flex items-center gap-2 transition ${
+                        className={`w-full text-left px-2 py-1.5 rounded-[6px] text-[11.5px] flex items-center gap-2 transition ${
                           isActive
                             ? 'bg-blue-600 text-white font-semibold'
                             : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
@@ -1095,7 +1096,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       <button
                         type="button"
                         onClick={() => toggleFamilyExpand(fam.id)}
-                        className="w-full px-1.5 py-1 rounded-md hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center gap-1.5"
+                        className="w-full px-1.5 py-1 rounded-[5px] hover:bg-[var(--bs-surface)] text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] flex items-center gap-1.5"
                       >
                         {isOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: fam.color }} />
@@ -1112,7 +1113,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 key={comp.id}
                                 type="button"
                                 onClick={() => handleSelectComponent(comp)}
-                                className={`w-full text-left px-2 py-1 rounded-lg text-[11.5px] flex items-center gap-1.5 transition ${
+                                className={`w-full text-left px-2 py-1 rounded-[6px] text-[11.5px] flex items-center gap-1.5 transition ${
                                   isActive
                                     ? 'bg-blue-600 text-white font-semibold'
                                     : 'hover:bg-[var(--bs-surface)] text-[var(--bs-text)]'
@@ -1264,10 +1265,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               setCustomZones(null);
                             }
                           }}
-                          className={`group rounded-2xl border p-3 flex flex-col gap-2 transition cursor-pointer ${
+                          className={`group rounded-[8px] border p-3 flex flex-col gap-2 transition cursor-pointer ${
                             isHighlighted
-                              ? 'border-blue-500 bg-blue-50/30 dark:bg-blue-950/20 shadow-xs'
-                              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 hover:border-blue-400 hover:bg-[var(--bs-surface)]'
+                              ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 shadow-[var(--bs-shadow-sm)]'
+                              : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400 hover:bg-[var(--bs-surface)]'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -1286,7 +1287,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 handleToggleFavorite(model.id);
                               }}
                               title="Ajouter aux favoris"
-                              className="p-1 rounded-lg hover:bg-[var(--bs-surface)] shrink-0"
+                              className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)] shrink-0"
                             >
                               <Heart
                                 className={`w-3.5 h-3.5 ${
@@ -1296,7 +1297,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             </button>
                           </div>
 
-                          <div className="h-32 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none border border-slate-100">
+                          <div className="h-32 rounded-[7px] overflow-hidden bg-white p-1.5 pointer-events-none border border-[var(--bs-border)]">
                             <CalloutCardRenderer
                               variant={model.variant}
                               title={previewTitle}
@@ -1333,7 +1334,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 e.stopPropagation();
                                 insertEditorialModel(model, isHighlighted);
                               }}
-                              className="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1 transition"
+                              className="flex-1 py-1.5 px-2.5 rounded-[6px] text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1 transition"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Insérer ce modèle</span>
@@ -1347,7 +1348,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               }}
                               title="Prévisualiser en grand"
                               aria-label={`Prévisualiser ${model.name}`}
-                              className="p-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
+                              className="p-1.5 rounded-[6px] border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
@@ -1359,7 +1360,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               }}
                               title="Épingler ce style dehors"
                               aria-label={`Épingler ${model.name} dehors`}
-                              className="p-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
+                              className="p-1.5 rounded-[6px] border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
                             >
                               <Pin className="w-3.5 h-3.5" />
                             </button>
@@ -1372,7 +1373,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               }}
                               title="Personnaliser avant insertion"
                               aria-label={`Personnaliser ${model.name}`}
-                              className="p-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
+                              className="p-1.5 rounded-[6px] border border-[var(--bs-border)] hover:border-blue-500 bg-[var(--bs-surface)]"
                             >
                               <Sliders className="w-3.5 h-3.5" />
                             </button>
@@ -1409,7 +1410,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     return (
                       <div
                         key={component.id}
-                        className="rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 p-3.5 flex flex-col gap-2.5"
+                        className="rounded-[8px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-3.5 flex flex-col gap-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
@@ -1417,11 +1418,11 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             <span className="text-xs font-bold truncate">{component.name}</span>
                           </div>
                         </div>
-                        <div className="text-[10.5px] px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 border border-amber-200/70">
+                        <div className="text-[10.5px] px-2 py-1 rounded-[5px] bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 border border-amber-200">
                           {reason}
                         </div>
                         {firstModel && (
-                          <div className="h-24 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none border border-slate-100">
+                          <div className="h-24 rounded-[7px] overflow-hidden bg-white p-1.5 pointer-events-none border border-[var(--bs-border)]">
                             <CalloutCardRenderer
                               variant={firstModel.variant}
                               title={firstModel.defaultTitle}
@@ -1439,7 +1440,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                           <button
                             type="button"
                             onClick={() => handleSelectComponent(component)}
-                            className="flex-1 py-1.5 px-2.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-semibold"
+                            className="flex-1 py-1.5 px-2.5 rounded-[6px] border border-[var(--bs-border)] hover:border-blue-500 text-[11px] font-semibold"
                           >
                             Voir les modèles
                           </button>
@@ -1447,7 +1448,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             type="button"
                             onClick={() => handlePinComponentToSelectedSlot(component)}
                             title="Afficher dehors"
-                            className="py-1.5 px-2 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-[11px]"
+                            className="py-1.5 px-2 rounded-[6px] border border-[var(--bs-border)] hover:border-blue-500 text-[11px]"
                           >
                             <Pin className="w-3.5 h-3.5" />
                           </button>
@@ -1455,7 +1456,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             <button
                               type="button"
                               onClick={() => insertEditorialModel(firstModel, false)}
-                              className="py-1.5 px-3 rounded-xl bs-edit-primary text-[11px] font-semibold"
+                              className="py-1.5 px-3 rounded-[6px] bs-edit-primary text-[11px] font-semibold"
                             >
                               Insérer
                             </button>
@@ -1475,7 +1476,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   {navView === 'favorites' ? 'Modèles & composants favoris' : 'Modèles récemment utilisés'}
                 </h3>
                 {(navView === 'favorites' ? favoriteModels : recentModels).length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[var(--bs-muted)] border border-dashed border-[var(--bs-border)] rounded-2xl">
+                  <div className="py-12 text-center text-xs text-[var(--bs-muted)] border border-dashed border-[var(--bs-border)] rounded-[8px]">
                     {navView === 'favorites'
                       ? 'Aucun favori enregistré. Cliquez sur le cœur d’un modèle pour le retrouver ici.'
                       : 'Aucun modèle inséré récemment dans cette session.'}
@@ -1485,7 +1486,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     {(navView === 'favorites' ? favoriteModels : recentModels).map((model) => (
                       <div
                         key={model.id}
-                        className="rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 p-3 flex flex-col gap-2"
+                        className="rounded-[8px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-3 flex flex-col gap-2"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
@@ -1495,7 +1496,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                           <button
                             type="button"
                             onClick={() => handleToggleFavorite(model.id)}
-                            className="p-1 rounded-lg hover:bg-[var(--bs-surface)]"
+                            className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)]"
                           >
                             <Heart
                               className={`w-3.5 h-3.5 ${
@@ -1506,7 +1507,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                             />
                           </button>
                         </div>
-                        <div className="h-28 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none border border-slate-100">
+                        <div className="h-28 rounded-[7px] overflow-hidden bg-white p-1.5 pointer-events-none border border-[var(--bs-border)]">
                           <CalloutCardRenderer
                             variant={model.variant}
                             title={model.defaultTitle}
@@ -1523,7 +1524,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         <button
                           type="button"
                           onClick={() => insertEditorialModel(model, false)}
-                          className="w-full py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
+                          className="w-full py-1.5 px-3 rounded-[6px] text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Insérer ce modèle</span>
@@ -1550,7 +1551,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                 </div>
 
                 {(navView === 'imported' ? importedModels : libState.savedModels).length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[var(--bs-muted)] border border-dashed border-[var(--bs-border)] rounded-2xl">
+                  <div className="py-12 text-center text-xs text-[var(--bs-muted)] border border-dashed border-[var(--bs-border)] rounded-[8px]">
                     Aucun modèle enregistré ici. Ouvrez un composant, cliquez sur « Personnaliser » puis « Enregistrer comme nouveau modèle ».
                   </div>
                 ) : (
@@ -1558,7 +1559,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     {(navView === 'imported' ? importedModels : libState.savedModels).map((preset) => (
                       <div
                         key={preset.id}
-                        className="rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 p-3 flex flex-col gap-2"
+                        className="rounded-[8px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-3 flex flex-col gap-2"
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           {renamingPresetId === preset.id ? (
@@ -1580,7 +1581,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                   setRenamingPresetId(null);
                                 }
                               }}
-                              className="flex-1 px-2 py-0.5 rounded border border-blue-500 text-xs bg-white text-slate-900"
+                              className="flex-1 px-2 py-0.5 rounded-[5px] border border-blue-500 text-xs bg-white text-slate-900"
                             />
                           ) : (
                             <div className="text-xs font-bold truncate flex-1">{preset.name}</div>
@@ -1593,7 +1594,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 setRenamingPresetId(preset.id);
                                 setRenameDraft(preset.name);
                               }}
-                              className="p-1 rounded hover:bg-[var(--bs-surface)]"
+                              className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)]"
                             >
                               <Pencil className="w-3 h-3" />
                             </button>
@@ -1609,7 +1610,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                 };
                                 setLibState(saveUserModelPreset(copy));
                               }}
-                              className="p-1 rounded hover:bg-[var(--bs-surface)]"
+                              className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)]"
                             >
                               <Copy className="w-3 h-3" />
                             </button>
@@ -1622,7 +1623,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                                   exportEditorialPackJson({ savedModels: [preset], customComponents: [] })
                                 )
                               }
-                              className="p-1 rounded hover:bg-[var(--bs-surface)]"
+                              className="p-1 rounded-[5px] hover:bg-[var(--bs-surface)]"
                             >
                               <Download className="w-3 h-3" />
                             </button>
@@ -1630,14 +1631,14 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                               type="button"
                               title="Supprimer"
                               onClick={() => setLibState(deleteUserModelPreset(preset.id))}
-                              className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                              className="p-1 rounded-[5px] text-rose-600 hover:bg-rose-50"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
 
-                        <div className="h-28 rounded-xl overflow-hidden bg-white p-1.5 pointer-events-none border border-slate-100">
+                        <div className="h-28 rounded-[7px] overflow-hidden bg-white p-1.5 pointer-events-none border border-[var(--bs-border)]">
                           <CalloutCardRenderer
                             variant={preset.variant}
                             title={preset.defaultTitle}
@@ -1656,7 +1657,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         <button
                           type="button"
                           onClick={() => insertSavedUserPreset(preset)}
-                          className="w-full py-1.5 px-3 rounded-xl text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
+                          className="w-full py-1.5 px-3 rounded-[6px] text-xs font-semibold bs-edit-primary flex items-center justify-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Insérer ce modèle</span>
@@ -1682,7 +1683,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       Formes, séparateurs, titrage, repères d’information et ornements à insérer librement.
                     </p>
                   </div>
-                  <label className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-xl border border-[var(--bs-border)]">
+                  <label className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-[6px] border border-[var(--bs-border)]">
                     <span className="text-[var(--bs-muted)]">Couleur</span>
                     <input
                       type="color"
@@ -1697,7 +1698,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   <button
                     type="button"
                     onClick={() => setGraphicCollection('all')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                    className={`px-2.5 py-1 rounded-[6px] text-[11px] font-semibold border ${
                       graphicCollection === 'all'
                         ? 'bg-blue-600 text-white border-blue-600'
                         : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
@@ -1710,7 +1711,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       key={col.id}
                       type="button"
                       onClick={() => setGraphicCollection(col.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                      className={`px-2.5 py-1 rounded-[6px] text-[11px] font-semibold border ${
                         graphicCollection === col.id
                           ? 'bg-blue-600 text-white border-blue-600'
                           : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
@@ -1727,10 +1728,10 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     return (
                       <div
                         key={asset.id}
-                        className="rounded-2xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 p-3 flex flex-col gap-2"
+                        className="rounded-[8px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-3 flex flex-col gap-2"
                       >
                         <div className="text-xs font-bold truncate">{asset.name}</div>
-                        <div className="h-16 rounded-xl bg-white border border-slate-100 flex items-center justify-center p-2 overflow-hidden">
+                        <div className="h-16 rounded-[7px] bg-white border border-[var(--bs-border)] flex items-center justify-center p-2 overflow-hidden">
                           {asset.insertKind === 'icon' && IconC ? (
                             <IconC className="w-7 h-7" style={{ color: graphicColor }} />
                           ) : asset.insertKind === 'text' ? (
@@ -1755,7 +1756,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                         <button
                           type="button"
                           onClick={() => handleInsertGraphicAsset(asset)}
-                          className="w-full py-1 px-2 rounded-xl text-[11px] font-semibold bs-edit-primary"
+                          className="w-full py-1 px-2 rounded-[6px] text-[11px] font-semibold bs-edit-primary"
                         >
                           Insérer
                         </button>

@@ -1,0 +1,1709 @@
+# ANALYSE COMPLÈTE DE BOOKSTUDIO : SIMPLIFICATION, AMÉLIORATION ET PRODUCTIVITÉ
+
+## INTRODUCTION
+
+L'objectif est d'améliorer le logiciel BookStudio afin de le rendre plus simple à utiliser, plus rapide, plus intuitif et plus professionnel.
+
+Il ne s'agit pas de reconstruire le logiciel depuis zéro. Le projet possède déjà une base fonctionnelle riche : gestion des projets, éditeur, pagination, couverture, insertion d'éléments, outils pédagogiques, importation, exportation PDF, Word et EPUB, historique, sauvegarde automatique, etc.
+
+Le véritable objectif est de revoir la manière dont ces fonctionnalités sont organisées et présentées.
+
+Le logiciel doit donner l'impression d'être simple à utiliser, même s'il possède des centaines de fonctionnalités en interne.
+
+Un débutant doit pouvoir créer un livre, écrire son premier chapitre, insérer une image et exporter son PDF sans devoir apprendre tout le logiciel.
+
+Un utilisateur expérimenté doit pouvoir retrouver les outils avancés lorsqu'il en a besoin.
+
+---
+
+# PARTIE 1 — DIAGNOSTIC GÉNÉRAL DU LOGICIEL
+
+## 1.1. Architecture actuelle
+
+Le projet possède notamment :
+
+- Un tableau de bord.
+- Un système de création de projets.
+- Un éditeur de livres.
+- Un système de gestion des pages.
+- Une barre supérieure.
+- Un ruban avec 14 onglets.
+- Deux panneaux latéraux redimensionnables.
+- Un système de pagination.
+- Un moteur de mise en page.
+- Une bibliothèque de modèles.
+- Un studio de couverture.
+- Des outils pédagogiques.
+- Un système d'importation.
+- Plusieurs systèmes d'exportation.
+- Un historique des modifications.
+- Une sauvegarde automatique.
+
+## 1.2. Principaux problèmes à traiter
+
+| Domaine | Problème | Amélioration |
+|---|---|---|
+| Tableau de bord | Trop de choix au démarrage | Parcours de création simplifié |
+| Barre supérieure | Trop d'actions regroupées | Hiérarchiser les commandes |
+| Ruban | 14 onglets | Regrouper les fonctionnalités |
+| Panneau gauche | Navigation et outils parfois mélangés | Navigation plus claire |
+| Panneau droit | Trop de propriétés visibles | Inspecteur intelligent |
+| Espace central | Les panneaux réduisent l'espace | Mode de travail intelligent |
+| Mise en page | Plusieurs manipulations nécessaires | Actions rapides |
+| Sauvegarde | Plusieurs mécanismes à coordonner | Sauvegarde plus robuste |
+| Création | Trop de réglages potentiels | Modèles prédéfinis |
+| Exportation | Préparation complexe | Assistant guidé |
+
+---
+
+# PARTIE 2 — SIMPLIFICATION DU TABLEAU DE BORD
+
+Fichier principal : `src/ui/dashboard/Dashboard.tsx`
+
+## 2.1. Ajouter une carte « Reprendre mon travail »
+
+En haut du tableau de bord, afficher automatiquement le dernier livre ouvert.
+
+La carte doit contenir :
+
+- Le titre du livre.
+- Sa couverture.
+- Le nombre de pages.
+- Le nombre de mots.
+- La date de dernière modification.
+- Le pourcentage d'avancement, si un objectif de production existe.
+- Un bouton « Continuer ».
+
+Exemple de code :
+
+```tsx
+<section className="resume-card">
+  <div className="resume-card__info">
+    <span>REPRENDRE MON TRAVAIL</span>
+    <h2>{resumeCandidate.project.title}</h2>
+    <p>
+      Page {resumeCandidate.pageIndex + 1}
+    </p>
+  </div>
+
+  <button
+    onClick={() =>
+      resumeProject(
+        resumeCandidate.project,
+        resumeCandidate.pageIndex
+      )
+    }
+  >
+    Continuer
+  </button>
+</section>
+```
+
+Adapter les propriétés à la structure réelle de `resumeCandidate`.
+
+## 2.2. Réduire les choix de création
+
+Présenter quatre grandes catégories :
+
+1. Livres scolaires.
+2. Littérature.
+3. Livres professionnels.
+4. Autres documents.
+
+Exemple :
+
+```tsx
+const MAIN_CATEGORIES = [
+  {
+    id: "school",
+    label: "Livres scolaires",
+    description: "Manuels, cours et exercices"
+  },
+  {
+    id: "literature",
+    label: "Littérature",
+    description: "Romans, poésie et essais"
+  },
+  {
+    id: "professional",
+    label: "Livres professionnels",
+    description: "Guides et formations"
+  },
+  {
+    id: "other",
+    label: "Autres documents",
+    description: "Magazines et catalogues"
+  }
+];
+```
+
+Relier ces catégories aux identifiants réels de `BOOK_TYPES_CATALOG`.
+
+Ne pas supprimer les types de livres déjà existants.
+
+## 2.3. Ajouter une création rapide
+
+Fichier : `src/ui/modals/NewProjectModal.tsx`
+
+Proposer trois possibilités :
+
+- Document vierge.
+- Créer à partir d'un modèle.
+- Importer un document existant.
+
+Les réglages avancés doivent rester accessibles, mais ne doivent pas être obligatoires.
+
+## 2.4. Simplifier les filtres des projets
+
+Présenter les filtres principaux :
+
+- Tous.
+- Récents.
+- En cours.
+- Favoris.
+- Archivés.
+
+Conserver la recherche existante et placer les filtres secondaires dans un menu « Plus de filtres ».
+
+Objectif : permettre à l'utilisateur de reprendre un livre, créer un nouveau projet ou retrouver un ancien document sans perdre du temps.
+
+---
+
+# PARTIE 3 — REVOIR LA BARRE SUPÉRIEURE
+
+Fichier : `src/ui/editor/TopBar.tsx`
+
+La barre supérieure contient actuellement de nombreuses commandes :
+
+- Retour au tableau de bord.
+- Logo.
+- Titre du document.
+- État de sauvegarde.
+- Ruban.
+- Couverture.
+- Coller un texte.
+- Enregistrement.
+- Annuler et rétablir.
+- Historique.
+- Plein écran.
+- Présentation.
+- Commentaires.
+- Impression.
+- Exportation.
+- Paramètres.
+
+Le problème est l'accumulation de commandes dans un espace réduit.
+
+## 3.1. Séparer la barre supérieure en deux niveaux
+
+Première ligne :
+
+- Retour.
+- Nom du logiciel.
+- Nom du document.
+- État de sauvegarde.
+- Annuler.
+- Rétablir.
+- Paramètres.
+
+Deuxième ligne :
+
+- Accueil.
+- Insertion.
+- Mise en page.
+- Conception.
+- Pédagogie.
+- Références.
+- Révision.
+- Affichage.
+
+Les actions Couverture et Exporter peuvent être accessibles dans des menus dédiés.
+
+## 3.2. Déplacer les actions secondaires
+
+| Action | Nouvelle position |
+|---|---|
+| Couverture | Conception |
+| Coller du texte | Accueil ou Insertion |
+| Présentation | Affichage |
+| Commentaires | Révision |
+| Historique | Fichier ou Révision |
+| Impression | Exportation |
+| Paramètres | Menu général |
+| Enregistrer | Barre supérieure |
+
+## 3.3. Ajouter un menu Fichier
+
+Le menu doit contenir :
+
+- Nouveau.
+- Ouvrir.
+- Enregistrer.
+- Enregistrer sous.
+- Dupliquer.
+- Renommer.
+- Importer.
+- Exporter.
+- Informations du document.
+- Fermer.
+
+Fichiers concernés :
+
+- `TopBar.tsx`
+- `EditorModals.tsx`
+
+---
+
+# PARTIE 4 — RÉDUIRE LES 14 ONGLETS DU RUBAN
+
+Fichier : `src/ui/editor/Ribbon.tsx`
+
+Les 14 onglets actuels peuvent être réorganisés en 8 onglets principaux.
+
+## 4.1. Nouvelle organisation
+
+### 1. Accueil
+
+- Texte.
+- Polices.
+- Paragraphes.
+- Styles.
+- Copier-coller.
+- Alignement.
+- Interligne.
+
+### 2. Insertion
+
+- Images.
+- Tableaux.
+- Graphiques.
+- Formes.
+- Icônes.
+- Équations.
+- Liens.
+- Zones de texte.
+
+### 3. Mise en page
+
+- Format papier.
+- Marges.
+- Orientation.
+- Colonnes.
+- Pagination.
+- En-têtes.
+- Pieds de page.
+
+### 4. Conception
+
+- Thèmes.
+- Couleurs.
+- Typographies.
+- Couvertures.
+- Modèles.
+- Arrière-plans.
+
+### 5. Outils pédagogiques
+
+- Encadrés.
+- Exercices.
+- QCM.
+- Tableaux de cours.
+- Leçons.
+- Définitions.
+- Évaluations.
+
+### 6. Références
+
+- Sommaire.
+- Notes.
+- Bibliographie.
+- Index.
+- Renvois.
+
+### 7. Révision
+
+- Commentaires.
+- Corrections.
+- Historique.
+- Vérification.
+
+### 8. Affichage
+
+- Zoom.
+- Règles.
+- Panneaux.
+- Pages en vis-à-vis.
+- Présentation.
+- Mode sans distraction.
+
+## 4.2. Regroupements à effectuer
+
+- Dessin et Formes : regrouper.
+- Images : déplacer dans Insertion.
+- Tableaux et Graphiques : déplacer dans Insertion.
+- Animation et Présentation : regrouper dans Affichage.
+- Exportation : déplacer dans Fichier ou dans un menu dédié.
+
+## 4.3. Code proposé
+
+```tsx
+export const RIBBON_TABS = [
+  { id: 'accueil', label: 'Accueil' },
+  { id: 'insertion', label: 'Insertion' },
+  { id: 'mise-en-page', label: 'Mise en page' },
+  { id: 'conception', label: 'Conception' },
+  { id: 'pedagogie', label: 'Pédagogie' },
+  { id: 'references', label: 'Références' },
+  { id: 'revision', label: 'Révision' },
+  { id: 'affichage', label: 'Affichage' },
+];
+```
+
+Attention : `pedagogie` est un nouvel identifiant proposé.
+
+Il faudra actualiser :
+
+- Les types TypeScript.
+- Le catalogue des outils.
+- Les profils de livres.
+- `src/core/editorial/bookTypeProfiles.ts`.
+- Les fonctions de navigation du ruban.
+
+Ne pas supprimer les outils spécialisés existants.
+
+---
+
+# PARTIE 5 — AMÉLIORER LES PANNEAUX LATÉRAUX
+
+Fichiers :
+
+- `src/ui/editor/LeftSidebar.tsx`
+- `src/ui/editor/RightInspector.tsx`
+- `src/ui/editor/SideToolPanel.tsx`
+
+## 5.1. Panneau gauche
+
+Séparer clairement deux modes :
+
+### Mode Navigation
+
+- Pages.
+- Chapitres.
+- Plan.
+- Sections.
+- Signets.
+
+### Mode Outils
+
+- Images.
+- Tableaux.
+- Bibliothèque.
+- Outils correspondant à l'onglet sélectionné.
+
+Le panneau ne doit pas mélanger la navigation et les outils.
+
+Une partie de cette logique existe déjà avec `leftDockMode`.
+
+Il faut améliorer sa visibilité et son fonctionnement.
+
+## 5.2. Ajouter un menu contextuel aux pages
+
+Chaque miniature de page doit proposer :
+
+- Ajouter une page après.
+- Dupliquer.
+- Supprimer.
+- Renommer.
+- Déplacer vers le haut.
+- Déplacer vers le bas.
+- Appliquer un modèle.
+- Vider la page.
+
+Les fonctions existantes doivent être réutilisées.
+
+Attention à préserver les blocs de texte qui se poursuivent sur plusieurs pages. La suppression d'une page ne doit pas supprimer involontairement un bloc entier.
+
+## 5.3. Ajouter une bibliothèque de modèles de pages
+
+Proposer :
+
+- Page de chapitre.
+- Page de leçon.
+- Page d'exercices.
+- Page de résumé.
+- Page de définitions.
+- Page de tableau.
+- Page de citations.
+- Page de conclusion.
+
+Réutiliser les éléments existants :
+
+- `pageDesigns.ts`
+- `PageDesignStudioModal.tsx`
+
+---
+
+# PARTIE 6 — CRÉER UN INSPECTEUR INTELLIGENT
+
+Fichier : `src/ui/editor/RightInspector.tsx`
+
+Le panneau droit doit détecter automatiquement l'élément sélectionné.
+
+## 6.1. Si un texte est sélectionné
+
+Afficher :
+
+- Police.
+- Taille.
+- Couleur.
+- Alignement.
+- Espacement.
+- Interligne.
+- Style.
+
+## 6.2. Si une image est sélectionnée
+
+Afficher :
+
+- Dimensions.
+- Recadrage.
+- Rotation.
+- Transparence.
+- Habillage.
+- Légende.
+
+## 6.3. Si une forme est sélectionnée
+
+Afficher :
+
+- Couleur.
+- Contour.
+- Dimensions.
+- Position.
+- Ombre.
+
+## 6.4. Si une page est sélectionnée
+
+Afficher :
+
+- Format.
+- Marges.
+- Arrière-plan.
+- En-tête.
+- Pied de page.
+- Numérotation.
+
+## 6.5. Si aucun élément n'est sélectionné
+
+Afficher :
+
+- Paramètres du document.
+- Actions de mise en page.
+
+## 6.6. Code de détection
+
+```tsx
+const selectedElement = doc.elements.find(
+  (e) => e.id === selectedElementIds[0]
+);
+
+const selectedBlock = doc.flow.find(
+  (b) => b.id === selectedBlockId
+);
+```
+
+Améliorer les conditions d'affichage existantes plutôt que réécrire tous les inspecteurs.
+
+## 6.7. Ajouter trois niveaux de réglages
+
+- Essentiel.
+- Disposition.
+- Avancé.
+
+Code :
+
+```tsx
+const inspectorTabs = [
+  { id: "essential", label: "Essentiel" },
+  { id: "layout", label: "Disposition" },
+  { id: "advanced", label: "Avancé" }
+];
+```
+
+Afficher Essentiel par défaut.
+
+## 6.8. Ajouter une fonction Réinitialiser
+
+Chaque groupe de propriétés doit pouvoir revenir à ses valeurs initiales.
+
+```tsx
+<button
+  onClick={resetSelectedElementStyle}
+  title="Restaurer le style initial"
+>
+  Réinitialiser
+</button>
+```
+
+La fonction doit respecter les valeurs par défaut du type d'élément sélectionné.
+
+---
+
+# PARTIE 7 — AMÉLIORER L'ESPACE CENTRAL DE RÉDACTION
+
+Fichier : `src/ui/editor/PageViewport.tsx`
+
+## 7.1. Mode sans distraction
+
+Masquer temporairement :
+
+- Panneau gauche.
+- Panneau droit.
+- Outils secondaires.
+- Éléments visuels non indispensables.
+
+Conserver :
+
+- La page.
+- Le texte.
+- Le curseur.
+- Un bouton pour retrouver les outils.
+
+Le projet possède déjà `isFocusMode` et `toggleFocusMode` dans `useBookStudio.tsx`.
+
+Il faut rendre cette fonction plus visible et plus facile à utiliser.
+
+## 7.2. Barre flottante de sélection
+
+Lorsqu'un texte est sélectionné, afficher :
+
+- Gras.
+- Italique.
+- Souligné.
+- Barré.
+- Alignement.
+- Listes.
+- Couleur.
+- Surlignage.
+- Lien.
+- Transformation en titre.
+
+Fichier à examiner : `PageSurface.tsx`.
+
+Réutiliser les fonctions existantes dans :
+
+- `core/editorial/formatting.ts`
+- `inlineRichText.ts`
+
+## 7.3. Double-clic intelligent
+
+Un double-clic doit permettre :
+
+- Sur un titre : modifier le titre.
+- Sur une image : ouvrir ses propriétés.
+- Sur une forme : ouvrir ses propriétés.
+- Sur un encadré : modifier son contenu.
+- Sur une zone de texte : commencer directement la rédaction.
+
+## 7.4. Guides et règles
+
+Améliorer :
+
+- Masquage des règles.
+- Masquage des repères.
+- Alignement automatique.
+- Repères magnétiques.
+- Guides de centrage.
+- Réinitialisation des positions.
+
+Toutes ces options doivent être accessibles dans Affichage.
+
+---
+
+# PARTIE 8 — AJOUTER UN SYSTÈME D'ACTIONS RAPIDES
+
+Nouveau fichier : `src/ui/editor/QuickActions.tsx`
+
+Créer une fenêtre de commandes accessible avec Ctrl + K.
+
+Elle doit permettre de rechercher et d'exécuter les fonctions du logiciel.
+
+Exemples :
+
+- Ajouter une page.
+- Insérer une image.
+- Créer un chapitre.
+- Modifier la couverture.
+- Générer un sommaire.
+- Exporter en PDF.
+
+## 8.1. Code proposé
+
+```tsx
+type QuickAction = {
+  id: string;
+  label: string;
+  category: string;
+  keywords: string[];
+  run: () => void;
+};
+
+const actions: QuickAction[] = [
+  {
+    id: "new-page",
+    label: "Ajouter une page",
+    category: "Insertion",
+    keywords: ["page", "ajouter", "nouveau"],
+    run: () => addNewPage()
+  },
+  {
+    id: "cover",
+    label: "Modifier la couverture",
+    category: "Conception",
+    keywords: ["couverture", "cover"],
+    run: () => setActiveModal("cover-studio")
+  },
+  {
+    id: "export",
+    label: "Exporter en PDF",
+    category: "Exportation",
+    keywords: ["pdf", "export"],
+    run: () => setActiveModal("export")
+  }
+];
+```
+
+Les fonctions utilisées doivent être les fonctions réelles du projet.
+
+Ne pas créer de deuxième implémentation d'une fonction déjà existante.
+
+Toutes les commandes importantes doivent être enregistrées dans un catalogue central.
+
+---
+
+# PARTIE 9 — SÉCURISER LA SAUVEGARDE AUTOMATIQUE
+
+Fichier principal : `src/state/useBookStudio.tsx`
+
+Le logiciel possède déjà :
+
+- IndexedDB.
+- Sauvegarde de secours dans localStorage.
+- Sauvegarde automatique différée.
+- Sauvegarde périodique.
+- Sauvegarde à la fermeture.
+- Récupération des brouillons.
+
+Il faut améliorer la coordination.
+
+## 9.1. Éviter les sauvegardes simultanées
+
+Comportement attendu :
+
+1. Une sauvegarde commence.
+2. Les modifications continuent à être possibles.
+3. La sauvegarde en cours se termine.
+4. Le logiciel compare la version sauvegardée avec la version courante.
+5. Si le document a changé, une nouvelle sauvegarde est programmée.
+6. Le statut « Enregistré » n'apparaît que lorsque la dernière version est réellement enregistrée.
+
+## 9.2. Ajouter un identifiant de révision
+
+Exemple :
+
+```tsx
+const revisionRef = useRef(0);
+
+const mutateDoc = useCallback((updater, label) => {
+  revisionRef.current += 1;
+
+  // Conserver ici la logique existante
+  // de modification du document.
+
+}, []);
+```
+
+## 9.3. Exemple de sauvegarde
+
+```tsx
+const saveNow = useCallback(async () => {
+  if (savingRef.current) return;
+
+  savingRef.current = true;
+
+  const revisionAtStart = revisionRef.current;
+  const snapshot = structuredClone(latestDocRef.current);
+
+  try {
+    await saveProject(snapshot);
+
+    if (revisionRef.current === revisionAtStart) {
+      setAutoSaveStatus("saved");
+    } else {
+      setAutoSaveStatus("dirty");
+    }
+  } catch (error) {
+    setAutoSaveStatus("dirty");
+    showToast("Échec de sauvegarde. Réessayez.");
+  } finally {
+    savingRef.current = false;
+  }
+}, []);
+```
+
+Cet exemple représente le principe à implémenter. Il ne doit pas remplacer directement la fonction actuelle sans intégrer sa logique de mise à jour des projets, métadonnées, dates et informations de stockage.
+
+## 9.4. Ajouter trois états de sauvegarde
+
+- Enregistrement en cours.
+- Toutes les modifications sont enregistrées.
+- Problème de sauvegarde.
+
+Afficher également la dernière heure de sauvegarde.
+
+## 9.5. Récupération après fermeture accidentelle
+
+Si le navigateur se ferme brutalement, afficher :
+
+« Un brouillon plus récent a été retrouvé. Voulez-vous le récupérer ? »
+
+Deux choix :
+
+- Récupérer le brouillon.
+- Continuer avec la dernière version enregistrée.
+
+Comparer les dates et versions pour éviter de remplacer un document récent par une ancienne sauvegarde.
+
+---
+
+# PARTIE 10 — SIMPLIFIER LES PARAMÈTRES DU DOCUMENT
+
+Fichiers :
+
+- `src/ui/modals/EditorModals.tsx`
+- `src/core/model/defaults.ts`
+- `src/core/layout/units.ts`
+
+Créer une fenêtre unique « Paramètres du livre ».
+
+Elle doit contenir six rubriques :
+
+1. Format du document.
+2. Marges et disposition.
+3. Typographie.
+4. Apparence.
+5. Structure.
+6. Impression.
+
+## 10.1. Ajouter des formats prédéfinis
+
+- A4 scolaire.
+- A5 livre classique.
+- A5 manuel pédagogique.
+- Format roman.
+- Format magazine.
+- Format personnalisé.
+
+## 10.2. Code proposé
+
+```tsx
+const BOOK_FORMAT_PRESETS = {
+  textbookA4: {
+    format: "A4",
+    orientation: "portrait",
+    margins: {
+      top: 20,
+      bottom: 20,
+      inner: 22,
+      outer: 18
+    }
+  },
+
+  textbookA5: {
+    format: "A5",
+    orientation: "portrait",
+    margins: {
+      top: 17,
+      bottom: 18,
+      inner: 20,
+      outer: 15
+    }
+  }
+};
+```
+
+Les valeurs sont des exemples en millimètres. Elles doivent être adaptées au profil d'impression.
+
+Permettre également de sauvegarder ses propres profils.
+
+---
+
+# PARTIE 11 — AMÉLIORER LES MODÈLES
+
+Fichiers :
+
+- `src/core/templates/templates.ts`
+- `src/core/editorial/pageDesigns.ts`
+- `src/core/editorial/editorialLibraryCatalog.ts`
+- `src/ui/modals/EditorialWorkshopModal.tsx`
+- `src/ui/modals/PageDesignStudioModal.tsx`
+
+## 11.1. Créer une bibliothèque visuelle
+
+Chaque modèle doit afficher :
+
+- Une miniature.
+- Le nom.
+- Le type de livre concerné.
+- Le nombre de pages ou la structure.
+- Un bouton Aperçu.
+- Un bouton Appliquer.
+
+Modèles recommandés :
+
+- Ouverture de chapitre.
+- Leçon complète.
+- Exercices.
+- Résumé.
+- Définitions.
+- Citation.
+- Conclusion.
+
+## 11.2. Ajouter les favoris
+
+```tsx
+type UserTemplatePreferences = {
+  favoriteTemplateIds: string[];
+  recentlyUsedTemplateIds: string[];
+  customTemplateIds: string[];
+};
+```
+
+Conserver les préférences localement.
+
+## 11.3. Appliquer un modèle à plusieurs pages
+
+Ajouter une fonction :
+
+« Appliquer à toutes les pages similaires ».
+
+L'utilisateur doit pouvoir appliquer la même structure à plusieurs leçons ou chapitres.
+
+Distinguer :
+
+- Modèle de présentation.
+- Contenu.
+- Styles de paragraphes.
+- Éléments récurrents.
+
+Ne jamais effacer un contenu existant sans confirmation.
+
+---
+
+# PARTIE 12 — AJOUTER DES STYLES GLOBAUX
+
+Fichiers :
+
+- `src/core/editorial/formatting.ts`
+- `src/core/editorial/inlineRichText.ts`
+- `src/core/editorial/editorialTools.ts`
+- `src/ui/editor/EditorialInspectorTabs.tsx`
+
+Créer les styles suivants :
+
+| Style | Utilisation |
+|---|---|
+| Titre 1 | Nom du chapitre |
+| Titre 2 | Nom de la leçon |
+| Titre 3 | Sous-section |
+| Corps de texte | Texte normal |
+| Citation | Texte cité |
+| Définition | Définition importante |
+| Exemple | Exemple pédagogique |
+| Attention | Avertissement |
+| Résumé | Synthèse |
+| Exercice | Questions et activités |
+
+## 12.1. Exemple de configuration
+
+```tsx
+const BOOK_STYLES = {
+  chapterTitle: {
+    fontSize: 26,
+    fontWeight: 700,
+    color: "#173D32",
+    spacingBefore: 24,
+    spacingAfter: 14
+  },
+
+  lessonTitle: {
+    fontSize: 19,
+    fontWeight: 700,
+    color: "#245B49",
+    spacingBefore: 18,
+    spacingAfter: 10
+  },
+
+  bodyText: {
+    fontSize: 11,
+    lineHeight: 1.5,
+    color: "#292929"
+  }
+};
+```
+
+Les valeurs sont indicatives et doivent rester compatibles avec `StyleDefinition` dans `src/core/model/types.ts`.
+
+## 12.2. Ajouter la modification globale des styles
+
+Exemple :
+
+« Modifier tous les titres de niveau 2 ».
+
+Lorsque l'utilisateur change leur taille, couleur ou police, mettre à jour tous les éléments qui utilisent réellement ce style.
+
+---
+
+# PARTIE 13 — SIMPLIFIER L'EXPORTATION
+
+Fichiers :
+
+- `src/ui/modals/EditorModals.tsx`
+- `src/core/export/pdfExporter.ts`
+- `src/core/export/docxExporter.ts`
+- `src/core/export/epubExporter.ts`
+- `src/core/export/pageDesignPdf.ts`
+- `src/core/preflight/preflightEngine.ts`
+
+## 13.1. Assistant d'exportation en trois étapes
+
+### Étape 1 : choisir le format
+
+- PDF impression.
+- Word DOCX.
+- EPUB.
+- PowerPoint PPTX, si pris en charge par le flux existant.
+
+### Étape 2 : configurer
+
+- Qualité.
+- Format de page.
+- Polices.
+- Marges.
+- Options d'impression.
+
+### Étape 3 : vérifier et exporter
+
+- Contrôle des erreurs.
+- Prévisualisation.
+- Génération du fichier.
+
+## 13.2. Ajouter un contrôle avant exportation
+
+Le moteur `preflightEngine.ts` existe déjà.
+
+Il doit détecter :
+
+- Images manquantes.
+- Images de mauvaise résolution.
+- Textes qui débordent.
+- Polices indisponibles.
+- Pages vides involontaires.
+- Numéros de pages incorrects.
+- Éléments en dehors des limites d'impression.
+- Marges insuffisantes.
+- Problèmes de pagination.
+
+Chaque problème doit être accompagné d'une explication et, si possible, d'un bouton « Corriger ».
+
+## 13.3. Deux modes d'exportation
+
+### Exportation rapide
+
+Choisir PDF, Word ou EPUB et appliquer les paramètres enregistrés.
+
+### Exportation avancée
+
+Accéder aux réglages techniques et profils d'impression.
+
+---
+
+# PARTIE 14 — AJOUTER UNE RECHERCHE INTERNE
+
+Nouveau fichier : `src/ui/components/GlobalSearch.tsx`
+
+Distinguer deux types de recherche.
+
+## 14.1. Recherche de projets
+
+- Titre.
+- Auteur.
+- Catégorie.
+- Date.
+
+## 14.2. Recherche dans le livre
+
+- Mot.
+- Phrase.
+- Titre de chapitre.
+- Définition.
+- Expression.
+- Texte des encadrés.
+
+Ajouter :
+
+- Rechercher.
+- Remplacer.
+- Remplacer tout.
+- Rechercher dans tous les chapitres.
+- Afficher les résultats et numéros de pages.
+
+Exploiter `doc.flow` et `doc.elements` ainsi que les différents types de blocs et textes enrichis.
+
+---
+
+# PARTIE 15 — AJOUTER DES OUTILS PÉDAGOGIQUES
+
+Fichiers :
+
+- `src/core/editorial/didacticCatalog.ts`
+- `src/ui/modals/DidacticBlocksModal.tsx`
+- `src/core/editorial/editorialTools.ts`
+
+Créer une section « Assistant pédagogique ».
+
+Elle doit proposer :
+
+1. Objectifs pédagogiques.
+2. Compétences à acquérir.
+3. Prérequis.
+4. Introduction.
+5. Leçon.
+6. Définitions.
+7. Exemple corrigé.
+8. À retenir.
+9. Exercices d'application.
+10. QCM.
+11. Évaluation.
+12. Corrigé.
+13. Bilan du chapitre.
+
+## 15.1. Ajouter des structures complètes
+
+Le bouton « Nouvelle leçon » doit pouvoir insérer une structure prédéfinie :
+
+```text
+TITRE DE LA LEÇON
+
+Objectifs pédagogiques
+
+Prérequis
+
+Introduction
+
+I. PREMIÈRE PARTIE
+
+Explication
+
+Exemple
+
+II. DEUXIÈME PARTIE
+
+Explication
+
+À RETENIR
+
+EXERCICES D'APPLICATION
+
+ÉVALUATION
+```
+
+Chaque bloc doit rester modifiable et personnalisable.
+
+## 15.2. Assistant de cohérence pédagogique
+
+Détecter :
+
+- Leçons sans objectifs.
+- Chapitres sans introduction.
+- Exercices sans corrigés lorsque ceux-ci sont attendus.
+- Numérotation incohérente.
+- Titres manquants.
+- Définitions répétées.
+
+L'assistant doit proposer des améliorations sans modifier le contenu sans autorisation.
+
+---
+
+# PARTIE 16 — AMÉLIORER LES PERFORMANCES
+
+Fichiers :
+
+- `src/core/layout/paginator.ts`
+- `src/ui/editor/PageViewport.tsx`
+- `src/ui/editor/PageSurface.tsx`
+- `src/state/useBookStudio.tsx`
+
+## 16.1. Pagination incrémentale
+
+Actuellement :
+
+```tsx
+const layout = useMemo(
+  () => paginateDocument(doc),
+  [doc]
+);
+```
+
+Cette approche peut relancer une pagination complète lorsque le document change.
+
+Développer une pagination incrémentale :
+
+- Si la page 15 change, recalculer à partir de cette page.
+- Si la couverture change, ne pas recalculer toutes les pages de texte.
+- Si les marges changent, recalculer les pages concernées.
+- Si seules les couleurs changent, ne pas recalculer inutilement les dimensions.
+
+Préserver la cohérence de toutes les pages suivantes lorsqu'un changement modifie leur contenu ou leur disposition.
+
+## 16.2. Améliorer la virtualisation
+
+`PageViewport.tsx` possède déjà une virtualisation.
+
+L'améliorer pour :
+
+- Charger les pages proches de la zone visible.
+- Précharger les pages voisines.
+- Conserver les dimensions des pages non affichées.
+- Éviter les sauts de défilement.
+- Conserver la sélection pendant les déplacements.
+
+Objectif : fluidité sur les livres de 100, 200 ou 400 pages.
+
+## 16.3. Réduire les re-rendus inutiles
+
+Séparer progressivement les contextes :
+
+```text
+state/
+  DocumentContext.tsx
+  SelectionContext.tsx
+  HistoryContext.tsx
+  PreferencesContext.tsx
+  ProjectContext.tsx
+  useBookStudio.tsx
+```
+
+Commencer par les données les plus fréquemment modifiées.
+
+## 16.4. Chargement différé
+
+Utiliser `React.lazy` et `Suspense` pour charger à la demande :
+
+- Studio de couverture.
+- Bibliothèque de modèles.
+- Atelier éditorial.
+- Bibliothèque pédagogique.
+- Présentation.
+- Outils avancés.
+
+---
+
+# PARTIE 17 — RACCOURCIS CLAVIER ET ACCESSIBILITÉ
+
+Fichiers :
+
+- `src/ui/editor/TopBar.tsx`
+- `src/ui/editor/EditorContextMenu.tsx`
+- `src/ui/editor/PageSurface.tsx`
+- `src/state/useBookStudio.tsx`
+
+Raccourcis recommandés :
+
+| Raccourci | Action |
+|---|---|
+| Ctrl + S | Enregistrer |
+| Ctrl + Z | Annuler |
+| Ctrl + Y | Rétablir |
+| Ctrl + C | Copier |
+| Ctrl + V | Coller |
+| Ctrl + X | Couper |
+| Ctrl + A | Tout sélectionner dans le contexte actif |
+| Ctrl + F | Rechercher |
+| Ctrl + H | Rechercher et remplacer |
+| Ctrl + K | Commandes rapides |
+| Ctrl + P | Imprimer |
+| Ctrl + Shift + S | Enregistrer sous |
+| Échap | Fermer le menu ou quitter la sélection |
+
+Ne pas intercepter ces raccourcis lorsque l'utilisateur écrit dans un champ de saisie ou un éditeur enrichi.
+
+## 17.1. Infobulles
+
+Tous les boutons importants doivent expliquer leur fonction au survol.
+
+Exemple :
+
+```tsx
+<button
+  title="Insérer une nouvelle page après la page actuelle"
+  aria-label="Ajouter une page"
+>
+  <Plus size={16} />
+</button>
+```
+
+Vérifier également :
+
+- Navigation au clavier.
+- Contraste.
+- Taille des zones cliquables.
+- États désactivés.
+- Indications de focus.
+- Libellés des boutons représentés uniquement par des icônes.
+
+---
+
+# PARTIE 18 — CORRIGER LES PROBLÈMES DE FONCTIONNEMENT
+
+## 18.1. Sauvegarde et versions
+
+Dans `useBookStudio.tsx`, la logique suivante présente un risque potentiel :
+
+```tsx
+const savedDoc = await saveProject(latestDocRef.current);
+latestDocRef.current = savedDoc;
+```
+
+Une modification peut intervenir pendant l'attente de `saveProject`.
+
+L'affectation de `savedDoc` peut alors remplacer la référence d'un document plus récent par une ancienne version.
+
+Correction :
+
+- Sauvegarder un instantané.
+- Conserver la référence du document courant.
+- Comparer les numéros de révision.
+- Ne jamais remplacer un document récent par un instantané ancien.
+
+## 18.2. Gestion des erreurs
+
+Dans `saveNow` :
+
+- Ajouter un traitement explicite des erreurs.
+- Éviter de laisser le statut bloqué sur saving.
+- Distinguer IndexedDB, stockage de secours et échec global.
+- Ne pas présenter une sauvegarde partielle comme une sauvegarde complète.
+
+## 18.3. Suppressions accidentelles
+
+Ajouter des confirmations pour :
+
+- Supprimer un projet.
+- Supprimer une page.
+- Supprimer un chapitre.
+- Effacer une bibliothèque personnelle.
+- Remplacer un modèle contenant déjà du contenu.
+
+Ajouter une restauration lorsque cela est possible.
+
+## 18.4. Uniformiser les termes
+
+| Terme actuel ou possible | Terme recommandé |
+|---|---|
+| Biblio | Bibliothèque |
+| Prop. | Propriétés |
+| Nav. | Navigation |
+| Coller roman | Importer du texte |
+| Design | Conception |
+| Exportation | Exporter |
+
+Utiliser un français clair et cohérent.
+
+## 18.5. Améliorer l'importation
+
+Fichiers :
+
+- `src/core/import/documentImporter.ts`
+- `src/core/import/pdfBookAnalyzer.ts`
+- `src/core/import/richTextParser.ts`
+
+Après importation d'un PDF ou Word, afficher :
+
+- Pages importées.
+- Blocs de texte récupérés.
+- Images récupérées.
+- Tableaux récupérés.
+- Éléments non pris en charge.
+- Erreurs de mise en forme.
+
+Permettre de prévisualiser avant de remplacer ou créer un document.
+
+---
+
+# PARTIE 19 — RÉORGANISER L'ARCHITECTURE DU CODE
+
+Certains composants sont particulièrement volumineux.
+
+| Fichier | Lignes approximatives |
+|---|---:|
+| PageSurface.tsx | 2 838 |
+| RightInspector.tsx | 3 275 |
+| SideToolPanel.tsx | 3 217 |
+| useBookStudio.tsx | 2 205 |
+| CoverStudio.tsx | 1 644 |
+| EditorialInspectorTabs.tsx | 1 641 |
+| LeftSidebar.tsx | 1 618 |
+| EditorContextMenu.tsx | 1 526 |
+
+Ces fichiers doivent progressivement être décomposés.
+
+## 19.1. Architecture recommandée
+
+```text
+src/
+│
+├── core/
+│   ├── ai/
+│   ├── editorial/
+│   ├── export/
+│   ├── history/
+│   ├── import/
+│   ├── layout/
+│   ├── model/
+│   ├── preflight/
+│   ├── storage/
+│   ├── templates/
+│   └── themes/
+│
+├── state/
+│   ├── DocumentContext.tsx
+│   ├── SelectionContext.tsx
+│   ├── HistoryContext.tsx
+│   ├── PreferencesContext.tsx
+│   └── useBookStudio.tsx
+│
+├── ui/
+│   ├── dashboard/
+│   │   ├── Dashboard.tsx
+│   │   ├── ProjectCard.tsx
+│   │   ├── ResumeCard.tsx
+│   │   ├── ProjectFilters.tsx
+│   │   └── QuickCreate.tsx
+│   │
+│   ├── editor/
+│   │   ├── TopBar.tsx
+│   │   ├── Ribbon.tsx
+│   │   ├── PageViewport.tsx
+│   │   ├── PageSurface.tsx
+│   │   ├── LeftSidebar.tsx
+│   │   ├── RightInspector.tsx
+│   │   ├── QuickActions.tsx
+│   │   └── floating-toolbar/
+│   │
+│   ├── components/
+│   │   ├── Button.tsx
+│   │   ├── Tooltip.tsx
+│   │   ├── SearchInput.tsx
+│   │   ├── ConfirmDialog.tsx
+│   │   └── EmptyState.tsx
+│   │
+│   └── modals/
+│
+└── App.tsx
+```
+
+## 19.2. Décomposer RightInspector
+
+Architecture recommandée :
+
+```text
+RightInspector/
+  RightInspector.tsx
+  TextInspector.tsx
+  ImageInspector.tsx
+  ShapeInspector.tsx
+  TableInspector.tsx
+  PageInspector.tsx
+  DocumentInspector.tsx
+```
+
+Le composant principal sélectionne le bon inspecteur.
+
+Chaque inspecteur possède sa responsabilité.
+
+Ne pas dupliquer les moteurs de modification.
+
+---
+
+# PARTIE 20 — AJOUTER DES TESTS
+
+Le projet possède déjà plusieurs fichiers de tests :
+
+- `editorialLibrary.test.ts`
+- `engine.test.ts`
+- `enhancements.test.ts`
+- `formatAdapter.test.ts`
+- `pageDesigns.test.ts`
+- `pasteBook.test.ts`
+- `ui.test.tsx`
+
+Continuer à les exploiter.
+
+## 20.1. Tests fonctionnels nécessaires
+
+| Test | Résultat attendu |
+|---|---|
+| Création d'un projet | Projet créé correctement |
+| Ouverture d'un projet | Contenu conservé |
+| Modification d'un texte | Texte enregistré |
+| Sauvegarde automatique | Aucune modification perdue |
+| Annuler / rétablir | Historique fonctionnel |
+| Ajouter une page | Pagination correcte |
+| Supprimer une page | Autres contenus préservés |
+| Modifier un modèle | Contenu existant préservé |
+| Exporter en PDF | Fichier correctement généré |
+| Exporter en Word | Structure conservée |
+| Importer un document | Éléments récupérables correctement importés |
+| Ouvrir un gros livre | Éditeur fluide |
+
+Ajouter également des tests spécifiques pour :
+
+- Sauvegardes simultanées.
+- Récupération après fermeture.
+- Conflits de versions.
+- Pagination incrémentale.
+- Conservation des styles.
+- Compatibilité des anciens projets.
+
+## 20.2. Commandes de vérification
+
+```bash
+npm run lint
+npm run test
+npm run build
+```
+
+Exécuter les commandes avant et après les modifications.
+
+Ne pas considérer les tests comme réussis tant qu'ils n'ont pas réellement été exécutés.
+
+---
+
+# PARTIE 21 — ORDRE DE RÉALISATION
+
+Ne pas effectuer toutes les modifications en même temps.
+
+## PHASE 1 : SIMPLIFICATION DE L'INTERFACE
+
+Priorité maximale.
+
+- Réorganiser le tableau de bord.
+- Réduire les onglets du ruban.
+- Simplifier la barre supérieure.
+- Clarifier les panneaux latéraux.
+- Améliorer l'inspecteur droit.
+
+## PHASE 2 : PRODUCTIVITÉ
+
+- Ajouter les commandes rapides.
+- Ajouter les menus contextuels.
+- Améliorer les raccourcis.
+- Ajouter les styles globaux.
+- Ajouter les modèles favoris.
+- Améliorer la sélection de texte.
+
+## PHASE 3 : CRÉATION PROFESSIONNELLE
+
+- Simplifier les paramètres du livre.
+- Améliorer les modèles de pages.
+- Ajouter les structures pédagogiques.
+- Ajouter l'assistant de cohérence.
+- Simplifier l'exportation.
+
+## PHASE 4 : FIABILITÉ
+
+- Sécuriser les sauvegardes.
+- Améliorer la récupération.
+- Corriger les suppressions.
+- Améliorer l'importation.
+- Tester les gros documents.
+
+## PHASE 5 : OPTIMISATION TECHNIQUE
+
+- Pagination incrémentale.
+- Virtualisation.
+- Réduction des re-rendus.
+- Chargement différé.
+- Décomposition des gros composants.
+
+---
+
+# PARTIE 22 — LES 15 CHANGEMENTS LES PLUS RENTABLES
+
+| N° | Modification | Bénéfice |
+|---:|---|---|
+| 1 | Réduire les 14 onglets à 8 | Navigation plus simple |
+| 2 | Simplifier la barre supérieure | Plus d'espace |
+| 3 | Inspecteur intelligent | Moins de recherche |
+| 4 | Création rapide | Démarrage immédiat |
+| 5 | Reprise du dernier travail | Gain de temps |
+| 6 | Commandes rapides Ctrl + K | Accès direct aux fonctions |
+| 7 | Barre flottante de texte | Rédaction plus rapide |
+| 8 | Styles globaux | Cohérence du livre |
+| 9 | Modèles de pages favoris | Réutilisation |
+| 10 | Application de modèles à plusieurs pages | Gain de temps |
+| 11 | Assistant d'exportation | Moins d'erreurs |
+| 12 | Sauvegarde avec gestion des versions | Protection des données |
+| 13 | Mode sans distraction | Concentration |
+| 14 | Pagination incrémentale | Performances |
+| 15 | Assistant pédagogique | Création de manuels facilitée |
+
+---
+
+# PARTIE 23 — CAHIER DES MODIFICATIONS À TRANSMETTRE AU DÉVELOPPEUR
+
+## MISSION : SIMPLIFICATION ET OPTIMISATION COMPLÈTE DE BOOKSTUDIO
+
+### OBJECTIF GÉNÉRAL
+
+Améliorer le logiciel BookStudio existant afin de le rendre plus simple, plus rapide, plus intuitif et plus professionnel.
+
+Il ne s'agit pas de reconstruire le logiciel depuis zéro, mais de travailler directement sur son architecture actuelle.
+
+Le projet possède déjà des fonctionnalités importantes : création de livres, gestion des pages, modèles, couvertures, outils pédagogiques, importation, exportation, pagination, historique et sauvegarde.
+
+Toutes ces fonctionnalités doivent être préservées.
+
+### 1. SIMPLIFICATION DE L'INTERFACE
+
+- Réorganiser le tableau de bord.
+- Mettre en évidence la reprise du dernier projet.
+- Simplifier la création de nouveaux livres.
+- Réduire les onglets principaux du ruban de 14 à 8.
+- Regrouper les fonctions similaires.
+- Simplifier la barre supérieure.
+- Déplacer les commandes secondaires dans des menus appropriés.
+- Améliorer l'organisation des panneaux latéraux.
+- Préserver les fonctionnalités spécialisées dans les catégories correspondantes.
+
+### 2. AMÉLIORATION DE L'ÉDITEUR
+
+- Créer un inspecteur droit intelligent.
+- Afficher les propriétés selon l'élément sélectionné.
+- Ajouter les niveaux Essentiel, Disposition et Avancé.
+- Ajouter les menus contextuels.
+- Ajouter des actions rapides sur les pages.
+- Ajouter une barre flottante de formatage du texte.
+- Améliorer le mode sans distraction.
+- Améliorer les règles, guides et alignements.
+- Ajouter des actions de réinitialisation.
+
+### 3. PRODUCTIVITÉ
+
+- Ajouter une recherche de commandes accessible avec Ctrl + K.
+- Centraliser les commandes dans un catalogue unique.
+- Ajouter des raccourcis clavier cohérents.
+- Ajouter des styles globaux.
+- Ajouter une bibliothèque de modèles favoris.
+- Permettre l'application des modèles à plusieurs pages.
+- Ajouter la recherche dans le contenu des documents.
+- Ajouter la création rapide de chapitres et de leçons.
+
+### 4. CRÉATION DE LIVRES
+
+- Simplifier les paramètres de format.
+- Ajouter des profils de livres prédéfinis.
+- Ajouter une bibliothèque visuelle de pages.
+- Améliorer les structures pédagogiques.
+- Ajouter des blocs prêts à utiliser.
+- Ajouter un assistant de cohérence pédagogique.
+- Préserver les contenus lors de l'application de modèles.
+
+### 5. EXPORTATION
+
+- Créer un assistant d'exportation en trois étapes.
+- Ajouter une exportation rapide.
+- Conserver une exportation avancée.
+- Améliorer le contrôle avant impression.
+- Afficher les erreurs avec des explications et des corrections possibles.
+
+### 6. FIABILITÉ
+
+- Sécuriser les sauvegardes simultanées.
+- Utiliser des numéros de révision.
+- Empêcher les anciennes sauvegardes de remplacer des versions récentes.
+- Gérer les erreurs de stockage.
+- Améliorer la récupération des brouillons.
+- Ajouter des confirmations de suppression.
+- Améliorer les rapports d'importation.
+
+### 7. PERFORMANCES
+
+- Améliorer la pagination incrémentale.
+- Optimiser la virtualisation des pages.
+- Réduire les re-rendus inutiles.
+- Séparer progressivement les contextes React.
+- Charger les fenêtres volumineuses à la demande.
+- Préserver la fluidité des documents de plusieurs centaines de pages.
+
+### 8. ARCHITECTURE
+
+Décomposer progressivement les gros composants en modules spécialisés.
+
+Ne pas dupliquer les fonctionnalités existantes.
+
+Conserver un moteur central pour les documents, la pagination, l'historique et la sauvegarde.
+
+Maintenir la compatibilité avec les modèles et documents existants.
+
+### 9. CONTRAINTES IMPÉRATIVES
+
+1. Ne supprimer aucune fonctionnalité existante sans justification et validation.
+2. Ne pas remplacer le moteur de pagination sans vérifier sa compatibilité.
+3. Ne pas modifier les formats internes des documents sans migration.
+4. Ne pas créer de commandes qui ne sont reliées à aucune fonction.
+5. Ne pas laisser de boutons décoratifs ou inactifs.
+6. Ne pas casser les raccourcis clavier existants.
+7. Ne pas modifier les exportateurs sans vérifier les résultats produits.
+8. Ne pas perdre les projets enregistrés.
+9. Ne pas remplacer un document récent par une sauvegarde ancienne.
+10. Conserver la compatibilité mobile et ordinateur.
+11. Vérifier chaque modification avec les tests existants.
+12. Effectuer les changements progressivement.
+
+### 10. MÉTHODE DE RÉALISATION
+
+Avant chaque modification :
+
+- Lire le fichier concerné.
+- Comprendre ses dépendances.
+- Identifier les fonctions existantes à réutiliser.
+- Préparer la modification.
+- Effectuer le changement.
+- Vérifier les types TypeScript.
+- Exécuter les tests concernés.
+- Vérifier le fonctionnement de l'interface.
+- Corriger les éventuelles régressions.
+
+À la fin, fournir un rapport des modifications effectuées, des fichiers changés, des fonctionnalités améliorées et des éventuels problèmes restants.
+
+Le résultat attendu est un BookStudio plus simple à utiliser, mais toujours aussi puissant pour produire des livres, des manuels scolaires, des documents pédagogiques et des publications professionnelles.
+
+---
+
+# CONCLUSION GÉNÉRALE
+
+BookStudio doit donner l'impression d'être simple à utiliser, même s'il possède des centaines de fonctionnalités en interne.
+
+Un débutant doit pouvoir créer un livre, écrire son premier chapitre, insérer une image et exporter son PDF sans devoir apprendre tout le logiciel.
+
+Un utilisateur expérimenté doit pouvoir retrouver les outils avancés lorsqu'il en a besoin.
+
+La priorité est donc de simplifier l'expérience visible sans sacrifier la puissance du moteur interne.
+
+Il faut commencer par les phases 1 et 2, car elles transformeront le plus l'expérience quotidienne sans toucher immédiatement aux moteurs techniques les plus sensibles.
+
+La règle fondamentale de toute cette transformation est la suivante :
+
+**SIMPLIFIER L'UTILISATION, CENTRALISER LES COMMANDES, AUTOMATISER LES TÂCHES RÉPÉTITIVES, PRÉSERVER LES FONCTIONNALITÉS ET SÉCURISER LE TRAVAIL DE L'UTILISATEUR.**

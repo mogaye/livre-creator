@@ -87,7 +87,7 @@ export const CollapsedLeftRail: React.FC = () => {
         onClick={() => updatePreferences({ leftPanelOpen: true })}
         title="Déplier le panneau de navigation"
         aria-label="Déplier le panneau de navigation"
-        className="w-8 h-8 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
+        className="w-8 h-8 rounded-[6px] bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
       >
         <ChevronRight className="w-4 h-4" />
       </button>
@@ -102,10 +102,10 @@ export const CollapsedLeftRail: React.FC = () => {
         }}
         title={`Outils : ${activeRibbonLabel}`}
         aria-label={`Outils : ${activeRibbonLabel}`}
-        className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+        className={`w-8 h-8 rounded-[6px] flex items-center justify-center transition shrink-0 ${
           leftDockMode === 'tools'
             ? 'bs-edit-primary'
-            : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+            : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
         }`}
       >
         <SlidersHorizontal className="w-4 h-4" />
@@ -127,10 +127,10 @@ export const CollapsedLeftRail: React.FC = () => {
             }}
             title={t.label}
             aria-label={t.label}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+            className={`w-8 h-8 rounded-[6px] flex items-center justify-center transition shrink-0 ${
               active
                 ? 'bs-edit-primary'
-                : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
             }`}
           >
             <Icon className="w-4 h-4" />
@@ -339,11 +339,11 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
     >
       {/* En-tête compact : Bascule Outils / Navigation + bouton Replier */}
       <div className="h-9 px-2 border-b bs-edit-bar flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bs-edit-inset flex-1 min-w-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-[7px] bs-edit-inset flex-1 min-w-0">
           <button
             onClick={() => setLeftDockMode('tools')}
             title={activeRibbonLabel}
-            className={`flex-1 min-w-0 py-1 px-2 rounded-lg text-[11px] font-semibold truncate transition ${
+            className={`flex-1 min-w-0 py-1 px-2 rounded-[5px] text-[11px] font-semibold truncate transition ${
               leftDockMode === 'tools'
                 ? 'bs-edit-primary'
                 : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -353,7 +353,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
           </button>
           <button
             onClick={() => setLeftDockMode('nav')}
-            className={`shrink-0 py-1 px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
+            className={`shrink-0 py-1 px-2.5 rounded-[5px] text-[11px] font-semibold whitespace-nowrap transition ${
               leftDockMode === 'nav'
                 ? 'bs-edit-primary'
                 : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -368,12 +368,9 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
             onClick={onCollapse}
             title="Replier ce panneau pour élargir la page"
             aria-label="Replier le panneau gauche"
-            className="p-1.5 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
+            className="p-1.5 rounded-[6px] bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
           >
-            <ChevronLeft className="hidden md:block w-3.5 h-3.5" />
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="md:hidden w-3.5 h-3.5" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
+            <ChevronLeft className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
@@ -385,9 +382,9 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
       ) : (
         <>
           {/* Barre d'icônes compacte adaptée au type de livre */}
-          <div className="p-1.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
+          <div className="p-1.5 border-b border-[var(--bs-border)] shrink-0">
             <div
-              className="grid gap-0.5 p-1 rounded-xl bs-edit-inset"
+              className="grid gap-0.5 p-1 rounded-[7px] bs-edit-inset"
               style={{ gridTemplateColumns: `repeat(${visibleSidebarTabs.length}, minmax(0, 1fr))` }}
             >
               {visibleSidebarTabs.map((t) => {
@@ -398,10 +395,10 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     key={t.id}
                     onClick={() => setLeftTab(t.id)}
                     title={t.label}
-                    className={`py-1.5 rounded-lg flex items-center justify-center transition ${
+                    className={`py-1.5 rounded-[5px] flex items-center justify-center transition ${
                       active
                         ? 'bs-edit-primary'
-                        : 'text-[var(--bs-muted)] hover:bg-white/60 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                        : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -475,7 +472,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                         jumpToPage(page.pageIndex);
                       }
                     }}
-                    className={`group relative rounded-xl p-2 cursor-pointer transition ${
+                    className={`group relative rounded-[7px] p-2 cursor-pointer transition ${
                       isActive
                         ? 'bs-edit-card ring-2 ring-blue-500/70'
                         : isSelected
@@ -485,7 +482,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   >
                     {/* Actions rapides au survol */}
                     <div
-                      className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-white/95 dark:bg-slate-800/95 backdrop-blur-xs shadow-sm border border-slate-200/80 dark:border-white/10 transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                      className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 px-1 py-0.5 rounded-[5px] bg-[var(--bs-surface)] shadow-sm border border-[var(--bs-border)] transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
@@ -646,7 +643,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   {(doc.masterPages ?? []).map((mp) => (
                     <div
                       key={mp.id}
-                      className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/70 flex items-center justify-between gap-1.5 text-[11px]"
+                      className="p-2 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] flex items-center justify-between gap-1.5 text-[11px]"
                     >
                       <div className="min-w-0">
                         <div className="font-semibold truncate">{mp.name}</div>
@@ -736,7 +733,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   setChapterTitleDraft(`Chapitre ${doc.chapters.length + 1}`);
                   setShowAddChapterForm(true);
                 }}
-                className="px-2.5 py-1 rounded-xl bs-edit-primary text-[11px] font-semibold flex items-center gap-1"
+                className="px-2.5 py-1 rounded-[6px] bs-edit-primary text-[11px] font-semibold flex items-center gap-1"
               >
                 <Plus className="w-3 h-3" /> Ajouter
               </button>
@@ -753,7 +750,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                   setShowAddChapterForm(false);
                   showToast(`Chapitre « ${trimmed} » créé`);
                 }}
-                className="p-2 rounded-xl border border-blue-400 bg-[var(--bs-surface-alt)] space-y-1.5"
+                className="p-2 rounded-[7px] border border-blue-400 bg-[var(--bs-surface-alt)] space-y-1.5"
               >
                 <input
                   autoFocus
@@ -830,7 +827,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
                     jumpToPage(pIdx);
                     if (ch.startBlockId) setSelectedBlockId(ch.startBlockId);
                   }}
-                  className={`group p-2.5 rounded-xl border bg-[var(--bs-surface-alt)] cursor-pointer space-y-1.5 transition ${
+                  className={`group p-2.5 rounded-[7px] border bg-[var(--bs-surface-alt)] cursor-pointer space-y-1.5 transition ${
                     dragOverChapterIdx === idx && dragChapterIdx !== idx
                       ? 'border-blue-500 ring-2 ring-blue-500/40'
                       : 'border-[var(--bs-border)] hover:border-blue-500'
@@ -1164,7 +1161,7 @@ export const LeftSidebar: React.FC<{ widthPx?: number; onCollapse?: () => void }
               );
 
               return (
-                <div key={sec.id} className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2 text-xs">
+                <div key={sec.id} className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2 text-xs">
                   <div className="flex items-center gap-1.5">
                     <input
                       value={sec.title}

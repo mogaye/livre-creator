@@ -221,7 +221,7 @@ export const GoogleFontBrowser: React.FC<GoogleFontBrowserProps> = ({
       {/* Zone d'aperçu en direct */}
       <div
         aria-label="Aperçu typographique"
-        className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface)] space-y-2"
+        className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface)] space-y-2"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-1.5">
@@ -381,7 +381,7 @@ export const GoogleFontBrowser: React.FC<GoogleFontBrowserProps> = ({
         onMouseLeave={() => setPreviewFont(null)}
         className={`${
           compact ? 'max-h-52' : 'max-h-[340px]'
-        } overflow-y-auto space-y-1 pr-0.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40 p-1.5`}
+        } overflow-y-auto space-y-1 pr-0.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] p-1.5`}
       >
         {orderedFonts.length === 0 ? (
           <div className="py-6 px-3 text-center text-[11px] text-[var(--bs-muted)]">

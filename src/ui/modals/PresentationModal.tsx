@@ -80,20 +80,20 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl text-white flex flex-col">
-      <div className="px-5 py-3 bg-slate-900/75 backdrop-blur-xl border-b border-white/10 shadow-lg flex items-center justify-between gap-2 text-xs">
+    <div className="fixed inset-0 z-50 bg-slate-950/95 text-white flex flex-col">
+      <div className="px-5 py-3 bg-slate-900 border-b border-white/10 flex items-center justify-between gap-2 text-xs">
         <div className="font-bold">
           Mode Présentation — Page {slideIdx + 1} / {total}
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/8 backdrop-blur-md px-1.5 py-0.5 shadow-inner">
+          <div className="flex items-center gap-1 rounded-[6px] border border-white/15 bg-slate-800/90 px-1.5 py-0.5">
             <button
               type="button"
               aria-label="Dézoomer la présentation"
               title="Dézoomer"
               disabled={effectiveZoom <= MIN_ZOOM + 0.001}
               onClick={() => setPreviewZoom((z) => clampZoom((z ?? defaultZoom) - ZOOM_STEP))}
-              className="p-1 rounded-lg hover:bg-white/15 disabled:opacity-35"
+              className="p-1 rounded-[5px] hover:bg-white/15 disabled:opacity-35"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
@@ -106,7 +106,7 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
               title="Zoomer"
               disabled={effectiveZoom >= MAX_ZOOM - 0.001}
               onClick={() => setPreviewZoom((z) => clampZoom((z ?? defaultZoom) + ZOOM_STEP))}
-              className="p-1 rounded-lg hover:bg-white/15 disabled:opacity-35"
+              className="p-1 rounded-[5px] hover:bg-white/15 disabled:opacity-35"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -115,7 +115,7 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
               aria-label="Réinitialiser le zoom de la présentation"
               title="Réinitialiser le zoom"
               onClick={() => setPreviewZoom(null)}
-              className="p-1 rounded-lg hover:bg-white/15"
+              className="p-1 rounded-[5px] hover:bg-white/15"
             >
               <RotateCcw className="w-3 h-3" />
             </button>
@@ -126,10 +126,10 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
               setBook3dMode(false);
               setDoublePage(!doublePage);
             }}
-            className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-[6px] border flex items-center gap-1.5 transition ${
               doublePage && !book3dMode
                 ? 'bs-win-primary border-white/25'
-                : 'border-white/15 bg-white/8 hover:bg-white/15'
+                : 'border-white/15 bg-slate-800/90 hover:bg-slate-700'
             }`}
           >
             <Columns className="w-3.5 h-3.5" /> Double page
@@ -137,10 +137,10 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
           <button
             type="button"
             onClick={() => setBook3dMode((v) => !v)}
-            className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-[6px] border flex items-center gap-1.5 transition ${
               book3dMode
                 ? 'bs-win-primary border-white/25'
-                : 'border-white/15 bg-white/8 hover:bg-white/15'
+                : 'border-white/15 bg-slate-800/90 hover:bg-slate-700'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" /> Livre ouvert 3D
@@ -148,10 +148,10 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
           <button
             type="button"
             onClick={() => setAutoPlay(!autoPlay)}
-            className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-[6px] border flex items-center gap-1.5 transition ${
               autoPlay
-                ? 'bg-emerald-600 border-emerald-400/50 shadow-lg'
-                : 'border-white/15 bg-white/8 hover:bg-white/15'
+                ? 'bg-emerald-600 border-emerald-400/50'
+                : 'border-white/15 bg-slate-800/90 hover:bg-slate-700'
             }`}
           >
             {autoPlay ? <Square className="w-3 h-3" /> : <Play className="w-3.5 h-3.5" />}
@@ -160,10 +160,10 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
-            className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-[6px] border flex items-center gap-1.5 transition ${
               isFullscreen
                 ? 'bs-win-primary border-white/25'
-                : 'border-white/15 bg-white/8 hover:bg-white/15'
+                : 'border-white/15 bg-slate-800/90 hover:bg-slate-700'
             }`}
           >
             {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
@@ -173,7 +173,7 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
             type="button"
             onClick={onClose}
             aria-label="Fermer la présentation"
-            className="p-1.5 rounded-xl border border-white/15 bg-white/8 hover:bg-white/15"
+            className="p-1.5 rounded-[6px] border border-white/15 bg-slate-800/90 hover:bg-slate-700"
           >
             <X className="w-4 h-4" />
           </button>
@@ -190,7 +190,7 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
           onClick={() => setSlideIdx((i) => Math.max(0, i - (effectiveDouble ? 2 : 1)))}
           disabled={slideIdx === 0}
           aria-label="Page précédente"
-          className="absolute left-4 z-10 p-3 rounded-2xl border border-white/20 bg-white/12 backdrop-blur-md shadow-xl hover:bg-white/20 disabled:opacity-25 transition"
+          className="absolute left-4 z-10 p-3 rounded-[8px] border border-white/20 bg-slate-900/90 hover:bg-slate-800 disabled:opacity-25 transition"
         >
           <ChevronLeft className="w-6 h-6" />
         </button>
@@ -233,7 +233,7 @@ export const PresentationModal: React.FC<{ onClose: () => void }> = ({ onClose }
           onClick={() => setSlideIdx((i) => Math.min(total - 1, i + (effectiveDouble ? 2 : 1)))}
           disabled={slideIdx >= total - 1}
           aria-label="Page suivante"
-          className="absolute right-4 z-10 p-3 rounded-2xl border border-white/20 bg-white/12 backdrop-blur-md shadow-xl hover:bg-white/20 disabled:opacity-25 transition"
+          className="absolute right-4 z-10 p-3 rounded-[8px] border border-white/20 bg-slate-900/90 hover:bg-slate-800 disabled:opacity-25 transition"
         >
           <ChevronRight className="w-6 h-6" />
         </button>

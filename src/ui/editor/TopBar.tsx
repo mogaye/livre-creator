@@ -91,12 +91,12 @@ export const TopBar: React.FC = () => {
           onClick={() => void returnToDashboard()}
           title="Retour au tableau de bord (sauvegarde automatique conservée)"
           aria-label="Retour au tableau de bord"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-6 h-6 rounded-lg bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
+        <div className="w-6 h-6 rounded-[6px] bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
           B
         </div>
 
@@ -113,7 +113,7 @@ export const TopBar: React.FC = () => {
                 setEditingTitle(false);
               }
             }}
-            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bs-edit-inset border-blue-500 outline-none min-w-[80px] max-w-[145px]"
+            className="px-1.5 py-0.5 text-[11px] font-semibold rounded-[5px] bs-edit-inset border-blue-500 outline-none min-w-[80px] max-w-[145px]"
           />
         ) : (
           <button
@@ -123,7 +123,7 @@ export const TopBar: React.FC = () => {
               setEditingTitle(true);
             }}
             title={`${doc.title} — Cliquer pour renommer`}
-            className="text-[11px] font-semibold whitespace-nowrap max-w-[125px] truncate hover:text-blue-600 px-1.5 py-0.5 rounded-lg hover:bg-white/60 dark:hover:bg-white/10 transition shrink-0"
+            className="text-[11px] font-semibold whitespace-nowrap max-w-[125px] truncate hover:text-blue-600 px-1.5 py-0.5 rounded-[6px] hover:bg-[var(--bs-surface-alt)] transition shrink-0"
           >
             {doc.title}
           </button>
@@ -142,7 +142,7 @@ export const TopBar: React.FC = () => {
               : 'Enregistré — cliquer pour sauvegarder'
           }
           aria-label="État de la sauvegarde"
-          className="w-6 h-6 rounded-lg flex items-center justify-center hover:bg-white/60 dark:hover:bg-white/10 shrink-0 transition"
+          className="w-6 h-6 rounded-[6px] flex items-center justify-center hover:bg-[var(--bs-surface-alt)] shrink-0 transition"
         >
           {autoSaveStatus === 'saving' ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--bs-muted)]" />
@@ -217,7 +217,7 @@ export const TopBar: React.FC = () => {
           onClick={() => void saveNow()}
           title="Enregistrer maintenant (Ctrl+S)"
           aria-label="Enregistrer maintenant"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Save className="w-3.5 h-3.5" />
         </button>
@@ -227,7 +227,7 @@ export const TopBar: React.FC = () => {
           disabled={!canUndo}
           title={undoLabel ? `Annuler : ${undoLabel} (Ctrl+Z)` : 'Annuler (Ctrl+Z)'}
           aria-label="Annuler"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
         >
           <Undo2 className="w-3.5 h-3.5" />
         </button>
@@ -237,7 +237,7 @@ export const TopBar: React.FC = () => {
           disabled={!canRedo}
           title={redoLabel ? `Rétablir : ${redoLabel} (Ctrl+Y)` : 'Rétablir (Ctrl+Y)'}
           aria-label="Rétablir"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-text)] disabled:opacity-30 flex items-center justify-center shrink-0 transition"
         >
           <Redo2 className="w-3.5 h-3.5" />
         </button>
@@ -246,7 +246,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('history')}
           title="Historique des modifications et versions"
           aria-label="Historique des modifications"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <History className="w-3.5 h-3.5" />
         </button>
@@ -272,7 +272,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('presentation')}
           title="Mode présentation plein écran & lecture 3D"
           aria-label="Mode présentation"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Play className="w-3.5 h-3.5" />
         </button>
@@ -281,7 +281,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('notes-biblio')}
           title="Commentaires, notes & bibliographie"
           aria-label="Commentaires, notes et bibliographie"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] relative flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] relative flex items-center justify-center shrink-0 transition"
         >
           <MessageSquare className="w-3.5 h-3.5" />
           {unresolvedComments > 0 && (
@@ -295,7 +295,7 @@ export const TopBar: React.FC = () => {
           onClick={() => window.print()}
           title="Imprimer (Ctrl+P)"
           aria-label="Imprimer"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Printer className="w-3.5 h-3.5" />
         </button>
@@ -304,7 +304,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('export')}
           title="Exporter le document"
           aria-label="Exporter"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bs-edit-primary flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] bs-edit-primary flex items-center justify-center shrink-0 transition"
         >
           <Download className="w-3.5 h-3.5" />
         </button>
@@ -313,7 +313,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveModal('preferences')}
           title="Paramètres et préférences"
           aria-label="Paramètres et préférences"
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg hover:bg-white/75 dark:hover:bg-white/10 text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-[6px] hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center shrink-0 transition"
         >
           <Settings className="w-3.5 h-3.5" />
         </button>

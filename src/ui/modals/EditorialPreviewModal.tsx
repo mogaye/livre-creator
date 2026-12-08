@@ -32,7 +32,7 @@ export const EditorialPreviewModal: React.FC<{
       aria-modal="true"
       aria-label={`Aperçu détaillé : ${model.name}`}
     >
-      <div className="bs-win-card rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="bs-win-card rounded-[9px] w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--bs-border)] bs-win-header flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--bs-text)] truncate">{model.name}</h3>
@@ -45,7 +45,7 @@ export const EditorialPreviewModal: React.FC<{
               type="button"
               onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
               title="Réduire l’aperçu"
-              className="p-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="p-1.5 rounded-[5px] bs-win-btn"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -56,7 +56,7 @@ export const EditorialPreviewModal: React.FC<{
               type="button"
               onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
               title="Agrandir l’aperçu"
-              className="p-1.5 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface)]"
+              className="p-1.5 rounded-[5px] bs-win-btn"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -64,20 +64,20 @@ export const EditorialPreviewModal: React.FC<{
               type="button"
               onClick={onClose}
               aria-label="Fermer l’aperçu"
-              className="p-1.5 rounded-lg hover:bg-[var(--bs-surface-alt)] text-[var(--bs-muted)]"
+              className="p-1.5 rounded-[5px] bs-win-btn text-[var(--bs-muted)]"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-8 bg-slate-100 dark:bg-slate-900/60 flex items-center justify-center">
+        <div className="flex-1 overflow-auto p-8 bg-[var(--bs-canvas)] flex items-center justify-center">
           <div
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'center center',
             }}
-            className="w-full max-w-lg min-h-[160px] bg-white rounded-xl p-3 shadow-lg transition-transform"
+            className="w-full max-w-lg min-h-[160px] bg-white rounded-[8px] border border-[var(--bs-border)] p-3 shadow-[var(--bs-shadow-md)] transition-transform"
           >
             <CalloutCardRenderer
               variant={model.variant}
@@ -109,7 +109,7 @@ export const EditorialPreviewModal: React.FC<{
                 onClose();
                 onCustomize();
               }}
-              className="px-3 py-1.5 rounded-xl border border-[var(--bs-border)] hover:border-blue-500 text-xs font-semibold flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-[6px] bs-win-btn text-xs font-semibold flex items-center gap-1.5"
             >
               <Sliders className="w-3.5 h-3.5" /> Personnaliser
             </button>
@@ -119,7 +119,7 @@ export const EditorialPreviewModal: React.FC<{
                 onClose();
                 onInsert();
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-[6px] bs-win-primary text-xs font-semibold flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Insérer sur la page
             </button>

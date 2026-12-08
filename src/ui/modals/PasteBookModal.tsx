@@ -291,12 +291,12 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
         role="dialog"
         aria-modal="true"
         aria-label={romanOnly ? 'Interface Roman — Coller un texte' : 'Coller un texte dans le livre'}
-        className="w-full max-w-3xl max-h-[90vh] rounded-3xl bs-win-shell flex flex-col overflow-hidden"
+        className="w-full max-w-3xl max-h-[90vh] rounded-[9px] bs-win-shell flex flex-col overflow-hidden"
       >
         {/* En-tête */}
-        <div className="px-6 py-4 bs-win-header flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 bs-win-header flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bs-win-primary flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-[7px] bs-win-primary flex items-center justify-center shrink-0">
               <BookOpen className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
@@ -312,14 +312,14 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             type="button"
             onClick={onClose}
             aria-label="Fermer la fenêtre"
-            className="p-2 rounded-xl bs-win-btn shrink-0"
+            className="p-2 rounded-[6px] bs-win-btn shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Options Interface Roman & Placement */}
-        <div className="px-6 py-3 border-b border-[var(--bs-border)]/70 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div className="px-5 py-3 border-b border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none">
               <input
@@ -354,7 +354,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 aria-label="Format roman"
                 value={formatChoice}
                 onChange={(e) => setFormatChoice(e.target.value as NovelFormatChoice)}
-                className="px-2.5 py-1 rounded-xl bs-win-inset text-[11px] font-medium outline-none cursor-pointer"
+                className="px-2.5 py-1 rounded-[6px] bs-win-inset text-[11px] font-medium outline-none cursor-pointer"
               >
                 <option value="keep">Format actuel</option>
                 <option value="ROMAN">Format Roman (140×215 mm)</option>
@@ -363,11 +363,11 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               </select>
             )}
 
-            <div className="inline-flex items-center p-0.5 rounded-xl bs-win-inset text-[11px]">
+            <div className="inline-flex items-center p-0.5 rounded-[7px] bs-win-inset text-[11px]">
               <button
                 type="button"
                 onClick={() => setInsertMode('replace')}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition ${
+                className={`px-2.5 py-1 rounded-[5px] font-semibold transition ${
                   insertMode === 'replace'
                     ? 'bs-win-primary'
                     : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -378,7 +378,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               <button
                 type="button"
                 onClick={() => setInsertMode('append')}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition ${
+                className={`px-2.5 py-1 rounded-[5px] font-semibold transition ${
                   insertMode === 'append'
                     ? 'bs-win-primary'
                     : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
@@ -391,7 +391,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </div>
 
         {/* Barre d'outils minimaliste pour le texte collé */}
-        <div className="px-6 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-5 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -399,7 +399,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               onClick={() => execFormat('bold')}
               title="Gras"
               aria-label="Mettre en gras"
-              className="p-1.5 rounded-lg bs-win-btn text-[var(--bs-text)]"
+              className="p-1.5 rounded-[5px] bs-win-btn text-[var(--bs-text)]"
             >
               <Bold className="w-3.5 h-3.5" />
             </button>
@@ -409,7 +409,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               onClick={() => execFormat('italic')}
               title="Italique"
               aria-label="Mettre en italique"
-              className="p-1.5 rounded-lg bs-win-btn text-[var(--bs-text)]"
+              className="p-1.5 rounded-[5px] bs-win-btn text-[var(--bs-text)]"
             >
               <Italic className="w-3.5 h-3.5" />
             </button>
@@ -419,7 +419,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               onClick={() => execFormat('underline')}
               title="Souligné"
               aria-label="Souligner"
-              className="p-1.5 rounded-lg bs-win-btn text-[var(--bs-text)]"
+              className="p-1.5 rounded-[5px] bs-win-btn text-[var(--bs-text)]"
             >
               <Underline className="w-3.5 h-3.5" />
             </button>
@@ -432,7 +432,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             <button
               type="button"
               onClick={() => void handleClipboardButton()}
-              className="px-2.5 py-1 rounded-xl bs-win-btn text-[11px] font-semibold flex items-center gap-1"
+              className="px-2.5 py-1 rounded-[6px] bs-win-btn text-[11px] font-semibold flex items-center gap-1"
             >
               <ClipboardPaste className="w-3.5 h-3.5 text-blue-600" />
               Coller
@@ -441,7 +441,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               type="button"
               onClick={clearEditor}
               disabled={!plainValue && !htmlValue}
-              className="px-2.5 py-1 rounded-xl bs-win-btn text-[11px] font-medium flex items-center gap-1 disabled:opacity-40"
+              className="px-2.5 py-1 rounded-[6px] bs-win-btn text-[11px] font-medium flex items-center gap-1 disabled:opacity-40"
             >
               <Eraser className="w-3.5 h-3.5" />
               Vider
@@ -450,8 +450,8 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </div>
 
         {/* Zone de collage riche (conserve gras, italique, souligné et retours à la ligne) */}
-        <div className="px-6 flex-1 min-h-[240px] flex flex-col overflow-hidden">
-          <div className="relative flex-1 min-h-[220px] rounded-2xl bs-win-inset overflow-y-auto">
+        <div className="px-5 flex-1 min-h-[240px] flex flex-col overflow-hidden">
+          <div className="relative flex-1 min-h-[220px] rounded-[7px] bs-win-inset overflow-y-auto">
             {!plainValue.trim() && (
               <div className="pointer-events-none absolute inset-0 p-4 text-sm text-[var(--bs-muted)]/75 leading-relaxed select-none">
                 Collez votre texte ou votre roman ici (Ctrl+V / Cmd+V)…
@@ -476,7 +476,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </div>
 
         {/* Pied de fenêtre avec aperçu instantané et bouton d'application */}
-        <div className="px-6 py-4 mt-3 border-t border-[var(--bs-border)]/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 mt-3 border-t border-[var(--bs-border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-[var(--bs-muted)] flex flex-wrap items-center gap-2">
             {previewParsed.paragraphCount > 0 ? (
               <>
@@ -505,7 +505,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bs-win-btn text-xs font-semibold"
+              className="px-4 py-2 rounded-[6px] bs-win-btn text-xs font-semibold"
             >
               Annuler
             </button>
@@ -513,7 +513,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               type="button"
               onClick={handleApplyToBook}
               disabled={previewParsed.blocks.length === 0}
-              className="px-4 py-2 rounded-xl bs-win-primary text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40"
+              className="px-4 py-2 rounded-[6px] bs-win-primary text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Mettre dans le livre

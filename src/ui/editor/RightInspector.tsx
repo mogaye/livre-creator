@@ -104,7 +104,7 @@ export const CollapsedRightRail: React.FC = () => {
         onClick={() => updatePreferences({ rightPanelOpen: true })}
         title="Déplier le panneau des propriétés"
         aria-label="Déplier le panneau des propriétés"
-        className="w-8 h-8 rounded-xl bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
+        className="w-8 h-8 rounded-[6px] bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] flex items-center justify-center transition shrink-0"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -124,10 +124,10 @@ export const CollapsedRightRail: React.FC = () => {
             }}
             title={tab.label}
             aria-label={tab.label}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center transition shrink-0 ${
+            className={`w-8 h-8 rounded-[6px] flex items-center justify-center transition shrink-0 ${
               active
                 ? 'bs-edit-primary'
-                : 'text-[var(--bs-muted)] hover:bg-white/70 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface-alt)] hover:text-[var(--bs-text)]'
             }`}
           >
             <Icon className="w-4 h-4" />
@@ -282,20 +282,17 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             onClick={onCollapse}
             title="Replier le panneau droit"
             aria-label="Replier le panneau droit"
-            className="p-1.5 rounded-lg bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
+            className="p-1.5 rounded-[6px] bs-edit-btn text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition shrink-0"
           >
-            <ChevronRight className="hidden md:block w-3.5 h-3.5" />
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="md:hidden w-3.5 h-3.5" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         )}
         <span className="text-[11px] font-semibold text-[var(--bs-text)]">Inspecteur</span>
       </div>
 
       {/* Onglets inspecteur sans chevauchement ni troncature */}
-      <div className="p-1.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
-        <div className="flex items-center gap-1 p-1 rounded-xl bs-edit-inset">
+      <div className="p-1.5 border-b border-[var(--bs-border)] shrink-0">
+        <div className="flex items-center gap-1 p-1 rounded-[7px] bs-edit-inset">
           {RIGHT_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = rightTab === tab.id;
@@ -304,10 +301,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 key={tab.id}
                 onClick={() => setRightTab(tab.id)}
                 title={tab.label}
-                className={`flex-auto min-w-0 py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap overflow-hidden transition ${
+                className={`flex-auto min-w-0 py-1.5 px-1.5 rounded-[5px] text-[10.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap overflow-hidden transition ${
                   active
                     ? 'bs-edit-primary font-semibold'
-                    : 'text-[var(--bs-muted)] hover:bg-white/60 dark:hover:bg-white/10 hover:text-[var(--bs-text)]'
+                    : 'text-[var(--bs-muted)] hover:bg-[var(--bs-surface)] hover:text-[var(--bs-text)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -2003,14 +2000,14 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           : undefined
                       );
                     }}
-                    className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs transition"
+                    className="w-full py-2 px-3 rounded-[7px] bs-edit-primary font-semibold flex items-center justify-center gap-1.5 transition"
                   >
                     <Move className="w-3.5 h-3.5" /> Déplacer &amp; redimensionner librement
                   </button>
                 )}
 
                 {selectedBlock.type === 'toc' && (
-                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                  <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
                     <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Sommaire automatique</div>
                     <label className="block">
                       <span className="text-[10.5px] text-[var(--bs-muted)]">Titre du sommaire</span>
@@ -2120,7 +2117,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 )}
 
                 {selectedBlock.type === 'callout' && selectedBlock.callout && (
-                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                  <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
                     <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Encadré</div>
                     <input
                       value={selectedBlock.callout.title}
@@ -2257,7 +2254,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 )}
 
                 {selectedBlock.type === 'image-inline' && selectedBlock.image && (
-                  <div className="space-y-2 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                  <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
                     <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Image dans le flux</div>
                     <label className="block">
                       <div className="flex justify-between text-[11px]">
@@ -2355,7 +2352,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
                   selectedBlock.type
                 ) && (
-                  <div className="space-y-1.5 p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50">
+                  <div className="space-y-1.5 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
                         Typographie (Google Fonts)
@@ -2711,7 +2708,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   Masquer en-tête &amp; pied sur cette page
                 </label>
 
-                <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/50 space-y-2">
+                <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">
                       Typographie (Google Fonts)
@@ -2841,7 +2838,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       );
                       showToast(`Duo « ${pair.name} » appliqué aux titres et au corps`);
                     }}
-                    className="p-2 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/55 hover:border-blue-500 text-left transition"
+                    className="p-2 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-left transition"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
@@ -2872,7 +2869,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
             {(() => {
               const pal = doc.bookPalette ?? paletteFromTheme(doc.themeId);
               return (
-                <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/60 space-y-2">
+                <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10.5px] font-bold uppercase text-[var(--bs-muted)]">
                       Palette du livre
@@ -2971,7 +2968,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
 
             {/* Éditeur du style sélectionné (propagation globale) */}
             {editingStyle && (
-              <div className="p-2.5 rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
+              <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
                 <div className="font-bold text-[11px] text-blue-600">Modifier « {editingStyle.name} » (mise à jour globale)</div>
                 <input
                   value={editingStyle.name}
@@ -3191,7 +3188,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
         <div
           role="group"
           aria-label="Contrôles de zoom de la feuille"
-          className="flex items-center gap-1 bs-edit-inset rounded-xl px-1.5 py-1"
+          className="flex items-center gap-1 bs-edit-inset rounded-[7px] px-1.5 py-1"
         >
           <button
             type="button"

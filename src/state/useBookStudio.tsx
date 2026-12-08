@@ -50,16 +50,34 @@ export type RibbonTabId =
   | 'insertion'
   | 'mise-en-page'
   | 'conception'
-  | 'dessin'
-  | 'formes'
-  | 'images'
-  | 'tableaux'
-  | 'graphiques'
+  | 'pedagogie'
   | 'references'
   | 'revision'
-  | 'affichage'
-  | 'animation'
-  | 'exportation';
+  | 'affichage';
+
+export function normalizeRibbonTab(tab: string | undefined): RibbonTabId {
+  switch (tab) {
+    case 'accueil':
+    case 'insertion':
+    case 'mise-en-page':
+    case 'conception':
+    case 'pedagogie':
+    case 'references':
+    case 'revision':
+    case 'affichage':
+      return tab;
+    case 'dessin':
+    case 'formes':
+    case 'images':
+    case 'tableaux':
+    case 'graphiques':
+      return 'insertion';
+    case 'animation':
+      return 'affichage';
+    default:
+      return 'accueil';
+  }
+}
 
 export type LeftSidebarTab =
   | 'thumbnails'
@@ -102,7 +120,9 @@ export type ModalKind =
   | 'paste-book'
   | 'didactic-blocks'
   | 'editorial-workshop'
-  | 'page-design-studio';
+  | 'page-design-studio'
+  | 'quick-actions'
+  | 'doc-info';
 
 interface BookStudioContextValue {
   screen: 'dashboard' | 'editor';
@@ -119,7 +139,7 @@ interface BookStudioContextValue {
 
   doc: BookDocument;
   layout: DocumentLayoutResult;
-  autoSaveStatus: 'saved' | 'saving' | 'dirty';
+  autoSaveStatus: 'saved' | 'saving' | 'dirty' | 'error';
   lastSavedAt: string | null;
   activeSessionMeta: ActiveSessionMeta | null;
   recoveredDraftProjectId: string | null;
@@ -185,7 +205,9 @@ interface BookStudioContextValue {
   redoLabel?: string;
   historyTrail: { label: string; timestamp: string }[];
   saveNow: () => Promise<void>;
+  saveAsCopyFile: () => void;
   createManualSnapshot: (label: string) => void;
+  resetSelectedElementStyle: () => void;
 
   // Actions Projets
   openProject: (project: BookDocument, initialPageIndex?: number) => void;
@@ -242,8 +264,10 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [doc, setDoc] = useState<BookDocument>(() => createPureBlankDocument('Document vierge'));
   const historyRef = useRef(new HistoryManager(80));
   const [historyTick, setHistoryTick] = useState(0);
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const revisionRef = useRef(0);
   const [activeSessionMeta, setActiveSessionMeta] = useState<ActiveSessionMeta | null>(() => loadActiveSessionMeta());
   const [recoveredDraftProjectId, setRecoveredDraftProjectId] = useState<string | null>(null);
 
@@ -476,31 +500,51 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const saveNow = useCallback(async () => {
     if (screenRef.current !== 'editor') return;
+    if (savingRef.current) return;
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
     }
+    savingRef.current = true;
     setAutoSaveStatus('saving');
-    const savedDoc = await saveProject(latestDocRef.current);
-    latestDocRef.current = savedDoc;
-    lastSavedAtRef.current = savedDoc.updatedAt;
-    setLastSavedAt(savedDoc.updatedAt);
-    persistLocalDraftSnapshot(false, savedDoc.updatedAt);
-    setProjects((prev) => {
-      const idx = prev.findIndex((p) => p.id === savedDoc.id);
-      const next = idx === -1 ? [savedDoc, ...prev] : prev.map((p, i) => (i === idx ? savedDoc : p));
-      return next.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    });
-    const est = await estimateStorageBytes();
-    setStorageInfo(est);
-    setAutoSaveStatus('saved');
-  }, [persistLocalDraftSnapshot]);
+    const revAtStart = revisionRef.current;
+    const snapshot = structuredClone(latestDocRef.current);
+
+    try {
+      const savedDoc = await saveProject(snapshot);
+      lastSavedAtRef.current = savedDoc.updatedAt;
+      setLastSavedAt(savedDoc.updatedAt);
+
+      if (revisionRef.current === revAtStart) {
+        persistLocalDraftSnapshot(false, savedDoc.updatedAt);
+        setAutoSaveStatus('saved');
+      } else {
+        // Des modifications ont eu lieu pendant l'enregistrement asynchrone : ne jamais écraser latestDocRef
+        persistLocalDraftSnapshot(true, savedDoc.updatedAt);
+        setAutoSaveStatus('dirty');
+      }
+
+      setProjects((prev) => {
+        const idx = prev.findIndex((p) => p.id === savedDoc.id);
+        const next = idx === -1 ? [savedDoc, ...prev] : prev.map((p, i) => (i === idx ? savedDoc : p));
+        return next.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      const est = await estimateStorageBytes();
+      setStorageInfo(est);
+    } catch {
+      setAutoSaveStatus('error');
+      showToast('Échec de sauvegarde. Réessayez.');
+    } finally {
+      savingRef.current = false;
+    }
+  }, [persistLocalDraftSnapshot, showToast]);
 
   const mutateDoc = useCallback(
     (updater: (prev: BookDocument) => BookDocument, label: string, skipHistory = false) => {
       const prev = latestDocRef.current;
       const rawNext = updater(prev);
       if (rawNext === prev) return;
+      revisionRef.current += 1;
       const next: BookDocument = { ...rawNext, updatedAt: new Date().toISOString() };
       if (!skipHistory) {
         historyRef.current.push(prev, label);
@@ -876,6 +920,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const undo = useCallback(() => {
     const res = historyRef.current.undo(latestDocRef.current);
     if (!res) return;
+    revisionRef.current += 1;
     latestDocRef.current = res.document;
     setDoc(res.document);
     syncSelectionAfterDocumentRestore(res.document);
@@ -887,6 +932,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const redo = useCallback(() => {
     const res = historyRef.current.redo(latestDocRef.current);
     if (!res) return;
+    revisionRef.current += 1;
     latestDocRef.current = res.document;
     setDoc(res.document);
     syncSelectionAfterDocumentRestore(res.document);
@@ -910,8 +956,153 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [mutateDoc, showToast]
   );
 
+  const saveAsCopyFile = useCallback(() => {
+    const current = latestDocRef.current;
+    const slug =
+      current.title
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/gi, '_')
+        .replace(/^_+|_+$/g, '') || 'document';
+    const blob = new Blob([JSON.stringify(current, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}.bookstudio.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Copie enregistrée (${slug}.bookstudio.json)`);
+  }, [showToast]);
+
+  const resetSelectedElementStyle = useCallback(() => {
+    if (selectedElementIds.length > 0) {
+      const selId = selectedElementIds[0];
+      const target = latestDocRef.current.elements.find((e) => e.id === selId);
+      if (!target) return;
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          elements: prev.elements.map((el) => {
+            if (el.id !== selId) return el;
+            const base = {
+              ...el,
+              opacity: 1,
+              fillOpacity: 1,
+              rotationDeg: 0,
+              flipX: false,
+              flipY: false,
+              shadow: undefined,
+              borderRadiusMm: el.type === 'text' ? 2 : 0,
+              strokeStyle: 'solid' as const,
+            };
+            if (el.type === 'text' && el.textData) {
+              return {
+                ...base,
+                fillColor: '#FFFFFF',
+                strokeColor: 'transparent',
+                strokeWidthPt: 0,
+                textData: {
+                  ...el.textData,
+                  align: 'left',
+                  lineHeight: 1.4,
+                  paddingMm: 2.5,
+                  runs: el.textData.runs.map((r) => ({ text: r.text })),
+                },
+              };
+            }
+            if (el.type === 'shape') {
+              return {
+                ...base,
+                fillColor: '#DBEAFE',
+                strokeColor: '#1E3A8A',
+                strokeWidthPt: 1.5,
+              };
+            }
+            if (el.type === 'callout' && el.calloutData) {
+              return {
+                ...base,
+                fillColor: undefined,
+                strokeColor: 'transparent',
+                strokeWidthPt: 0,
+                calloutData: {
+                  ...el.calloutData,
+                  fontSizePt: 10,
+                  fontFamily: undefined,
+                  align: 'left',
+                  lineHeight: 1.45,
+                  styleOverrides: undefined,
+                },
+              };
+            }
+            if (el.type === 'image' && el.imageData) {
+              return {
+                ...base,
+                strokeColor: 'transparent',
+                strokeWidthPt: 0,
+                imageData: {
+                  ...el.imageData,
+                  frame: 'none',
+                  filters: { brightness: 100, contrast: 100, saturate: 100 },
+                },
+              };
+            }
+            if (el.type === 'icon' && el.iconData) {
+              return {
+                ...base,
+                fillColor: 'transparent',
+                iconData: { ...el.iconData, color: '#2563EB', strokeWidth: 2 },
+              };
+            }
+            return base;
+          }),
+        }),
+        'Réinitialiser le style'
+      );
+      showToast('Style de l’élément réinitialisé');
+      return;
+    }
+
+    if (selectedBlockId) {
+      mutateDoc(
+        (prev) => ({
+          ...prev,
+          flow: prev.flow.map((blk) => {
+            if (blk.id !== selectedBlockId) return blk;
+            if (blk.type === 'callout' && blk.callout) {
+              return {
+                ...blk,
+                callout: {
+                  ...blk.callout,
+                  fontSizePt: 10,
+                  fontFamily: undefined,
+                  align: 'left',
+                  lineHeight: 1.45,
+                  styleOverrides: undefined,
+                },
+              };
+            }
+            return {
+              ...blk,
+              align: undefined,
+              lineHeight: undefined,
+              leftIndentMm: undefined,
+              firstLineIndentMm: undefined,
+              paragraphBg: undefined,
+              runs: blk.runs.map((r) => ({ text: r.text })),
+            };
+          }),
+        }),
+        'Réinitialiser le style du bloc'
+      );
+      showToast('Style du bloc réinitialisé');
+    }
+  }, [mutateDoc, selectedBlockId, selectedElementIds, showToast]);
+
   const openProject = useCallback((project: BookDocument, initialPageIndex = 0) => {
     historyRef.current.clear();
+    revisionRef.current = 0;
     setHistoryTick((t) => t + 1);
     const cloned = structuredClone(project);
     latestDocRef.current = cloned;
@@ -921,7 +1112,10 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setDoc(cloned);
     setShowAllTools(false);
     setLeftTab(profile.defaultLeftTab);
-    setActiveRibbonTab((prev) => (profile.ribbonTabs.includes(prev) ? prev : 'accueil'));
+    setActiveRibbonTab((prev) => {
+      const normalized = normalizeRibbonTab(prev);
+      return profile.ribbonTabs.includes(normalized) ? normalized : 'accueil';
+    });
     setActivePageIndex(safePageIdx);
     setSelectedBlockId(cloned.flow[0]?.id ?? null);
     setSelectedElementIds([]);
@@ -1747,6 +1941,16 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (e.ctrlKey || e.metaKey) {
         const key = e.key.toLowerCase();
+        if (key === 'k') {
+          e.preventDefault();
+          setActiveModal((prev) => (prev === 'quick-actions' ? 'none' : 'quick-actions'));
+          return;
+        }
+        if (key === 's' && e.shiftKey) {
+          e.preventDefault();
+          saveAsCopyFile();
+          return;
+        }
         if (key === 's') {
           e.preventDefault();
           void saveNow();
@@ -2039,6 +2243,7 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     activePageIndex,
     layout.pages,
     saveNow,
+    saveAsCopyFile,
     showToast,
     zoomIn,
     zoomOut,
@@ -2155,7 +2360,9 @@ export const BookStudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         redoLabel,
         historyTrail,
         saveNow,
+        saveAsCopyFile,
         createManualSnapshot,
+        resetSelectedElementStyle,
         openProject,
         resumeProject,
         returnToDashboard,
