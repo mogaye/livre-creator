@@ -50,10 +50,16 @@ export type RibbonTabId =
   | 'insertion'
   | 'mise-en-page'
   | 'conception'
-  | 'pedagogie'
+  | 'dessin'
+  | 'formes'
+  | 'images'
+  | 'tableaux'
+  | 'graphiques'
   | 'references'
   | 'revision'
-  | 'affichage';
+  | 'affichage'
+  | 'animation'
+  | 'exportation';
 
 export function normalizeRibbonTab(tab: string | undefined): RibbonTabId {
   switch (tab) {
@@ -61,19 +67,19 @@ export function normalizeRibbonTab(tab: string | undefined): RibbonTabId {
     case 'insertion':
     case 'mise-en-page':
     case 'conception':
-    case 'pedagogie':
-    case 'references':
-    case 'revision':
-    case 'affichage':
-      return tab;
     case 'dessin':
     case 'formes':
     case 'images':
     case 'tableaux':
     case 'graphiques':
-      return 'insertion';
+    case 'references':
+    case 'revision':
+    case 'affichage':
     case 'animation':
-      return 'affichage';
+    case 'exportation':
+      return tab;
+    case 'pedagogie':
+      return 'insertion';
     default:
       return 'accueil';
   }
