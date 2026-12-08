@@ -96,7 +96,7 @@ export const TopBar: React.FC = () => {
           <ArrowLeft className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-6 h-6 rounded-[6px] bs-edit-primary font-bold text-[10px] flex items-center justify-center shrink-0">
+        <div className="w-6 h-6 rounded-[8px] bs-edit-primary bs-home-tile font-bold text-[10px] flex items-center justify-center shrink-0">
           B
         </div>
 
