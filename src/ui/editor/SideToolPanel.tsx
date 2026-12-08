@@ -196,8 +196,16 @@ function readCollapsedSections(): Record<string, boolean> {
   }
 }
 
-const SideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
-  const [collapsed, setCollapsed] = useState<boolean>(() => Boolean(readCollapsedSections()[title]));
+const SideSection: React.FC<{
+  title: string;
+  defaultCollapsed?: boolean;
+  badge?: string;
+  children: React.ReactNode;
+}> = ({ title, defaultCollapsed = false, badge, children }) => {
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    const stored = readCollapsedSections();
+    return title in stored ? Boolean(stored[title]) : defaultCollapsed;
+  });
 
   const toggle = () => {
     setCollapsed((prev) => {
@@ -214,19 +222,26 @@ const SideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   };
 
   return (
-    <div className="space-y-2 pb-3 border-b border-[var(--bs-border)] last:border-b-0">
+    <div className="space-y-2 pb-2.5 border-b border-[var(--bs-border)] last:border-b-0">
       <button
         type="button"
         aria-expanded={!collapsed}
         onClick={toggle}
-        className="w-full flex items-center justify-between gap-1.5 text-left text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+        className="w-full flex items-center justify-between gap-1.5 px-1.5 py-1 -mx-1.5 rounded-lg text-left text-[10.5px] font-bold uppercase tracking-wider text-[var(--bs-muted)] hover:text-[var(--bs-text)] hover:bg-[var(--bs-surface-alt)]/70 transition"
       >
         <span className="truncate">{title}</span>
-        {collapsed ? (
-          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        ) : (
-          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-        )}
+        <span className="flex items-center gap-1.5 shrink-0">
+          {badge && collapsed && (
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bs-surface-alt)] border border-[var(--bs-border)] text-[9.5px] font-semibold normal-case tracking-normal text-[var(--bs-muted)]">
+              {badge}
+            </span>
+          )}
+          {collapsed ? (
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          )}
+        </span>
       </button>
       {!collapsed && children}
     </div>
@@ -327,6 +342,7 @@ export const SideToolPanel: React.FC = () => {
   const [pageDesignSearch, setPageDesignSearch] = useState('');
   const [pageDesignCategory, setPageDesignCategory] = useState<string>('all');
   const [showSideFontBrowser, setShowSideFontBrowser] = useState(false);
+  const [designOptionsOpen, setDesignOptionsOpen] = useState(false);
   const [quickFootnoteText, setQuickFootnoteText] = useState('');
 
   useEffect(() => {
@@ -947,7 +963,7 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Presse-papiers">
+          <SideSection title="Presse-papiers" defaultCollapsed badge="4">
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn onClick={copySelectedElements} disabled={selectedElementIds.length === 0}>
                 <Copy className="w-3.5 h-3.5" /> Copier
@@ -1233,7 +1249,7 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Styles rapides">
+          <SideSection title="Styles rapides" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               {visibleQuickStyles.map((sid) => {
                 const st = doc.styles[sid];
@@ -1320,7 +1336,7 @@ export const SideToolPanel: React.FC = () => {
           )}
 
           {!showAllTools && blkCfg.showColumnToggle && (
-            <SideSection title="Colonnes rédaction">
+            <SideSection title="Colonnes rédaction" defaultCollapsed>
               <div className="grid grid-cols-3 gap-1.5">
                 {([1, 2, 3] as const).map((cols) => (
                   <SideBtn
@@ -1436,7 +1452,7 @@ export const SideToolPanel: React.FC = () => {
 
               <div
                 aria-label="Galerie des modèles design de page"
-                className="grid grid-cols-3 gap-1.5 max-h-60 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
+                className="grid grid-cols-3 gap-1.5 max-h-40 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
               >
                 {filteredPageDesigns.map((preset) => {
                   const isActive = activePageDesign?.presetId === preset.id;
@@ -1535,68 +1551,85 @@ export const SideToolPanel: React.FC = () => {
                       className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px] outline-none focus:border-blue-500"
                     />
                   </label>
-                  <div className="flex flex-wrap gap-1">
-                    {[
-                      ['Chapitre', '{chapterTitle}'],
-                      ['CHAP. N°', 'CHAPITRE {chapter}'],
-                      ['Livre', '{bookTitle}'],
-                    ].map(([lbl, tok]) => (
-                      <button
-                        key={tok}
-                        type="button"
-                        onClick={() => patchActivePageDesign({ headerText: tok }, 'Variable en-tête design')}
-                        className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[9.5px] hover:border-blue-500"
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <label className="flex items-center gap-1">
-                      <span className="text-[10px] text-[var(--bs-muted)]">Couleurs</span>
-                      <input
-                        type="color"
-                        aria-label="Couleur principale du design"
-                        value={activePageDesign.primaryColor}
-                        onChange={(e) => patchActivePageDesign({ primaryColor: e.target.value }, 'Couleur design')}
-                        className="w-5 h-5 border-0 bg-transparent cursor-pointer"
-                      />
-                      <input
-                        type="color"
-                        aria-label="Couleur secondaire du design"
-                        value={activePageDesign.secondaryColor}
-                        onChange={(e) => patchActivePageDesign({ secondaryColor: e.target.value }, 'Couleur secondaire design')}
-                        className="w-5 h-5 border-0 bg-transparent cursor-pointer"
-                      />
-                    </label>
-                    <select
-                      aria-label="Style du numéro de page en bas"
-                      value={activePageDesign.footerNumberStyle}
-                      onChange={(e) =>
-                        patchActivePageDesign(
-                          {
-                            footerNumberStyle: e.target.value as typeof activePageDesign.footerNumberStyle,
-                            showPageNumber: true,
-                          },
-                          'Style numéro de page'
-                        )
-                      }
-                      className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10px]"
-                    >
-                      {FOOTER_NUMBER_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          Bas : {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={designOptionsOpen}
+                    onClick={() => setDesignOptionsOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[10px] font-semibold text-[var(--bs-muted)] hover:text-[var(--bs-text)] transition"
+                  >
+                    <span>Couleurs, variables &amp; bas de page</span>
+                    {designOptionsOpen ? (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3 h-3 shrink-0" />
+                    )}
+                  </button>
+                  {designOptionsOpen && (
+                    <div className="space-y-1.5 pt-1 border-t border-[var(--bs-border)]/70">
+                      <div className="flex flex-wrap gap-1">
+                        {[
+                          ['Chapitre', '{chapterTitle}'],
+                          ['CHAP. N°', 'CHAPITRE {chapter}'],
+                          ['Livre', '{bookTitle}'],
+                        ].map(([lbl, tok]) => (
+                          <button
+                            key={tok}
+                            type="button"
+                            onClick={() => patchActivePageDesign({ headerText: tok }, 'Variable en-tête design')}
+                            className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[9.5px] hover:border-blue-500"
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <label className="flex items-center gap-1">
+                          <span className="text-[10px] text-[var(--bs-muted)]">Couleurs</span>
+                          <input
+                            type="color"
+                            aria-label="Couleur principale du design"
+                            value={activePageDesign.primaryColor}
+                            onChange={(e) => patchActivePageDesign({ primaryColor: e.target.value }, 'Couleur design')}
+                            className="w-5 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                          <input
+                            type="color"
+                            aria-label="Couleur secondaire du design"
+                            value={activePageDesign.secondaryColor}
+                            onChange={(e) => patchActivePageDesign({ secondaryColor: e.target.value }, 'Couleur secondaire design')}
+                            className="w-5 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                        </label>
+                        <select
+                          aria-label="Style du numéro de page en bas"
+                          value={activePageDesign.footerNumberStyle}
+                          onChange={(e) =>
+                            patchActivePageDesign(
+                              {
+                                footerNumberStyle: e.target.value as typeof activePageDesign.footerNumberStyle,
+                                showPageNumber: true,
+                              },
+                              'Style numéro de page'
+                            )
+                          }
+                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[10px]"
+                        >
+                          {FOOTER_NUMBER_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              Bas : {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 );
               })()}
             </div>
           </SideSection>
 
-          <SideSection title="Pages & Flux">
+          <SideSection title="Pages & Flux" defaultCollapsed badge="4">
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn
                 onClick={() =>
@@ -1814,7 +1847,7 @@ export const SideToolPanel: React.FC = () => {
                 <div
                   role="grid"
                   aria-label="Catalogue d'icônes d'illustration"
-                  className="grid grid-cols-6 gap-1 max-h-52 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
+                  className="grid grid-cols-6 gap-1 max-h-36 overflow-y-auto p-1 rounded-lg border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/40"
                 >
                   {visibleIcons.map((entry) => {
                     const IconComp = getLucideIconComponent(entry.name);
@@ -1865,7 +1898,7 @@ export const SideToolPanel: React.FC = () => {
           </SideSection>
 
           {(showAllTools || blkCfg.showLiteraryInserts) && (
-            <SideSection title="Éléments littéraires">
+            <SideSection title="Éléments littéraires" badge="4">
               <div className="grid grid-cols-2 gap-1.5">
                 <SideBtn
                   onClick={() =>
@@ -2013,7 +2046,7 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Modèles de pages">
+          <SideSection title="Modèles de pages" defaultCollapsed badge={String(visibleTemplates.length)}>
             <div className="space-y-1.5">
               {visibleTemplates.map((preset) => (
                 <SideBtn
@@ -2196,7 +2229,7 @@ export const SideToolPanel: React.FC = () => {
             </label>
           </SideSection>
 
-          <SideSection title="Colonnes & Prépresse">
+          <SideSection title="Colonnes & Prépresse" defaultCollapsed>
             <div className="grid grid-cols-3 gap-1.5">
               {([1, 2, 3] as const).map((cols) => (
                 <SideBtn key={cols} active={activeSection.columns === cols} onClick={() => updateSection({ columns: cols }, `${cols} col.`)}>
@@ -2320,7 +2353,7 @@ export const SideToolPanel: React.FC = () => {
             </SideBtn>
           </SideSection>
 
-          <SideSection title="Palette globale du livre">
+          <SideSection title="Palette globale du livre" defaultCollapsed>
             {(() => {
               const pal = doc.bookPalette ?? paletteFromTheme(doc.themeId);
               return (
@@ -2471,7 +2504,7 @@ export const SideToolPanel: React.FC = () => {
             </div>
           </SideSection>
 
-          <SideSection title="Arrangement & Calques">
+          <SideSection title="Arrangement & Calques" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn onClick={groupSelectedElements} disabled={selectedElementIds.length < 2}>
                 <Group className="w-3.5 h-3.5" /> Grouper
@@ -2528,7 +2561,7 @@ export const SideToolPanel: React.FC = () => {
               ))}
             </div>
           </SideSection>
-          <SideSection title="Habillage & Symétrie">
+          <SideSection title="Habillage & Symétrie" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
@@ -2598,7 +2631,7 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
             </div>
           </SideSection>
-          <SideSection title="Styles prédéfinis">
+          <SideSection title="Styles prédéfinis" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               {(['simple', 'academic', 'modern', 'colorful', 'minimal', 'comparative', 'pedagogical'] as TablePreset[]).map((preset) => {
                 const activePreset =
@@ -2659,7 +2692,7 @@ export const SideToolPanel: React.FC = () => {
               ))}
             </div>
           </SideSection>
-          <SideSection title="Données">
+          <SideSection title="Données" defaultCollapsed>
             <SideBtn className="w-full justify-center" disabled={selectedElement?.type !== 'chart'} onClick={() => setActiveModal('chart-edit')}>
               Éditer les données du graphique
             </SideBtn>
@@ -2899,7 +2932,7 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
             </div>
           </SideSection>
-          <SideSection title="Commentaires & Versions">
+          <SideSection title="Commentaires & Versions" defaultCollapsed>
             <div className="space-y-1.5">
               <SideBtn className="w-full justify-start" onClick={() => setActiveModal('notes-biblio')}>
                 Commentaires ({doc.comments.length})
@@ -2997,7 +3030,7 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
             </div>
           </SideSection>
-          <SideSection title="Repères & Thème">
+          <SideSection title="Repères & Thème" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               <SideBtn active={preferences.showRulers} onClick={() => updatePreferences({ showRulers: !preferences.showRulers })}>
                 <Ruler className="w-3.5 h-3.5" /> Règles
@@ -3072,7 +3105,7 @@ export const SideToolPanel: React.FC = () => {
               ))}
             </div>
           </SideSection>
-          <SideSection title="Animation de l’objet (hors PDF)">
+          <SideSection title="Animation de l’objet (hors PDF)" defaultCollapsed>
             <div className="grid grid-cols-2 gap-1.5">
               {(['none', 'fade', 'slide-up', 'slide-left', 'zoom'] as const).map((eff) => (
                 <SideBtn
@@ -3200,7 +3233,7 @@ export const SideToolPanel: React.FC = () => {
               </SideBtn>
             </div>
           </SideSection>
-          <SideSection title="Options avancées">
+          <SideSection title="Options avancées" defaultCollapsed>
             <div className="space-y-1.5">
               <SideBtn className="w-full justify-center" onClick={() => setActiveModal('preflight')}>
                 <BookOpenCheck className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" /> Contrôle qualité prépresse

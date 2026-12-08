@@ -535,23 +535,49 @@ export const Dashboard: React.FC = () => {
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              title={isFullscreen ? 'Quitter le mode plein écran' : 'Passer en plein écran'}
-              className={`h-9 px-3.5 rounded-[11px] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                isFullscreen ? 'bs-home-primary' : 'bs-home-btn'
+              aria-label={isFullscreen ? 'Quitter plein écran' : 'Plein écran'}
+              className={`group relative w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+                isFullscreen ? 'bs-home-primary' : 'bs-home-btn text-[var(--bs-text)]'
               }`}
             >
-              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Quitter plein écran' : 'Plein écran'}</span>
+              {isFullscreen ? (
+                <Minimize className="w-4 h-4 transition-transform duration-150 group-hover:scale-110" />
+              ) : (
+                <Maximize className="w-4 h-4 transition-transform duration-150 group-hover:scale-110" />
+              )}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 px-2.5 py-1 rounded-[9px] text-[11px] font-semibold tracking-tight whitespace-nowrap bg-slate-900/95 text-white dark:bg-white dark:text-slate-900 backdrop-blur-md shadow-[0_10px_24px_-6px_rgba(15,23,42,0.38)] ring-1 ring-white/15 dark:ring-slate-900/10 opacity-0 -translate-y-1 scale-95 transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:scale-100"
+              >
+                {isFullscreen ? 'Quitter plein écran' : 'Plein écran'}
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-slate-900/95 dark:bg-white"
+                />
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}
-              title={preferences.uiTheme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="h-9 px-3.5 rounded-[11px] bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              aria-label={preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+              className="group relative w-9 h-9 rounded-[11px] bs-home-btn text-[var(--bs-text)] flex items-center justify-center shrink-0"
             >
-              {preferences.uiTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              <span className="hidden lg:inline">{preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}</span>
+              {preferences.uiTheme === 'dark' ? (
+                <Sun className="w-4 h-4 transition-transform duration-150 group-hover:scale-110" />
+              ) : (
+                <Moon className="w-4 h-4 transition-transform duration-150 group-hover:scale-110" />
+              )}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 px-2.5 py-1 rounded-[9px] text-[11px] font-semibold tracking-tight whitespace-nowrap bg-slate-900/95 text-white dark:bg-white dark:text-slate-900 backdrop-blur-md shadow-[0_10px_24px_-6px_rgba(15,23,42,0.38)] ring-1 ring-white/15 dark:ring-slate-900/10 opacity-0 -translate-y-1 scale-95 transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:scale-100"
+              >
+                {preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-slate-900/95 dark:bg-white"
+                />
+              </span>
             </button>
 
             <button
@@ -676,21 +702,41 @@ export const Dashboard: React.FC = () => {
                 type="button"
                 onClick={() => setShowModels((v) => !v)}
                 aria-expanded={showModels}
-                className={`h-9 px-4 rounded-[11px] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
-                  showModels ? 'bs-home-primary' : 'bs-home-btn'
+                aria-label="Modèles"
+                className={`group relative w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                  showModels ? 'bs-home-primary' : 'bs-home-btn text-blue-600 dark:text-blue-400'
                 }`}
               >
-                <Layers className={`w-4 h-4 ${showModels ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
-                Modèles
+                <Layers className="w-[18px] h-[18px] transition-transform duration-150 group-hover:scale-110" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 px-2.5 py-1 rounded-[9px] text-[11px] font-semibold tracking-tight whitespace-nowrap bg-slate-900/95 text-white dark:bg-white dark:text-slate-900 backdrop-blur-md shadow-[0_10px_24px_-6px_rgba(15,23,42,0.38)] ring-1 ring-white/15 dark:ring-slate-900/10 opacity-0 translate-y-1 scale-95 transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:scale-100"
+                >
+                  Modèles
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-slate-900/95 dark:bg-white"
+                  />
+                </span>
               </button>
               <button
                 type="button"
                 disabled={isImporting}
                 onClick={() => fileInputRef.current?.click()}
-                className="h-9 px-4 rounded-[11px] bs-home-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                aria-label={isImporting ? 'Importation…' : 'Importer fichier'}
+                className="group relative w-10 h-10 rounded-[12px] bs-home-btn text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 disabled:opacity-60"
               >
-                <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                {isImporting ? 'Importation…' : 'Importer fichier'}
+                <Upload className="w-[18px] h-[18px] transition-transform duration-150 group-hover:scale-110" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 px-2.5 py-1 rounded-[9px] text-[11px] font-semibold tracking-tight whitespace-nowrap bg-slate-900/95 text-white dark:bg-white dark:text-slate-900 backdrop-blur-md shadow-[0_10px_24px_-6px_rgba(15,23,42,0.38)] ring-1 ring-white/15 dark:ring-slate-900/10 opacity-0 translate-y-1 scale-95 transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:scale-100"
+                >
+                  {isImporting ? 'Importation…' : 'Importer fichier'}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-slate-900/95 dark:bg-white"
+                  />
+                </span>
               </button>
             </div>
           </div>

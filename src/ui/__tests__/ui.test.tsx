@@ -39,6 +39,12 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(container.textContent).toContain('BookStudio');
     expect(container.textContent).toContain('Démarrer une création');
     expect(container.textContent).toContain('Importer fichier');
+    for (const label of ['Plein écran', 'Mode sombre', 'Modèles', 'Importer fichier']) {
+      const btn = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      expect(btn).not.toBeNull();
+      expect(btn!.className).toContain('group');
+      expect(btn!.innerHTML).toContain('group-hover:opacity-100');
+    }
     expect(container.textContent).not.toContain('Document vierge');
     expect(container.textContent).not.toContain('Bibliothèque :');
     // Les modèles ne doivent pas apparaître avant de cliquer sur le bouton Modèles

@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -83,6 +84,79 @@ function tintHexWithWhite(hex: string, whiteRatio = 0.86): string {
   const b = Math.round(Number.parseInt(clean.slice(4, 6), 16) * (1 - whiteRatio) + 255 * whiteRatio);
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
+
+const INSPECTOR_ACCORDIONS_KEY = 'bs-inspector-accordions-v1';
+
+function readInspectorAccordions(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(INSPECTOR_ACCORDIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const InspectorAccordion: React.FC<{
+  id: string;
+  title: string;
+  summary?: string;
+  defaultOpen?: boolean;
+  forceOpen?: boolean;
+  children: React.ReactNode;
+}> = ({ id, title, summary, defaultOpen = true, forceOpen = false, children }) => {
+  const [open, setOpen] = useState<boolean>(() => {
+    const stored = readInspectorAccordions();
+    return id in stored ? Boolean(stored[id]) : defaultOpen;
+  });
+
+  if (forceOpen) {
+    return <>{children}</>;
+  }
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      try {
+        const cur = readInspectorAccordions();
+        cur[id] = next;
+        localStorage.setItem(INSPECTOR_ACCORDIONS_KEY, JSON.stringify(cur));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  return (
+    <div className="rounded-xl border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]/35 overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-[var(--bs-surface-alt)]/75 transition"
+      >
+        <span className="font-bold text-[10.5px] uppercase tracking-wider text-[var(--bs-muted)] truncate">
+          {title}
+        </span>
+        <span className="flex items-center gap-1.5 shrink-0">
+          {summary && !open && (
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bs-surface)] border border-[var(--bs-border)] text-[9.5px] font-semibold text-[var(--bs-muted)] max-w-[110px] truncate">
+              {summary}
+            </span>
+          )}
+          {open ? (
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-[var(--bs-muted)] shrink-0" />
+          )}
+        </span>
+      </button>
+      {open && <div className="px-2.5 pb-2.5 pt-1 border-t border-[var(--bs-border)]/70 space-y-2">{children}</div>}
+    </div>
+  );
+};
 
 const RIGHT_TABS = [
   { id: 'properties', label: 'Propriétés', icon: Sliders },
@@ -446,6 +520,13 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
 
                 {/* Géométrie mm */}
                 {(showAll || effectiveSection === 'geometry') && (
+                <InspectorAccordion
+                  id="el-geometry"
+                  title="Dimensions, Position & Opacité"
+                  summary={`${Math.round(selectedElement.widthMm)}×${Math.round(selectedElement.heightMm)} mm · ${Math.round((selectedElement.opacity ?? 1) * 100)}%`}
+                  defaultOpen={false}
+                  forceOpen={!showAll}
+                >
                 <div>
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Dimensions & Position (mm)</div>
                   <div className="grid grid-cols-2 gap-2">
@@ -526,10 +607,12 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </div>
                   </div>
                 </div>
+                </InspectorAccordion>
                 )}
 
                 {/* Alignement & Ordre */}
                 {(showAll || effectiveSection === 'alignment') && (
+                <InspectorAccordion id="el-alignment" title="Alignement & Plan" defaultOpen={false} forceOpen={!showAll}>
                 <div>
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)] mb-1.5">Alignement &amp; Plan</div>
                   <div className="grid grid-cols-5 gap-1">
@@ -550,11 +633,13 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </button>
                   </div>
                 </div>
+                </InspectorAccordion>
                 )}
 
                 {/* Apparence : couleurs, transparence du fond, bordure, ombre */}
                 {(showAll || effectiveSection === 'appearance') && (
-                <div className="space-y-2 border-t border-[var(--bs-border)] pt-2">
+                <InspectorAccordion id="el-appearance" title="Apparence, Fond & Contour" defaultOpen={true} forceOpen={!showAll}>
+                <div className="space-y-2">
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence, Fond &amp; Contour</div>
 
                   <div className="grid grid-cols-3 gap-1">
@@ -791,9 +876,11 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     Ombre portée éditoriale
                   </label>
                 </div>
+                </InspectorAccordion>
                 )}
 
                 {(showAll || effectiveSection === 'content') && (
+                <InspectorAccordion id="el-content" title="Réglages spécifiques" defaultOpen={true} forceOpen={!showAll}>
                 <>
                 {/* Propriétés spécifiques IMAGE */}
                 {selectedElement.type === 'image' && selectedElement.imageData && (
@@ -2031,6 +2118,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </div>
                 )}
                 </>
+                </InspectorAccordion>
                 )}
 
                 {showAll && (
@@ -2109,7 +2197,8 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </button>
                 )}
 
-                {(showAll || effectiveSection === 'content') && (
+                {(showAll || effectiveSection === 'content') && hasBlockContentPanel && (
+                <InspectorAccordion id="block-content" title="Réglages du bloc" defaultOpen={true} forceOpen={!showAll}>
                 <>
                 {selectedBlock.type === 'toc' && (
                   <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
@@ -2436,9 +2525,18 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </button>
                 )}
                 </>
+                </InspectorAccordion>
                 )}
 
                 {(showAll || effectiveSection === 'styles') && (
+                <InspectorAccordion
+                  id="block-style-typo"
+                  title="Style & Typographie"
+                  summary={doc.styles[selectedBlock.styleId]?.name}
+                  defaultOpen={true}
+                  forceOpen={!showAll}
+                >
+                <div className="space-y-2.5">
                 <label className="block">
                   <span className="text-[11px] text-[var(--bs-muted)]">Style appliqué</span>
                   <select
@@ -2456,7 +2554,6 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     ))}
                   </select>
                 </label>
-                )}
 
                 {showAll && !['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
                   selectedBlock.type
@@ -2489,8 +2586,18 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     )}
                   </div>
                 )}
+                </div>
+                </InspectorAccordion>
+                )}
 
                 {(showAll || effectiveSection === 'spacing') && (
+                <InspectorAccordion
+                  id="block-spacing"
+                  title="Espacements & Retraits"
+                  summary={`${selectedBlock.spaceBeforeMm ?? doc.styles[selectedBlock.styleId]?.spaceBeforeMm ?? 0} / ${selectedBlock.spaceAfterMm ?? doc.styles[selectedBlock.styleId]?.spaceAfterMm ?? 2.5} mm`}
+                  defaultOpen={false}
+                  forceOpen={!showAll}
+                >
                 <>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -2566,6 +2673,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   Conserver les lignes ensemble
                 </label>
                 </>
+                </InspectorAccordion>
                 )}
 
                 {(showAll || effectiveSection === 'content') && selectedBlock.type === 'table' && (
@@ -2588,7 +2696,14 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 </div>
 
                 {(showAll || effectiveSection === 'page-format') && (
-                <div className="space-y-2 border-b border-[var(--bs-border)] pb-2.5">
+                <InspectorAccordion
+                  id="page-format"
+                  title="Format & Orientation"
+                  summary={PAGE_FORMATS[activeSection.format].shortLabel}
+                  defaultOpen={true}
+                  forceOpen={!showAll}
+                >
+                <div className="space-y-2">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-semibold text-[var(--bs-muted)]">Format de page</span>
                     <button
@@ -2715,9 +2830,17 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     </button>
                   </div>
                 </div>
+                </InspectorAccordion>
                 )}
 
                 {(showAll || effectiveSection === 'page-margins') && (
+                <InspectorAccordion
+                  id="page-margins"
+                  title="Marges & Repères"
+                  summary={`${activeSection.margins.top} mm`}
+                  defaultOpen={true}
+                  forceOpen={!showAll}
+                >
                 <>
                 <div className="grid grid-cols-2 gap-2">
                   {(
@@ -2766,9 +2889,16 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   Afficher les repères de marges
                 </label>
                 </>
+                </InspectorAccordion>
                 )}
 
                 {(showAll || effectiveSection === 'page-background') && (
+                <InspectorAccordion
+                  id="page-background"
+                  title="Arrière-plan & En-tête"
+                  defaultOpen={false}
+                  forceOpen={!showAll}
+                >
                 <>
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span>Arrière-plan de cette page</span>
@@ -2830,16 +2960,17 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   Masquer en-tête &amp; pied sur cette page
                 </label>
                 </>
+                </InspectorAccordion>
                 )}
 
                 {showAll && (
-                <div className="p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase text-[var(--bs-muted)]">
-                      Typographie (Google Fonts)
-                    </span>
-                    <Type className="w-3.5 h-3.5 text-blue-600" />
-                  </div>
+                <InspectorAccordion
+                  id="page-typo"
+                  title="Typographie (Google Fonts)"
+                  summary={findFontOptionByFamily(doc.styles.body?.fontFamily)?.name ?? 'EB Garamond'}
+                  defaultOpen={true}
+                >
+                <div className="space-y-2">
                   <div className="space-y-1 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--bs-muted)]">Corps :</span>
@@ -2877,6 +3008,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <Type className="w-3.5 h-3.5" /> Parcourir &amp; prévisualiser les polices
                   </button>
                 </div>
+                </InspectorAccordion>
                 )}
               </div>
             )}
