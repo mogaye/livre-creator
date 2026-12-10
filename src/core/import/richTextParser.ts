@@ -3,8 +3,10 @@ import { createId } from '../model/defaults';
 import {
   containsMathExpression,
   extractMathFromDomElement,
+  looksLikeStandaloneMathEquation,
   parseStandaloneEquationLine,
   renderKatexHtml,
+  splitProsePrefixFromMath,
   splitTextIntoMathSegments,
 } from '../editorial/mathEngine';
 
@@ -126,6 +128,10 @@ function deriveElementFormat(el: Element, parentFmt: InlineFormatState): InlineF
 
   // CSS inline style overrides HTML tag (important pour Google Docs qui enveloppe dans <b style="font-weight:normal">)
   fmt = parseStyleOverrides(el.getAttribute('style'), fmt);
+  // Ne jamais importer le soulignement automatique des liens hypertexte <a>
+  if (tag === 'a') {
+    fmt.underline = parentFmt.underline ?? false;
+  }
   return fmt;
 }
 
@@ -245,8 +251,19 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   // Extract equations from KaTeX / MathJax / MathML / data-bs-math BEFORE stripping script or duplicating DOM
   const mathFound = extractMathFromDomElement(el);
   if (mathFound) {
-    const token = mathFound.displayMode ? `$$${mathFound.latex}$$` : `$${mathFound.latex}$`;
-    return escapeHtml(token);
+    const isStandaloneDisplay =
+      mathFound.displayMode && looksLikeStandaloneMathEquation(`$$${mathFound.latex}$$`);
+    if (isStandaloneDisplay) {
+      return `<br>${escapeHtml(`$$${mathFound.latex}$$`)}<br>`;
+    }
+    if (mathFound.displayMode) {
+      const splitProse = splitProsePrefixFromMath(mathFound.latex);
+      if (splitProse) {
+        return escapeHtml(splitProse.prefix) + escapeHtml(`$${splitProse.math}$`);
+      }
+      return escapeHtml(`$${mathFound.latex}$`);
+    }
+    return escapeHtml(`$${mathFound.latex}$`);
   }
 
   if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' || tag === 'xml') {
@@ -336,13 +353,47 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
   const mathFound = extractMathFromDomElement(el);
   if (mathFound) {
     const rawAttr = el.getAttribute('data-bs-math');
-    const token = rawAttr || (mathFound.displayMode ? `$$${mathFound.latex}$$` : `$${mathFound.latex}$`);
-    out.push({
-      text: token,
-      ...(parentFmt.bold ? { bold: true } : {}),
-      ...(parentFmt.italic ? { italic: true } : {}),
-      ...(parentFmt.underline ? { underline: true } : {}),
-    });
+    const isStandaloneDisplay =
+      mathFound.displayMode && looksLikeStandaloneMathEquation(`$$${mathFound.latex}$$`);
+    if (isStandaloneDisplay) {
+      const token = rawAttr || `$$${mathFound.latex}$$`;
+      if (out.length > 0 && !out[out.length - 1].text.endsWith('\n')) {
+        out.push({ text: '\n' });
+      }
+      out.push({
+        text: token,
+        ...(parentFmt.bold ? { bold: true } : {}),
+        ...(parentFmt.italic ? { italic: true } : {}),
+      });
+      out.push({ text: '\n' });
+    } else if (mathFound.displayMode) {
+      const splitProse = splitProsePrefixFromMath(mathFound.latex);
+      if (splitProse) {
+        out.push({
+          text: splitProse.prefix,
+          ...(parentFmt.bold ? { bold: true } : {}),
+          ...(parentFmt.italic ? { italic: true } : {}),
+        });
+        out.push({
+          text: `$${splitProse.math}$`,
+          ...(parentFmt.bold ? { bold: true } : {}),
+          ...(parentFmt.italic ? { italic: true } : {}),
+        });
+      } else {
+        out.push({
+          text: rawAttr && !rawAttr.startsWith('$$') ? rawAttr : `$${mathFound.latex}$`,
+          ...(parentFmt.bold ? { bold: true } : {}),
+          ...(parentFmt.italic ? { italic: true } : {}),
+        });
+      }
+    } else {
+      const token = rawAttr || `$${mathFound.latex}$`;
+      out.push({
+        text: token,
+        ...(parentFmt.bold ? { bold: true } : {}),
+        ...(parentFmt.italic ? { italic: true } : {}),
+      });
+    }
     return;
   }
 
@@ -593,6 +644,42 @@ export function parseRichContentToNovelBlocks(
     // Détecter bloc multi-lignes d'équation explicite ($$...$$ ou \[...\] ou \begin{...})
     if (extractEquations) {
       const trimmedWhole = plain.trim();
+      if (/(?:\$\$|\\\]|\\end\{[^}]+\})\s*(?:\$\$|\\\[|\\begin\{)/.test(trimmedWhole)) {
+        const separatedRuns = cleaned.map((r) => ({
+          ...r,
+          text: r.text.replace(/(\$\$|\\\]|\\end\{[^}]+\})\s*(\$\$|\\\[|\\begin\{)/g, '$1\n$2'),
+        }));
+        const splitLines = splitRunsByNewlineLines(separatedRuns);
+        let pendingLines: TextRun[][] = [];
+        const flushPending = () => {
+          if (pendingLines.length === 0) return;
+          const joined = joinRunLinesWithNewline(pendingLines);
+          if (joined.map((r) => r.text).join('').trim()) {
+            blocks.push({
+              id: createId('blk'),
+              sectionId,
+              chapterId: currentChapterId,
+              type: 'paragraph',
+              styleId,
+              runs: joined,
+            });
+          }
+          pendingLines = [];
+        };
+        for (const lr of splitLines) {
+          const lineTxt = lr.map((r) => r.text).join('').trim();
+          const eq = parseStandaloneEquationLine(lineTxt);
+          if (eq) {
+            flushPending();
+            pushEquationBlock(eq.latex);
+          } else if (lineTxt) {
+            pendingLines.push(lr);
+          }
+        }
+        flushPending();
+        return;
+      }
+
       const wholeStandalone = parseStandaloneEquationLine(trimmedWhole);
       if (wholeStandalone) {
         pushEquationBlock(wholeStandalone.latex);
@@ -728,12 +815,35 @@ export function parseRichContentToNovelBlocks(
         const directMath = extractMathFromDomElement(el);
         if (directMath) {
           const rawAttr = el.getAttribute('data-bs-math');
-          const token = rawAttr || (directMath.displayMode ? `$$${directMath.latex}$$` : `$${directMath.latex}$`);
-          if (directMath.displayMode && inlineAcc.length === 0 && extractEquations) {
+          const isStandaloneDisplay =
+            directMath.displayMode && looksLikeStandaloneMathEquation(`$$${directMath.latex}$$`);
+          if (isStandaloneDisplay && extractEquations) {
+            flushInlineAcc();
             pushEquationBlock(directMath.latex);
             lastWasSpacer = false;
+          } else if (directMath.displayMode) {
+            const splitProse = splitProsePrefixFromMath(directMath.latex);
+            if (splitProse) {
+              inlineAcc.push({ text: splitProse.prefix, ...parentFmt });
+              inlineAcc.push({
+                text: `$${splitProse.math}$`,
+                ...(parentFmt.bold ? { bold: true } : {}),
+                ...(parentFmt.italic ? { italic: true } : {}),
+              });
+            } else {
+              inlineAcc.push({
+                text: rawAttr && !rawAttr.startsWith('$$') ? rawAttr : `$${directMath.latex}$`,
+                ...(parentFmt.bold ? { bold: true } : {}),
+                ...(parentFmt.italic ? { italic: true } : {}),
+              });
+            }
           } else {
-            inlineAcc.push({ text: token, ...parentFmt });
+            const token = rawAttr || `$${directMath.latex}$`;
+            inlineAcc.push({
+              text: token,
+              ...(parentFmt.bold ? { bold: true } : {}),
+              ...(parentFmt.italic ? { italic: true } : {}),
+            });
           }
           continue;
         }
@@ -776,12 +886,9 @@ export function parseRichContentToNovelBlocks(
 
         if (BLOCK_TAGS.has(tag)) {
           flushInlineAcc();
-          const nestedBlocks = Array.from(el.children).some(
-            (c) =>
-              BLOCK_TAGS.has(c.tagName.toLowerCase()) ||
-              c.tagName.toLowerCase() === 'ul' ||
-              c.tagName.toLowerCase() === 'ol'
-          );
+          const nestedBlocks = Array.from(
+            el.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, section, article, .katex-display, mjx-container[display="true"]')
+          ).some((desc) => !desc.closest('.katex, math'));
           const fmt = deriveElementFormat(el, parentFmt);
           if (nestedBlocks) {
             walkBlockNodes(el, fmt);

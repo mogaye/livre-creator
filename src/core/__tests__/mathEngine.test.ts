@@ -194,6 +194,44 @@ describe('Math Engine & Auto-Equation Rendering', () => {
     expect(parsed.equationCount).toBe(1);
     expect(parsed.blocks[0].type).toBe('equation');
     expect(parsed.blocks[0].equation?.latex).toBe('U_{n+1} = 2U_{n} + 1');
+    expect(parsed.blocks[0].equation?.frameStyle ?? 'none').toBe('none');
+  });
+
+  it('splits consecutive $$...$$ and KaTeX display equations separately and never boxes "sur \\mathbb{N}"', () => {
+    const concatenated = '$$u_{n+1} - u_n = (n^2+5n+4)-(n^2+3n)$$$$u_{n+1} - u_n = 2n+4$$';
+    expect(parseStandaloneEquationLine(concatenated)).toBeNull();
+
+    const parsedConcat = parseRichContentToNovelBlocks('', concatenated, {
+      sectionId: 'sec_1',
+      detectChapters: false,
+      extractEquations: true,
+    });
+    expect(parsedConcat.equationCount).toBe(2);
+    expect(parsedConcat.blocks.filter((b) => b.type === 'equation')).toHaveLength(2);
+
+    const katexHtmlPaste =
+      '<p><span class="katex-display"><span class="katex"><math><annotation encoding="application/x-tex">u_{n+1} - u_n = (n^2+5n+4)-(n^2+3n)</annotation></math></span></span><span class="katex-display"><span class="katex"><math><annotation encoding="application/x-tex">u_{n+1} - u_n = 2n + 4</annotation></math></span></span></p>';
+    const parsedHtml = parseRichContentToNovelBlocks(katexHtmlPaste, '', {
+      sectionId: 'sec_1',
+      detectChapters: false,
+      extractEquations: true,
+    });
+    expect(parsedHtml.equationCount).toBe(2);
+
+    expect(parseStandaloneEquationLine('$$sur \\mathbb{N}$$')).toBeNull();
+    const proseDisplayPaste =
+      '<p><span class="katex-display"><span class="katex"><math><annotation encoding="application/x-tex">sur \\mathbb{N}</annotation></math></span></span></p>';
+    const parsedProseMath = parseRichContentToNovelBlocks(proseDisplayPaste, '', {
+      sectionId: 'sec_1',
+      detectChapters: false,
+      extractEquations: true,
+    });
+    expect(parsedProseMath.equationCount).toBe(0);
+    expect(parsedProseMath.blocks[0].type).toBe('paragraph');
+    const fullTxt = parsedProseMath.blocks[0].runs.map((r) => r.text).join('');
+    expect(fullTxt).toContain('sur ');
+    expect(fullTxt).toContain('$\\mathbb{N}$');
   });
 });
+
 

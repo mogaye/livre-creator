@@ -92,7 +92,7 @@ export const CollapsedLeftRail: React.FC = () => {
         <ChevronRight className="w-4 h-4" />
       </button>
 
-      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+      <div className="w-6 h-px bs-trait-h my-0.5 shrink-0" />
 
       <button
         type="button"
@@ -111,7 +111,7 @@ export const CollapsedLeftRail: React.FC = () => {
         <SlidersHorizontal className="w-4 h-4" />
       </button>
 
-      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+      <div className="w-6 h-px bs-trait-h my-0.5 shrink-0" />
 
       {visibleSidebarTabs.map((t) => {
         const Icon = t.icon;

@@ -12,7 +12,7 @@ import {
   estimateCalloutHeightMm,
   shouldRenderCalloutPrimaryBody,
 } from '../editorial/editorialZones';
-import { estimateEquationHeightMm } from '../editorial/mathEngine';
+import { estimateEquationHeightMm, estimateMathTextExtraHeightMm } from '../editorial/mathEngine';
 
 export interface FlowLineSlice {
   text: string;
@@ -264,6 +264,7 @@ function estimateBlockMetrics(
   spaceBeforeMm: number;
   spaceAfterMm: number;
   fixedHeightMm?: number;
+  mathExtraHeightMm?: number;
 } {
   const maxRunFontPt = block.runs.reduce((mx, r) => Math.max(mx, r.fontSizePt ?? 0), 0);
   const fontSizePt = maxRunFontPt > 0 ? maxRunFontPt : style.fontSizePt ?? 11;
@@ -339,12 +340,15 @@ function estimateBlockMetrics(
   }
 
   if (block.type === 'equation') {
+    const eqFontPt = block.equation?.fontSizePt ?? doc.equationStyle?.fontSizePt ?? fontSizePt;
+    const eqFrame = block.equation?.frameStyle ?? doc.equationStyle?.frameStyle ?? 'none';
+    const framePadMm = eqFrame !== 'none' ? 2.5 : 0;
     return {
       lines: [],
       lineHeightMm,
-      spaceBeforeMm: spaceBeforeMm + 2,
-      spaceAfterMm: spaceAfterMm + 2,
-      fixedHeightMm: estimateEquationHeightMm(block.equation?.latex ?? ''),
+      spaceBeforeMm: spaceBeforeMm + 2.5,
+      spaceAfterMm: spaceAfterMm + 2.5,
+      fixedHeightMm: estimateEquationHeightMm(block.equation?.latex ?? '', effectiveWidth, eqFontPt) + framePadMm,
     };
   }
 
@@ -412,7 +416,17 @@ function estimateBlockMetrics(
     firstLineIndentMm,
     isItalic,
   });
-  return { lines, lineHeightMm, spaceBeforeMm, spaceAfterMm };
+  const mathExtraHeightMm = estimateMathTextExtraHeightMm(text, effectiveWidth, fontSizePt, lineHeightMm);
+  if (block.type === 'heading' && mathExtraHeightMm > 0) {
+    return {
+      lines,
+      lineHeightMm,
+      spaceBeforeMm,
+      spaceAfterMm,
+      fixedHeightMm: Math.max(lineHeightMm, lines.length * lineHeightMm) + mathExtraHeightMm,
+    };
+  }
+  return { lines, lineHeightMm, spaceBeforeMm, spaceAfterMm, mathExtraHeightMm };
 }
 
 function getColumnRect(
@@ -810,7 +824,11 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
       const takeLines = Math.max(1, Math.min(remainingLines, Math.max(1, fittingLines)));
       const endLine = currentLine + takeLines;
       const isLast = endLine >= totalLines;
-      const sliceHeight = takeLines * metrics.lineHeightMm;
+      const sliceMathExtra =
+        (metrics.mathExtraHeightMm ?? 0) > 0 && totalLines > 0
+          ? ((metrics.mathExtraHeightMm ?? 0) * takeLines) / totalLines
+          : 0;
+      const sliceHeight = takeLines * metrics.lineHeightMm + sliceMathExtra;
 
       if (firstSlice) {
         cursorY += topGap;

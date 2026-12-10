@@ -20,7 +20,16 @@ const ALLOWED_MATH_WORDS = new Set([
   'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta', 'lambda', 'mu',
   'pi', 'rho', 'sigma', 'tau', 'phi', 'psi', 'omega',
   'Delta', 'Sigma', 'Omega', 'Pi', 'Gamma', 'Lambda', 'Theta', 'Phi', 'Psi',
-  'et', 'ou', 'si', 'pour', 'avec',
+]);
+
+const FRENCH_PROSE_STOP_WORDS = new Set([
+  'sur', 'par', 'dans', 'avec', 'pour', 'sous', 'sans', 'vers', 'chez', 'entre',
+  'donc', 'alors', 'mais', 'car', 'est', 'sont', 'soit', 'une', 'des', 'les',
+  'aux', 'pas', 'qui', 'que', 'où', 'en', 'au', 'du', 'de', 'la', 'le', 'un',
+  'et', 'ou', 'si', 'ni', 'ce', 'se', 'sa', 'son', 'ses', 'mon', 'ton', 'nos',
+  'vos', 'ont', 'fit', 'fut', 'cas', 'fin', 'mot', 'nom', 'loi', 'but', 'tout',
+  'tous', 'plus', 'hors', 'peu', 'bon', 'bas', 'haut', 'ans', 'age', 'jeu', 'vie',
+  'oui', 'non', 'cet', 'ces', 'or', 'là', 'ici', 'via',
 ]);
 
 const UNICODE_SUPER_MAP: Record<string, string> = {
@@ -318,13 +327,28 @@ export function normalizeMathToLatex(raw: string, options?: { convertGroupedSlas
 }
 
 function stripMathDelimiters(trimmed: string): { inner: string; hadExplicitDisplay: boolean; hadDelimiters: boolean } {
-  if (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length > 4) {
+  if (
+    trimmed.startsWith('$$') &&
+    trimmed.endsWith('$$') &&
+    trimmed.length > 4 &&
+    trimmed.indexOf('$$', 2) === trimmed.length - 2
+  ) {
     return { inner: trimmed.slice(2, -2).trim(), hadExplicitDisplay: true, hadDelimiters: true };
   }
-  if (trimmed.startsWith('\\[') && trimmed.endsWith('\\]') && trimmed.length > 4) {
+  if (
+    trimmed.startsWith('\\[') &&
+    trimmed.endsWith('\\]') &&
+    trimmed.length > 4 &&
+    trimmed.indexOf('\\]', 2) === trimmed.length - 2
+  ) {
     return { inner: trimmed.slice(2, -2).trim(), hadExplicitDisplay: true, hadDelimiters: true };
   }
-  if (trimmed.startsWith('\\(') && trimmed.endsWith('\\)') && trimmed.length > 4) {
+  if (
+    trimmed.startsWith('\\(') &&
+    trimmed.endsWith('\\)') &&
+    trimmed.length > 4 &&
+    trimmed.indexOf('\\)', 2) === trimmed.length - 2
+  ) {
     return { inner: trimmed.slice(2, -2).trim(), hadExplicitDisplay: false, hadDelimiters: true };
   }
   if (
@@ -347,14 +371,35 @@ function hasDisallowedProseWords(expr: string): boolean {
   const words = withoutLatex.match(/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g) ?? [];
   let proseCount = 0;
   for (const w of words) {
-    if (ALLOWED_MATH_WORDS.has(w) || ALLOWED_MATH_WORDS.has(w.toLowerCase())) continue;
-    // Autoriser les notations de suites (Un, Vn, Sn, Wn, un, vn, sn, wn)
-    if (/^[UVWSuvws]n$/.test(w)) continue;
+    // Autoriser les notations de suites (Un, Vn, Sn, Wn, vn, sn, wn) avant le filtre des mots français
+    if (/^[UVWSuvws]n$/.test(w) && w !== 'un') continue;
+    const lower = w.toLowerCase();
+    if (FRENCH_PROSE_STOP_WORDS.has(lower)) {
+      proseCount += 1;
+      continue;
+    }
+    if (ALLOWED_MATH_WORDS.has(w) || ALLOWED_MATH_WORDS.has(lower)) continue;
     // Allow short algebraic products like "ac", "dx", "ab", "xyz", "mc" if lowercase <= 3 chars
     if (/^[a-z]{2,3}$/.test(w)) continue;
     proseCount += 1;
   }
   return proseCount > 0;
+}
+
+const DISPLAY_PROSE_LEADIN_RE =
+  /^(?:sur|dans|avec|pour|par|sous|sans|entre|vers|chez|donc|alors|car|mais|soit|soient|si|et|ou|comme|lorsque|quand|tout|tous|toute|toutes|chaque|quel|quelle|quels|quelles|où)\b\s+/i;
+
+export function splitProsePrefixFromMath(expr: string): { prefix: string; math: string } | null {
+  const m = expr.match(
+    /^((?:sur|dans|avec|pour|par|sous|sans|entre|vers|chez|donc|alors|car|et|ou|soit)\s+)(.+)$/i
+  );
+  if (!m) return null;
+  const rest = m[2].trim();
+  if (!rest) return null;
+  if (LATEX_MATH_CMD_RE.test(rest) || /[=^_±×÷≤≥≠≈∞√∫∑∏α-ωΑ-Ωℝℕℤℚℂ]/.test(rest)) {
+    return { prefix: m[1], math: rest };
+  }
+  return null;
 }
 
 export function looksLikeStandaloneMathEquation(text: string): boolean {
@@ -367,6 +412,17 @@ export function looksLikeStandaloneMathEquation(text: string): boolean {
   if (!inner) return false;
 
   if (hadExplicitDisplay) {
+    // Reject prose-led short fragments wrapped in $$...$$ / \[...\] such as "$$sur \mathbb{N}$$" or "$$pour x > 0$$"
+    const hasDisplayStructure =
+      /\\begin\{(?:equation\*?|align\*?|aligned|gather\*?|gathered|cases|pmatrix|bmatrix|vmatrix|matrix|split|array)\}|\\\\/.test(inner);
+    const hasRelation = /[=<>≤≥≠≈≡⇒⇔]|\\(?:le|leq|ge|geq|ne|neq|approx|equiv|Rightarrow|Leftrightarrow|iff|implies)\b/.test(inner);
+    const hasTallOp = /\\(?:frac|dfrac|cfrac|sum|int|iint|iiint|oint|prod|lim|binom)\b/.test(inner);
+    if (DISPLAY_PROSE_LEADIN_RE.test(inner) && !hasDisplayStructure && !(hasRelation && hasTallOp)) {
+      return false;
+    }
+    if (hasDisallowedProseWords(inner) && !hasDisplayStructure && !hasRelation && !hasTallOp) {
+      return false;
+    }
     return true;
   }
 
@@ -911,15 +967,43 @@ export function splitTextIntoMathSegments(text: string): MathSegment[] {
     } else if (raw.startsWith('\\[') && raw.endsWith('\\]')) {
       inner = raw.slice(2, -2).trim();
     }
-    out.push({
-      type: 'math',
-      text: raw,
-      raw,
-      latex: normalizeMathToLatex(inner, {
-        convertGroupedSlash: /\([^()]+\)\s*\/\s*\([^()]+\)/.test(inner) || /[√±²³]/.test(inner),
-      }),
-      displayMode: true,
-    });
+    const isStandaloneDisplay = looksLikeStandaloneMathEquation(raw);
+    if (!isStandaloneDisplay) {
+      const splitProse = splitProsePrefixFromMath(inner);
+      if (splitProse) {
+        pushTextSegment(out, splitProse.prefix);
+        const inlineRaw = `$${splitProse.math}$`;
+        out.push({
+          type: 'math',
+          text: inlineRaw,
+          raw: inlineRaw,
+          latex: normalizeMathToLatex(splitProse.math, {
+            convertGroupedSlash: /\([^()]+\)\s*\/\s*\([^()]+\)/.test(splitProse.math) || /[√±²³]/.test(splitProse.math),
+          }),
+          displayMode: false,
+        });
+      } else {
+        out.push({
+          type: 'math',
+          text: raw,
+          raw,
+          latex: normalizeMathToLatex(inner, {
+            convertGroupedSlash: /\([^()]+\)\s*\/\s*\([^()]+\)/.test(inner) || /[√±²³]/.test(inner),
+          }),
+          displayMode: false,
+        });
+      }
+    } else {
+      out.push({
+        type: 'math',
+        text: raw,
+        raw,
+        latex: normalizeMathToLatex(inner, {
+          convertGroupedSlash: /\([^()]+\)\s*\/\s*\([^()]+\)/.test(inner) || /[√±²³]/.test(inner),
+        }),
+        displayMode: true,
+      });
+    }
     lastIdx = match.index + raw.length;
   }
 
@@ -960,21 +1044,67 @@ export function renderKatexHtml(latex: string, displayMode = false): string {
   }
 }
 
-export function estimateEquationHeightMm(latex: string): number {
+function estimateRenderedMathCharCount(latex: string): number {
+  const cleaned = (latex || '')
+    .replace(/\\(?:left|right|displaystyle|textstyle)\b/g, '')
+    .replace(/\\(?:frac|dfrac|tfrac|cfrac)\b/g, '')
+    .replace(/\\[a-zA-Z]+/g, 'xx')
+    .replace(/[{}]/g, '');
+  return cleaned.length;
+}
+
+export function estimateEquationHeightMm(
+  latex: string,
+  availableWidthMm = 140,
+  fontSizePt = 11
+): number {
   const s = latex || '';
   const lineBreaks = (s.match(/\\\\/g) ?? []).length;
   if (/\\begin\{(?:cases|pmatrix|bmatrix|vmatrix|Vmatrix|matrix|array|aligned|align\*?|gather\*?)\}/.test(s) || lineBreaks > 0) {
-    return Math.min(54, 18 + Math.max(1, lineBreaks) * 7.5);
+    return Math.min(64, 18 + Math.max(1, lineBreaks) * 7.5);
   }
   const hasFrac = /\\(?:frac|dfrac|cfrac)\b/.test(s);
   const hasBigOp = /\\(?:sum|int|iint|iiint|oint|prod|lim|limsup|liminf|binom)\b/.test(s);
+  let baseHeight = 15.5;
   if (hasFrac && (hasBigOp || /\\frac\{[^}]*\\frac/.test(s))) {
-    return 23;
+    baseHeight = 25;
+  } else if (hasFrac || hasBigOp) {
+    baseHeight = 20.5;
   }
-  if (hasFrac || hasBigOp) {
-    return 19;
+
+  // Compter le retour à la ligne horizontal des longues formules
+  const charMm = Math.max(1.6, fontSizePt * 0.21);
+  const charsPerLine = Math.max(18, Math.floor(Math.max(40, availableWidthMm - 8) / charMm));
+  const estChars = estimateRenderedMathCharCount(s);
+  const wrappedLines = Math.max(1, Math.ceil(estChars / charsPerLine));
+  if (wrappedLines > 1) {
+    baseHeight += (wrappedLines - 1) * (hasFrac || hasBigOp ? 9.5 : 7.5);
   }
-  return 15;
+  return baseHeight;
+}
+
+export function estimateMathTextExtraHeightMm(
+  text: string,
+  effectiveWidthMm: number,
+  fontSizePt: number,
+  lineHeightMm: number
+): number {
+  if (!containsMathExpression(text)) return 0;
+  const segs = splitTextIntoMathSegments(text);
+  let extraMm = 0;
+  for (const seg of segs) {
+    if (seg.type !== 'math') continue;
+    const ltx = seg.latex ?? seg.text;
+    if (seg.displayMode) {
+      const eqH = estimateEquationHeightMm(ltx, effectiveWidthMm, fontSizePt);
+      extraMm += Math.max(0, eqH - lineHeightMm) + 3;
+    } else if (/\\(?:frac|dfrac|cfrac|sum|int|prod|binom)\b/.test(ltx)) {
+      extraMm += Math.max(4.0, fontSizePt * 0.36);
+    } else if (/\\sqrt|\^\{/.test(ltx)) {
+      extraMm += 1.6;
+    }
+  }
+  return extraMm;
 }
 
 // --- MathML / KaTeX / MathJax DOM extraction for clean HTML paste ---

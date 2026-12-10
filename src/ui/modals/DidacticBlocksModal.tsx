@@ -738,7 +738,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Retour à l’éditeur</span>
             </button>
-            <span className="h-4 w-px bg-[var(--bs-border)] shrink-0" />
+            <span className="h-4 w-px bs-trait-v shrink-0" />
             <h2 className="text-sm font-bold text-[var(--bs-text)] flex items-center gap-1.5 truncate">
               <LayoutGrid className="w-4 h-4 text-blue-600 shrink-0" />
               <span>Page Concept</span>
@@ -772,7 +772,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
               <span>Filtres</span>
             </button>
 
-            <span className="h-4 w-px bg-[var(--bs-border)]" />
+            <span className="h-4 w-px bs-trait-v" />
 
             <div className="flex items-center gap-2 text-[11px]">
               <button
@@ -1042,7 +1042,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                   type="button"
                   onClick={() => setDockExpanded(false)}
                   title="Refermer"
-                  className="px-1.5 py-0.5 text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5"
+                  className="px-1.5 py-0.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors flex items-center gap-0.5"
                 >
                   <Check className="w-3 h-3" />
                   <span>OK</span>
@@ -1229,7 +1229,7 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                       type="button"
                       onClick={() => handlePinComponentToSelectedSlot(selectedComponent)}
                       aria-label="Afficher ce bloc dehors"
-                      className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
+                      className="text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors font-semibold flex items-center gap-1"
                     >
                       <Pin className="w-3 h-3" />
                       <span>Afficher dehors</span>
@@ -1237,8 +1237,8 @@ export const DidacticBlocksModal: React.FC<{ onClose: () => void }> = ({ onClose
                     <button
                       type="button"
                       onClick={() => setPreCustomizeOpen((v) => !v)}
-                      className={`font-semibold flex items-center gap-1 ${
-                        preCustomizeOpen ? 'text-blue-600 underline' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
+                      className={`font-semibold flex items-center gap-1 transition-colors ${
+                        preCustomizeOpen ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--bs-muted)] hover:text-[var(--bs-text)]'
                       }`}
                     >
                       <Sliders className="w-3 h-3" />

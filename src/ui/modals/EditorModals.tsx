@@ -182,7 +182,7 @@ export const FindReplaceModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
 /* 2. ÉDITEUR D'ÉQUATIONS MATHÉMATIQUES */
 export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { doc, layout, activePageIndex, selectedBlockId, selectedElementIds, updateBlock, updateCanvasElement, insertBlockAfter, addCanvasElement } =
+  const { doc, layout, activePageIndex, selectedBlockId, selectedElementIds, mutateDoc, updateBlock, updateCanvasElement, insertBlockAfter, addCanvasElement } =
     useBookStudio();
 
   const selectedBlock = doc.flow.find((b) => b.id === selectedBlockId && b.type === 'equation');
@@ -191,7 +191,31 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [latex, setLatex] = useState(
     selectedBlock?.equation?.latex ?? selectedEl?.equationData?.latex ?? '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'
   );
-  const [label, setLabel] = useState(selectedBlock?.equation?.numberLabel ?? 'Éq. 1');
+  const [label, setLabel] = useState(selectedBlock?.equation?.numberLabel ?? '');
+  const [frameStyle, setFrameStyle] = useState<import('../../core/model/types').EquationFrameStyle>(
+    selectedBlock?.equation?.frameStyle ?? selectedEl?.equationData?.frameStyle ?? doc.equationStyle?.frameStyle ?? 'none'
+  );
+  const [eqColor, setEqColor] = useState(
+    selectedBlock?.equation?.color ?? selectedEl?.equationData?.color ?? doc.equationStyle?.color ?? '#0F172A'
+  );
+  const [eqBgColor, setEqBgColor] = useState(
+    selectedBlock?.equation?.bgColor ??
+      (selectedEl?.fillColor && selectedEl.fillColor !== 'transparent' ? selectedEl.fillColor : '') ??
+      doc.equationStyle?.bgColor ??
+      ''
+  );
+  const [eqBorderColor, setEqBorderColor] = useState(
+    selectedBlock?.equation?.borderColor ??
+      (selectedEl?.strokeColor && selectedEl.strokeColor !== 'transparent' ? selectedEl.strokeColor : '') ??
+      doc.equationStyle?.borderColor ??
+      '#94A3B8'
+  );
+  const [eqFontSize, setEqFontSize] = useState(
+    selectedBlock?.equation?.fontSizePt ?? selectedEl?.equationData?.fontSizePt ?? doc.equationStyle?.fontSizePt ?? 11
+  );
+  const [eqAlign, setEqAlign] = useState<'left' | 'center' | 'right'>(
+    selectedBlock?.equation?.align ?? selectedEl?.equationData?.align ?? doc.equationStyle?.align ?? 'center'
+  );
   const [activeSymbol, setActiveSymbol] = useState('Fraction');
 
   const symbols = [
@@ -207,13 +231,85 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     ['≤ ≥ ≠ ×', 'a \\le b \\ge c \\ne d \\times e'],
   ];
 
-  const handleSave = (asFree: boolean) => {
+  const handleSave = (asFree: boolean, applyToAll = false) => {
+    const cleanBg = eqBgColor && eqBgColor !== 'transparent' ? eqBgColor : undefined;
+    const eqBlockPayload = {
+      latex,
+      displayMode: true,
+      numberLabel: label || undefined,
+      frameStyle,
+      color: eqColor,
+      bgColor: cleanBg,
+      borderColor: frameStyle === 'none' ? undefined : eqBorderColor,
+      fontSizePt: eqFontSize,
+      align: eqAlign,
+    };
+
+    if (applyToAll) {
+      mutateDoc((prev) => ({
+        ...prev,
+        equationStyle: {
+          ...(prev.equationStyle ?? {}),
+          frameStyle,
+          color: eqColor,
+          bgColor: cleanBg,
+          borderColor: frameStyle === 'none' ? undefined : eqBorderColor,
+          fontSizePt: eqFontSize,
+          align: eqAlign,
+        },
+        flow: prev.flow.map((b) =>
+          b.id === selectedBlock?.id
+            ? { ...b, equation: eqBlockPayload }
+            : b.type === 'equation' && b.equation
+              ? {
+                  ...b,
+                  equation: {
+                    ...b.equation,
+                    frameStyle,
+                    color: eqColor,
+                    bgColor: cleanBg,
+                    borderColor: frameStyle === 'none' ? undefined : eqBorderColor,
+                    fontSizePt: eqFontSize,
+                    align: eqAlign,
+                  },
+                }
+              : b
+        ),
+        elements: prev.elements.map((el) =>
+          el.id === selectedEl?.id
+            ? {
+                ...el,
+                fillColor: cleanBg ?? 'transparent',
+                strokeColor: frameStyle === 'none' ? 'transparent' : eqBorderColor,
+                strokeWidthPt: frameStyle === 'none' ? 0 : 1,
+                equationData: { latex, fontSizePt: eqFontSize, color: eqColor, frameStyle, align: eqAlign },
+              }
+            : el.type === 'equation' && el.equationData
+              ? {
+                  ...el,
+                  fillColor: cleanBg ?? 'transparent',
+                  strokeColor: frameStyle === 'none' ? 'transparent' : eqBorderColor,
+                  strokeWidthPt: frameStyle === 'none' ? 0 : 1,
+                  equationData: { ...el.equationData, fontSizePt: eqFontSize, color: eqColor, frameStyle, align: eqAlign },
+                }
+              : el
+        ),
+      }), 'Style appliqué à toutes les équations');
+      onClose();
+      return;
+    }
+
     if (selectedBlock) {
-      updateBlock(selectedBlock.id, { equation: { latex, displayMode: true, numberLabel: label } }, 'Édition équation');
+      updateBlock(selectedBlock.id, { equation: eqBlockPayload }, 'Édition équation');
     } else if (selectedEl) {
       updateCanvasElement(
         selectedEl.id,
-        { equationData: { latex, fontSizePt: 12, color: '#0F172A' } },
+        {
+          fillColor: cleanBg ?? 'transparent',
+          strokeColor: frameStyle === 'none' ? 'transparent' : eqBorderColor,
+          strokeWidthPt: frameStyle === 'none' ? 0 : 1,
+          equationData: { latex, fontSizePt: eqFontSize, color: eqColor, frameStyle, align: eqAlign },
+        },
         'Édition équation libre'
       );
     } else if (asFree) {
@@ -235,7 +331,10 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           visible: true,
           wrapMode: 'top-bottom',
           anchorType: 'page',
-          equationData: { latex, fontSizePt: 12, color: '#0F172A' },
+          fillColor: cleanBg ?? 'transparent',
+          strokeColor: frameStyle === 'none' ? 'transparent' : eqBorderColor,
+          strokeWidthPt: frameStyle === 'none' ? 0 : 1,
+          equationData: { latex, fontSizePt: eqFontSize, color: eqColor, frameStyle, align: eqAlign },
         },
         'Insertion équation libre'
       );
@@ -248,7 +347,7 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           type: 'equation',
           styleId: 'body',
           runs: [],
-          equation: { latex, displayMode: true, numberLabel: label },
+          equation: eqBlockPayload,
         },
         'Insertion équation'
       );
@@ -291,28 +390,144 @@ export const EquationModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             />
           </label>
           <label className="block">
-            <span className="font-semibold">Numéro</span>
+            <span className="font-semibold">Numéro (optionnel)</span>
             <input
               value={label}
+              placeholder="ex: 1"
               onChange={(e) => setLabel(e.target.value)}
               className="w-full mt-1 px-3 py-2 rounded-[6px] bs-win-inset outline-none"
             />
           </label>
         </div>
 
-        <div className="h-24 rounded-[8px] bs-win-card p-3 flex items-center justify-center">
-          <EquationRenderer latex={latex} numberLabel={label} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+          <label className="block">
+            <span className="font-semibold text-[var(--bs-muted)]">Cadre</span>
+            <select
+              value={frameStyle}
+              onChange={(e) => setFrameStyle(e.target.value as import('../../core/model/types').EquationFrameStyle)}
+              className="w-full mt-1 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
+            >
+              <option value="none">Sans cadre (normal)</option>
+              <option value="subtle">Cadre subtil</option>
+              <option value="bordered">Encadré fin</option>
+              <option value="tinted">Encadré teinté</option>
+              <option value="accent-left">Barre gauche</option>
+              <option value="double">Double filet</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="font-semibold text-[var(--bs-muted)]">Couleur formule</span>
+            <div className="mt-1 flex items-center gap-1.5 px-2 py-1 rounded-[6px] bs-win-inset">
+              <input type="color" value={eqColor} onChange={(e) => setEqColor(e.target.value)} className="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+              <span className="font-mono text-[10px] truncate">{eqColor}</span>
+            </div>
+          </label>
+          <label className="block">
+            <span className="font-semibold text-[var(--bs-muted)]">Fond / calque</span>
+            <div className="mt-1 flex items-center gap-1 px-2 py-1 rounded-[6px] bs-win-inset">
+              <input
+                type="color"
+                value={eqBgColor || '#EFF6FF'}
+                onChange={(e) => setEqBgColor(e.target.value)}
+                className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+              />
+              {eqBgColor ? (
+                <button type="button" onClick={() => setEqBgColor('')} className="text-[10px] font-semibold text-rose-600 ml-auto hover:text-rose-700">
+                  Retirer
+                </button>
+              ) : (
+                <span className="text-[10px] text-[var(--bs-muted)]">Aucun</span>
+              )}
+            </div>
+          </label>
+          {frameStyle !== 'none' && (
+            <label className="block">
+              <span className="font-semibold text-[var(--bs-muted)]">Couleur bordure</span>
+              <div className="mt-1 flex items-center gap-1.5 px-2 py-1 rounded-[6px] bs-win-inset">
+                <input type="color" value={eqBorderColor} onChange={(e) => setEqBorderColor(e.target.value)} className="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+                <span className="font-mono text-[10px] truncate">{eqBorderColor}</span>
+              </div>
+            </label>
+          )}
+          <label className="block">
+            <span className="font-semibold text-[var(--bs-muted)]">Alignement</span>
+            <div className="mt-1 grid grid-cols-3 gap-1">
+              {([
+                ['left', 'Gauche'],
+                ['center', 'Centre'],
+                ['right', 'Droite'],
+              ] as const).map(([al, txt]) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() => setEqAlign(al)}
+                  className={`py-1 rounded-[5px] text-[10.5px] font-semibold border transition-colors ${
+                    eqAlign === al
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bs-win-btn border-transparent'
+                  }`}
+                >
+                  {txt}
+                </button>
+              ))}
+            </div>
+          </label>
+          <label className="block">
+            <span className="font-semibold text-[var(--bs-muted)]">Taille (pt)</span>
+            <input
+              type="number"
+              min={8}
+              max={28}
+              value={eqFontSize}
+              onChange={(e) => setEqFontSize(Math.max(8, Number(e.target.value) || 11))}
+              className="w-full mt-1 px-2 py-1.5 rounded-[6px] bs-win-inset outline-none"
+            />
+          </label>
         </div>
 
-        <div className="flex justify-end gap-2">
-          {!selectedBlock && !selectedEl && (
-            <button onClick={() => handleSave(true)} className="px-3.5 py-2 rounded-[6px] bs-win-btn font-semibold">
-              Insérer comme objet libre
-            </button>
-          )}
-          <button onClick={() => handleSave(false)} className="px-4 py-2 rounded-[6px] bs-win-primary font-semibold">
-            {selectedBlock || selectedEl ? 'Mettre à jour' : 'Insérer dans le texte'}
+        <div className="min-h-24 rounded-[8px] bs-win-card p-3 flex items-center justify-center">
+          <EquationRenderer
+            latex={latex}
+            numberLabel={label || undefined}
+            color={eqColor}
+            bgColor={eqBgColor || undefined}
+            borderColor={frameStyle === 'none' ? undefined : eqBorderColor}
+            frameStyle={frameStyle}
+            align={eqAlign}
+            fontSizePt={eqFontSize}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setFrameStyle('none');
+              setEqBgColor('');
+              setEqBorderColor('#94A3B8');
+            }}
+            className="px-3 py-1.5 rounded-[6px] bs-win-btn text-[11px] font-medium text-[var(--bs-muted)] hover:text-[var(--bs-text)]"
+          >
+            Retirer cadre &amp; calque
           </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {!selectedBlock && !selectedEl && (
+              <button onClick={() => handleSave(true)} className="px-3.5 py-2 rounded-[6px] bs-win-btn font-semibold">
+                Insérer comme objet libre
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSave(false, true)}
+              className="px-3.5 py-2 rounded-[6px] bs-win-btn font-semibold"
+            >
+              Appliquer à toutes les équations (1 clic)
+            </button>
+            <button onClick={() => handleSave(false)} className="px-4 py-2 rounded-[6px] bs-win-primary font-semibold">
+              {selectedBlock || selectedEl ? 'Mettre à jour' : 'Insérer dans le texte'}
+            </button>
+          </div>
         </div>
       </div>
     </ModalShell>
@@ -870,7 +1085,7 @@ export const ExportModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </span>
               <button
                 onClick={() => setActiveModal('cover-studio')}
-                className="text-blue-600 font-semibold hover:underline shrink-0"
+                className="text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors font-semibold shrink-0"
               >
                 Configurer dans Couverture
               </button>

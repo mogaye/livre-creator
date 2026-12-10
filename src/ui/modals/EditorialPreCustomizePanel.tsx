@@ -444,7 +444,7 @@ export const EditorialPreCustomizePanel: React.FC<{
               <button
                 type="button"
                 onClick={handleSaveCurrentPalette}
-                className="text-[10.5px] text-blue-600 font-semibold hover:underline"
+                className="text-[10.5px] text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors font-semibold"
               >
                 + Enregistrer palette
               </button>

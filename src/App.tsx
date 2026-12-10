@@ -117,8 +117,10 @@ const BookStudioShell: React.FC = () => {
                   onPointerDown={startResizeLeft}
                   onDoubleClick={() => updatePreferences({ leftPanelWidthPx: 268 })}
                   title="Glisser pour redimensionner le panneau gauche (double-clic : réinitialiser)"
-                  className="no-print hidden md:block w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-blue-500/35 active:bg-blue-600 transition-colors z-20"
-                />
+                  className="no-print bs-trait-handle hidden md:flex items-stretch justify-center w-1.5 shrink-0 cursor-col-resize bg-transparent z-20"
+                >
+                  <div className="w-px h-full bs-trait-v" />
+                </div>
               </>
             ) : (
               <CollapsedLeftRail />
@@ -133,8 +135,10 @@ const BookStudioShell: React.FC = () => {
                   onPointerDown={startResizeRight}
                   onDoubleClick={() => updatePreferences({ rightPanelWidthPx: 292 })}
                   title="Glisser pour redimensionner le panneau droit (double-clic : réinitialiser)"
-                  className="no-print hidden md:block w-1.5 shrink-0 cursor-col-resize bg-transparent hover:bg-blue-500/35 active:bg-blue-600 transition-colors z-20"
-                />
+                  className="no-print bs-trait-handle hidden md:flex items-stretch justify-center w-1.5 shrink-0 cursor-col-resize bg-transparent z-20"
+                >
+                  <div className="w-px h-full bs-trait-v" />
+                </div>
                 <RightInspector
                   widthPx={rightWidth}
                   onCollapse={() => updatePreferences({ rightPanelOpen: false })}

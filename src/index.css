@@ -742,30 +742,253 @@ svg.lucide {
   animation: bsMarqueeRight 410s linear infinite;
 }
 
-/* Équations KaTeX automatiques dans toutes les zones d'écriture */
+/* Transitions fluides globales & retour propre à la couleur normale */
+button,
+a,
+select,
+[role="button"],
+.bs-smooth-hover,
+.bs-edit-card,
+.bs-edit-btn,
+.bs-edit-primary,
+.bs-win-btn,
+.bs-win-primary,
+.bs-win-tile,
+.bs-btn-ghost,
+.bs-home-btn,
+.bs-home-card {
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.bs-edit-btn:hover,
+.bs-win-btn:hover,
+.bs-home-btn:hover {
+  border-color: color-mix(in srgb, var(--bs-accent) 42%, var(--bs-border-strong));
+}
+
+.bs-win-tile:hover {
+  color: var(--bs-accent);
+}
+
+.bs-page-sheet {
+  transition: box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bsWinAppear {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.bs-win-shell {
+  animation: bsWinAppear 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Survol individuel des petits traits, séparateurs, graduations et repères */
+.bs-trait,
+.bs-trait-v,
+.bs-trait-h {
+  position: relative;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bs-trait-v::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+}
+.bs-trait-h::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+.bs-trait-v {
+  background-color: rgba(148, 163, 184, 0.38);
+}
+.dark .bs-trait-v {
+  background-color: rgba(148, 163, 184, 0.24);
+}
+.bs-trait-v:hover,
+.bs-trait-handle:hover .bs-trait-v {
+  background-color: var(--bs-accent) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bs-accent) 42%, transparent);
+}
+.bs-trait-h {
+  background-color: rgba(148, 163, 184, 0.32);
+}
+.dark .bs-trait-h {
+  background-color: rgba(148, 163, 184, 0.22);
+}
+.bs-trait-h:hover {
+  background-color: var(--bs-accent) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bs-accent) 38%, transparent);
+}
+
+.bs-ruler-tick-hit {
+  padding: 0 2px;
+  margin-left: -2px;
+  cursor: pointer;
+}
+.bs-ruler-tick-hit-y {
+  padding: 2px 0;
+  margin-left: 0;
+  margin-top: -2px;
+}
+.bs-ruler-tick {
+  background-color: rgba(100, 116, 139, 0.48);
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease;
+  cursor: pointer;
+}
+.dark .bs-ruler-tick {
+  background-color: rgba(148, 163, 184, 0.36);
+}
+.bs-ruler-tick-label {
+  transition: color 140ms ease;
+}
+.bs-ruler-tick-hit:hover .bs-ruler-tick,
+.bs-ruler-tick:hover {
+  background-color: var(--bs-accent) !important;
+  box-shadow: 0 0 5px color-mix(in srgb, var(--bs-accent) 48%, transparent);
+}
+.bs-ruler-tick-hit:hover .bs-ruler-tick-label {
+  color: var(--bs-accent);
+  font-weight: 700;
+}
+
+.bs-guide-line {
+  transition:
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    box-shadow 150ms ease;
+}
+.bs-guide-wrap:hover .bs-guide-line,
+.bs-guide-line:hover {
+  background-color: var(--bs-accent) !important;
+  border-color: var(--bs-accent) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bs-accent) 45%, transparent);
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a,
+  select,
+  [role="button"],
+  .bs-smooth-hover,
+  .bs-win-tile,
+  .bs-btn-ghost,
+  .bs-page-sheet,
+  .bs-trait-v,
+  .bs-trait-h,
+  .bs-ruler-tick,
+  .bs-guide-line,
+  .bs-win-shell {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Équations KaTeX automatiques dans toutes les zones d'écriture (sans cadre ni soulignement forcé) */
 .bs-math-atom {
   cursor: pointer;
   user-select: none;
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  max-width: 100%;
+  text-decoration: none !important;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+}
+.bs-math-atom *,
+[data-eq-frame] .katex,
+[data-eq-frame] .katex * {
+  text-decoration: none !important;
 }
 .bs-math-atom .katex-display {
   margin: 0 !important;
+  max-width: 100%;
+  overflow: visible;
+  text-align: inherit;
+}
+.bs-math-atom .katex-display > .katex,
+[data-eq-frame] .katex-display > .katex {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.bs-math-atom .katex .base,
+[data-eq-frame] .katex .base {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.bs-math-inline .katex {
+  white-space: normal;
+  line-height: 1.4;
 }
 .bs-math-block {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: var(--bs-eq-justify, center);
   width: 100%;
-  margin: 4px 0;
-  padding: 6px 12px;
+  max-width: 100%;
+  margin: 5px 0;
+  padding: var(--bs-eq-pad, 4px 2px);
   box-sizing: border-box;
-  background-color: rgba(248, 250, 252, 0.78);
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  color: var(--bs-eq-color, inherit);
+  background-color: var(--bs-eq-bg, transparent);
+  border: var(--bs-eq-border, none);
+  border-left: var(--bs-eq-border-left, var(--bs-eq-border, none));
+  border-radius: var(--bs-eq-radius, 6px);
 }
 .bs-math-block:hover {
-  border-color: #93c5fd;
-  background-color: rgba(239, 246, 255, 0.75);
+  background-color: var(--bs-eq-hover-bg, rgba(37, 99, 235, 0.05));
+}
+[data-bs-eq-frame="subtle"] .bs-math-block {
+  --bs-eq-bg: rgba(248, 250, 252, 0.72);
+  --bs-eq-border: 1px solid rgba(203, 213, 225, 0.65);
+  --bs-eq-pad: 6px 12px;
+}
+[data-bs-eq-frame="bordered"] .bs-math-block {
+  --bs-eq-bg: transparent;
+  --bs-eq-border: 1px solid var(--bs-eq-border-color, #cbd5e1);
+  --bs-eq-pad: 6px 12px;
+}
+[data-bs-eq-frame="tinted"] .bs-math-block {
+  --bs-eq-bg: var(--bs-eq-bg-custom, rgba(239, 246, 255, 0.72));
+  --bs-eq-border: 1px solid var(--bs-eq-border-color, #bfdbfe);
+  --bs-eq-pad: 6px 12px;
+}
+[data-bs-eq-frame="accent-left"] .bs-math-block {
+  --bs-eq-bg: var(--bs-eq-bg-custom, rgba(248, 250, 252, 0.65));
+  --bs-eq-border: none;
+  --bs-eq-border-left: 3px solid var(--bs-eq-border-color, #2563eb);
+  --bs-eq-pad: 6px 12px;
+  --bs-eq-radius: 0 6px 6px 0;
+}
+[data-bs-eq-frame="double"] .bs-math-block {
+  --bs-eq-bg: var(--bs-eq-bg-custom, transparent);
+  --bs-eq-border: 3px double var(--bs-eq-border-color, #94a3b8);
+  --bs-eq-pad: 6px 12px;
 }
 .bs-math-inline {
   display: inline-block;
@@ -774,7 +997,7 @@ svg.lucide {
   border-radius: 4px;
 }
 .bs-math-inline:hover {
-  background-color: rgba(59, 130, 246, 0.08);
+  background-color: rgba(37, 99, 235, 0.08);
 }
 
 /* Impression native professionnelle */

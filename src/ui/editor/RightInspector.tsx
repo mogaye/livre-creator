@@ -29,6 +29,7 @@ import {
 import type {
   CalloutStylePreset,
   CalloutVariant,
+  EquationFrameStyle,
   ImageFramePreset,
   PageFormatKey,
   ShapeKind,
@@ -183,7 +184,7 @@ export const CollapsedRightRail: React.FC = () => {
         <ChevronLeft className="w-4 h-4" />
       </button>
 
-      <div className="w-6 h-px bg-[var(--bs-border)] my-0.5 shrink-0" />
+      <div className="w-6 h-px bs-trait-h my-0.5 shrink-0" />
 
       {RIGHT_TABS.map((tab) => {
         const Icon = tab.icon;
@@ -642,7 +643,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                 <div className="space-y-2">
                   <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Apparence, Fond &amp; Contour</div>
 
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-2 gap-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -652,7 +653,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           'Retirer le contour'
                         )
                       }
-                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold transition-colors"
                     >
                       Retirer contour
                     </button>
@@ -665,7 +666,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           'Retirer le fond'
                         )
                       }
-                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold transition-colors"
                     >
                       Sans fond
                     </button>
@@ -678,9 +679,27 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           'Texte/élément nu sans contour ni fond'
                         )
                       }
-                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold"
+                      className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-500 text-[10.5px] font-semibold transition-colors"
                     >
-                      Tout nu
+                      Tout nu (sans cadre)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = selectedElement.id;
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            elements: prev.elements.filter((el) => el.id !== targetId),
+                          }),
+                          'Enlever ce calque'
+                        );
+                        setSelectedElementIds([]);
+                        showToast('Calque retiré');
+                      }}
+                      className="py-1 px-1.5 rounded border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-[10.5px] font-semibold transition-colors"
+                    >
+                      Enlever ce calque
                     </button>
                   </div>
 
@@ -875,6 +894,36 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     />
                     Ombre portée éditoriale
                   </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const t = selectedElement.type;
+                      mutateDoc(
+                        (prev) => ({
+                          ...prev,
+                          elements: prev.elements.map((el) =>
+                            el.type === t
+                              ? {
+                                  ...el,
+                                  fillColor: selectedElement.fillColor,
+                                  fillOpacity: selectedElement.fillOpacity,
+                                  strokeColor: selectedElement.strokeColor,
+                                  strokeWidthPt: selectedElement.strokeWidthPt,
+                                  strokeStyle: selectedElement.strokeStyle,
+                                  borderRadiusMm: selectedElement.borderRadiusMm,
+                                }
+                              : el
+                          ),
+                        }),
+                        'Apparence appliquée en 1 clic aux objets similaires'
+                      );
+                      showToast('Couleurs & bordure appliquées à tous les objets similaires');
+                    }}
+                    className="w-full py-1.5 px-2 rounded-[6px] bs-edit-btn text-[10.5px] font-semibold text-blue-600 dark:text-blue-400 hover:border-blue-500 transition-colors"
+                  >
+                    Appliquer ces couleurs aux objets similaires (1 clic)
+                  </button>
                 </div>
                 </InspectorAccordion>
                 )}
@@ -1754,10 +1803,36 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                     <button
                       type="button"
                       onClick={() => setActiveModal('equation')}
-                      className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                      className="w-full py-2 rounded-lg bs-edit-primary font-semibold"
                     >
                       Modifier la formule (LaTeX)
                     </button>
+                    <label className="block">
+                      <span className="text-[10.5px] text-[var(--bs-muted)]">Style de cadre</span>
+                      <select
+                        value={selectedElement.equationData.frameStyle ?? 'none'}
+                        onChange={(e) => {
+                          const nextFrame = e.target.value as EquationFrameStyle;
+                          updateCanvasElement(
+                            selectedElement.id,
+                            {
+                              strokeColor: nextFrame === 'none' ? 'transparent' : selectedElement.strokeColor === 'transparent' ? '#CBD5E1' : selectedElement.strokeColor,
+                              strokeWidthPt: nextFrame === 'none' ? 0 : selectedElement.strokeWidthPt || 1,
+                              equationData: { ...selectedElement.equationData!, frameStyle: nextFrame },
+                            },
+                            'Cadre équation'
+                          );
+                        }}
+                        className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                      >
+                        <option value="none">Sans cadre (écriture normale)</option>
+                        <option value="subtle">Cadre subtil</option>
+                        <option value="bordered">Encadré fin</option>
+                        <option value="tinted">Encadré teinté</option>
+                        <option value="accent-left">Barre latérale</option>
+                        <option value="double">Double filet</option>
+                      </select>
+                    </label>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
                         <span>Taille (pt)</span>
@@ -1777,9 +1852,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         />
                       </label>
                       <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)]">
-                        <span>Couleur</span>
+                        <span>Formule</span>
                         <input
                           type="color"
+                          aria-label="Couleur formule équation libre"
                           value={selectedElement.equationData.color || '#0F172A'}
                           onChange={(e) =>
                             updateCanvasElement(
@@ -1791,6 +1867,146 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           className="w-6 h-5 border-0 bg-transparent cursor-pointer"
                         />
                       </label>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-[var(--bs-border)] text-[11px]">
+                      <span>Fond / calque</span>
+                      <div className="flex items-center gap-1.5">
+                        {selectedElement.fillColor && selectedElement.fillColor !== 'transparent' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCanvasElement(selectedElement.id, { fillColor: 'transparent' }, 'Retirer fond équation')
+                            }
+                            className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] text-[10px] font-semibold text-rose-600"
+                          >
+                            Retirer
+                          </button>
+                        )}
+                        <input
+                          type="color"
+                          aria-label="Fond équation libre"
+                          value={selectedElement.fillColor && selectedElement.fillColor !== 'transparent' ? selectedElement.fillColor : '#EFF6FF'}
+                          onChange={(e) =>
+                            updateCanvasElement(selectedElement.id, { fillColor: e.target.value }, 'Fond équation')
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                    {(selectedElement.equationData.frameStyle ?? 'none') !== 'none' && (
+                      <div className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-[var(--bs-border)] text-[11px]">
+                        <span>Couleur bordure</span>
+                        <input
+                          type="color"
+                          aria-label="Couleur bordure équation libre"
+                          value={selectedElement.strokeColor && selectedElement.strokeColor !== 'transparent' ? selectedElement.strokeColor : '#94A3B8'}
+                          onChange={(e) =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { strokeColor: e.target.value, strokeWidthPt: Math.max(1, selectedElement.strokeWidthPt || 1) },
+                              'Bordure équation'
+                            )
+                          }
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['left', 'center', 'right'] as const).map((al) => (
+                        <button
+                          key={al}
+                          type="button"
+                          onClick={() =>
+                            updateCanvasElement(
+                              selectedElement.id,
+                              { equationData: { ...selectedElement.equationData!, align: al } },
+                              'Alignement équation'
+                            )
+                          }
+                          className={`py-1 rounded border text-[10.5px] font-semibold flex items-center justify-center gap-1 transition-colors ${
+                            (selectedElement.equationData!.align ?? 'center') === al
+                              ? 'border-blue-600 bg-blue-600 text-white'
+                              : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
+                          }`}
+                        >
+                          {al === 'left' ? <AlignLeft className="w-3 h-3" /> : al === 'right' ? <AlignRight className="w-3 h-3" /> : <AlignCenter className="w-3 h-3" />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const eqData = selectedElement.equationData!;
+                          const fs = eqData.frameStyle ?? 'none';
+                          mutateDoc((prev) => ({
+                            ...prev,
+                            equationStyle: {
+                              ...(prev.equationStyle ?? {}),
+                              frameStyle: fs,
+                              color: eqData.color,
+                              bgColor: selectedElement.fillColor && selectedElement.fillColor !== 'transparent' ? selectedElement.fillColor : undefined,
+                              borderColor: selectedElement.strokeColor && selectedElement.strokeColor !== 'transparent' ? selectedElement.strokeColor : undefined,
+                              fontSizePt: eqData.fontSizePt,
+                              align: eqData.align ?? 'center',
+                            },
+                            flow: prev.flow.map((b) =>
+                              b.type === 'equation' && b.equation
+                                ? {
+                                    ...b,
+                                    equation: {
+                                      ...b.equation,
+                                      frameStyle: fs,
+                                      color: eqData.color,
+                                      bgColor: selectedElement.fillColor && selectedElement.fillColor !== 'transparent' ? selectedElement.fillColor : undefined,
+                                      borderColor: selectedElement.strokeColor && selectedElement.strokeColor !== 'transparent' ? selectedElement.strokeColor : undefined,
+                                      fontSizePt: eqData.fontSizePt,
+                                      align: eqData.align,
+                                    },
+                                  }
+                                : b
+                            ),
+                            elements: prev.elements.map((el) =>
+                              el.type === 'equation' && el.equationData
+                                ? {
+                                    ...el,
+                                    fillColor: selectedElement.fillColor,
+                                    strokeColor: selectedElement.strokeColor,
+                                    strokeWidthPt: selectedElement.strokeWidthPt,
+                                    equationData: { ...el.equationData, frameStyle: fs, color: eqData.color, fontSizePt: eqData.fontSizePt, align: eqData.align },
+                                  }
+                                : el
+                            ),
+                          }), 'Appliquer style équation partout');
+                          showToast('Style appliqué à toutes les équations');
+                        }}
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bs-edit-btn text-[10px] font-semibold text-blue-600"
+                      >
+                        Appliquer partout
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          mutateDoc((prev) => ({
+                            ...prev,
+                            equationStyle: { ...(prev.equationStyle ?? {}), frameStyle: 'none', bgColor: undefined, borderColor: undefined },
+                            flow: prev.flow.map((b) =>
+                              b.type === 'equation' && b.equation
+                                ? { ...b, equation: { ...b.equation, frameStyle: 'none', bgColor: undefined, borderColor: undefined } }
+                                : b
+                            ),
+                            elements: prev.elements.map((el) =>
+                              el.type === 'equation' && el.equationData
+                                ? { ...el, fillColor: 'transparent', strokeColor: 'transparent', strokeWidthPt: 0, equationData: { ...el.equationData, frameStyle: 'none' } }
+                                : el
+                            ),
+                          }), 'Retirer tous les cadres équations');
+                          showToast('Tous les cadres et calques d’équations retirés');
+                        }}
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bs-edit-btn text-[10px] font-semibold"
+                      >
+                        Retirer cadres
+                      </button>
                     </div>
                   </div>
                 )}
@@ -2515,15 +2731,241 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </div>
                 )}
 
-                {selectedBlock.type === 'equation' && selectedBlock.equation && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('equation')}
-                    className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
-                  >
-                    Éditer la formule (LaTeX)
-                  </button>
-                )}
+                {selectedBlock.type === 'equation' && selectedBlock.equation && (() => {
+                  const eq = selectedBlock.equation!;
+                  const curFrame = eq.frameStyle ?? doc.equationStyle?.frameStyle ?? 'none';
+                  const curColor = eq.color ?? doc.equationStyle?.color ?? '#0F172A';
+                  const curBg = eq.bgColor ?? doc.equationStyle?.bgColor ?? '';
+                  const curBorder = eq.borderColor ?? doc.equationStyle?.borderColor ?? '#94A3B8';
+                  const curSize = eq.fontSizePt ?? doc.equationStyle?.fontSizePt ?? 11;
+                  const curAlign = eq.align ?? doc.equationStyle?.align ?? 'center';
+                  return (
+                    <div className="space-y-2 p-2.5 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                      <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">Équation &amp; Mise en forme</div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveModal('equation')}
+                        className="w-full py-2 rounded-lg bs-edit-primary font-semibold"
+                      >
+                        Éditer la formule (LaTeX)
+                      </button>
+
+                      <label className="block">
+                        <span className="text-[10.5px] text-[var(--bs-muted)]">Cadre de l’équation</span>
+                        <select
+                          aria-label="Cadre de l’équation"
+                          value={curFrame}
+                          onChange={(e) =>
+                            updateBlock(
+                              selectedBlock.id,
+                              { equation: { ...eq, frameStyle: e.target.value as EquationFrameStyle } },
+                              'Cadre équation'
+                            )
+                          }
+                          className="w-full mt-0.5 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-xs"
+                        >
+                          <option value="none">Sans cadre (écriture normale)</option>
+                          <option value="subtle">Cadre subtil</option>
+                          <option value="bordered">Encadré fin</option>
+                          <option value="tinted">Encadré teinté</option>
+                          <option value="accent-left">Barre gauche</option>
+                          <option value="double">Double filet</option>
+                        </select>
+                      </label>
+
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                          <span>Formule</span>
+                          <input
+                            type="color"
+                            aria-label="Couleur de la formule"
+                            value={curColor}
+                            onChange={(e) =>
+                              updateBlock(selectedBlock.id, { equation: { ...eq, color: e.target.value } }, 'Couleur formule')
+                            }
+                            className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                          <span>Taille (pt)</span>
+                          <input
+                            type="number"
+                            min={8}
+                            max={28}
+                            value={curSize}
+                            onChange={(e) =>
+                              updateBlock(
+                                selectedBlock.id,
+                                { equation: { ...eq, fontSizePt: Math.max(8, Number(e.target.value) || 11) } },
+                                'Taille formule'
+                              )
+                            }
+                            className="w-10 text-right bg-transparent outline-none font-semibold"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px]">
+                        <span>Fond / calque</span>
+                        <div className="flex items-center gap-1.5">
+                          {curBg && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateBlock(
+                                  selectedBlock.id,
+                                  { equation: { ...eq, bgColor: undefined } },
+                                  'Retirer fond équation'
+                                )
+                              }
+                              className="px-1.5 py-0.5 rounded border border-[var(--bs-border)] text-[10px] font-semibold text-rose-600"
+                            >
+                              Retirer
+                            </button>
+                          )}
+                          <input
+                            type="color"
+                            aria-label="Fond de l’équation"
+                            value={curBg || '#EFF6FF'}
+                            onChange={(e) =>
+                              updateBlock(selectedBlock.id, { equation: { ...eq, bgColor: e.target.value } }, 'Fond équation')
+                            }
+                            className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                        </div>
+                      </div>
+
+                      {curFrame !== 'none' && (
+                        <div className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] text-[11px]">
+                          <span>Couleur bordure</span>
+                          <input
+                            type="color"
+                            aria-label="Couleur bordure équation"
+                            value={curBorder}
+                            onChange={(e) =>
+                              updateBlock(selectedBlock.id, { equation: { ...eq, borderColor: e.target.value } }, 'Bordure équation')
+                            }
+                            className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-3 gap-1">
+                        {(['left', 'center', 'right'] as const).map((al) => (
+                          <button
+                            key={al}
+                            type="button"
+                            onClick={() => updateBlock(selectedBlock.id, { equation: { ...eq, align: al } }, 'Alignement équation')}
+                            className={`py-1 rounded border text-[10.5px] font-semibold flex items-center justify-center gap-1 transition-colors ${
+                              curAlign === al
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-[var(--bs-border)] bg-[var(--bs-surface)]'
+                            }`}
+                          >
+                            {al === 'left' ? <AlignLeft className="w-3 h-3" /> : al === 'right' ? <AlignRight className="w-3 h-3" /> : <AlignCenter className="w-3 h-3" />}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1 pt-1 border-t border-[var(--bs-border)]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                equationStyle: {
+                                  ...(prev.equationStyle ?? {}),
+                                  frameStyle: curFrame,
+                                  color: curColor,
+                                  bgColor: curBg || undefined,
+                                  borderColor: curFrame === 'none' ? undefined : curBorder,
+                                  fontSizePt: curSize,
+                                  align: curAlign,
+                                },
+                                flow: prev.flow.map((b) =>
+                                  b.type === 'equation' && b.equation
+                                    ? {
+                                        ...b,
+                                        equation: {
+                                          ...b.equation,
+                                          frameStyle: curFrame,
+                                          color: curColor,
+                                          bgColor: curBg || undefined,
+                                          borderColor: curFrame === 'none' ? undefined : curBorder,
+                                          fontSizePt: curSize,
+                                          align: curAlign,
+                                        },
+                                      }
+                                    : b
+                                ),
+                                elements: prev.elements.map((el) =>
+                                  el.type === 'equation' && el.equationData
+                                    ? {
+                                        ...el,
+                                        fillColor: curBg || 'transparent',
+                                        strokeColor: curFrame === 'none' ? 'transparent' : curBorder,
+                                        strokeWidthPt: curFrame === 'none' ? 0 : 1,
+                                        equationData: {
+                                          ...el.equationData,
+                                          frameStyle: curFrame,
+                                          color: curColor,
+                                          fontSizePt: curSize,
+                                          align: curAlign,
+                                        },
+                                      }
+                                    : el
+                                ),
+                              }),
+                              'Appliquer à toutes les équations'
+                            );
+                            showToast('Réglages appliqués à toutes les équations en 1 clic');
+                          }}
+                          className="w-full py-1.5 px-2 rounded-[6px] bs-edit-btn text-[10.5px] font-semibold text-blue-600 dark:text-blue-400 hover:border-blue-500 transition-colors"
+                        >
+                          Appliquer à toutes les équations (1 clic)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                equationStyle: {
+                                  ...(prev.equationStyle ?? {}),
+                                  frameStyle: 'none',
+                                  bgColor: undefined,
+                                  borderColor: undefined,
+                                },
+                                flow: prev.flow.map((b) =>
+                                  b.type === 'equation' && b.equation
+                                    ? { ...b, equation: { ...b.equation, frameStyle: 'none', bgColor: undefined, borderColor: undefined } }
+                                    : b
+                                ),
+                                elements: prev.elements.map((el) =>
+                                  el.type === 'equation' && el.equationData
+                                    ? {
+                                        ...el,
+                                        fillColor: 'transparent',
+                                        strokeColor: 'transparent',
+                                        strokeWidthPt: 0,
+                                        equationData: { ...el.equationData, frameStyle: 'none' },
+                                      }
+                                    : el
+                                ),
+                              }),
+                              'Retirer tous les cadres équations'
+                            );
+                            showToast('Toutes les équations en écriture normale sans cadre');
+                          }}
+                          className="w-full py-1 px-2 rounded-[6px] bs-edit-btn text-[10.5px] font-medium"
+                        >
+                          Retirer tous les cadres (normal)
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 </>
                 </InspectorAccordion>
                 )}
@@ -2555,6 +2997,98 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   </select>
                 </label>
 
+                {!['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index', 'equation'].includes(
+                  selectedBlock.type
+                ) && (
+                  <div className="space-y-1.5 p-2 rounded-[7px] border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                    <div className="font-bold text-[10.5px] uppercase text-[var(--bs-muted)]">Couleurs &amp; Calque de fond</div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span>Texte</span>
+                        <input
+                          type="color"
+                          aria-label="Couleur texte du bloc"
+                          value={fmt.color || doc.styles[selectedBlock.styleId]?.color || '#1E293B'}
+                          onChange={(e) => updateRunFormattingForBlock(selectedBlock.id, { color: e.target.value })}
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                      <div className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)]">
+                        <span>Fond</span>
+                        <div className="flex items-center gap-1">
+                          {selectedBlock.paragraphBg && (
+                            <button
+                              type="button"
+                              onClick={() => updateBlock(selectedBlock.id, { paragraphBg: undefined }, 'Retirer fond bloc')}
+                              className="text-[10px] font-semibold text-rose-600"
+                              title="Enlever le fond"
+                            >
+                              ✕
+                            </button>
+                          )}
+                          <input
+                            type="color"
+                            aria-label="Fond du paragraphe"
+                            value={selectedBlock.paragraphBg || '#F8FAFC'}
+                            onChange={(e) => updateBlock(selectedBlock.id, { paragraphBg: e.target.value }, 'Fond bloc')}
+                            className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetStyle = selectedBlock.styleId;
+                          const targetType = selectedBlock.type;
+                          const colorToApply = fmt.color;
+                          const bgToApply = selectedBlock.paragraphBg;
+                          mutateDoc(
+                            (prev) => ({
+                              ...prev,
+                              flow: prev.flow.map((b) =>
+                                b.type === targetType && b.styleId === targetStyle
+                                  ? {
+                                      ...b,
+                                      paragraphBg: bgToApply,
+                                      runs: colorToApply ? b.runs.map((r) => ({ ...r, color: colorToApply })) : b.runs,
+                                    }
+                                  : b
+                              ),
+                            }),
+                            'Appliquer aux blocs identiques'
+                          );
+                          showToast('Couleurs appliquées aux blocs identiques');
+                        }}
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[10px] font-semibold text-blue-600"
+                      >
+                        Appliquer partout (1 clic)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          mutateDoc(
+                            (prev) => ({
+                              ...prev,
+                              flow: prev.flow.map((b) => ({
+                                ...b,
+                                paragraphBg: undefined,
+                                runs: b.runs.map((r) => ({ ...r, bgColor: undefined })),
+                              })),
+                            }),
+                            'Enlever fonds de texte du livre'
+                          );
+                          showToast('Tous les fonds de paragraphes retirés');
+                        }}
+                        className="py-1 px-1.5 rounded border border-[var(--bs-border)] bg-[var(--bs-surface)] hover:border-blue-500 text-[10px] font-medium"
+                      >
+                        Enlever tous les fonds
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {showAll && !['page-break', 'column-break', 'section-break', 'toc', 'bibliography', 'glossary', 'index'].includes(
                   selectedBlock.type
                 ) && (
@@ -2566,7 +3100,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       <button
                         type="button"
                         onClick={() => setShowInlineFontBrowser((v) => !v)}
-                        className="text-[10.5px] font-semibold text-blue-600 hover:underline"
+                        className="text-[10.5px] font-semibold text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
                       >
                         {showInlineFontBrowser ? 'Réduire' : 'Parcourir & prévisualiser'}
                       </button>
@@ -2959,6 +3493,220 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                   />
                   Masquer en-tête &amp; pied sur cette page
                 </label>
+
+                {/* Style global des équations & suppression rapide des calques */}
+                <div className="pt-2 mt-1 border-t border-[var(--bs-border)] space-y-2">
+                  <div className="font-bold text-[10.5px] uppercase text-[var(--bs-muted)]">
+                    Équations du livre (1 clic ou au choix)
+                  </div>
+                  <select
+                    aria-label="Style global des équations"
+                    value={doc.equationStyle?.frameStyle ?? 'none'}
+                    onChange={(e) => {
+                      const nextFrame = e.target.value as EquationFrameStyle;
+                      mutateDoc(
+                        (prev) => ({
+                          ...prev,
+                          equationStyle: { ...(prev.equationStyle ?? {}), frameStyle: nextFrame },
+                        }),
+                        'Style équations du document'
+                      );
+                    }}
+                    className="w-full px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-xs"
+                  >
+                    <option value="none">Sans cadre (écriture normale)</option>
+                    <option value="subtle">Cadre subtil</option>
+                    <option value="bordered">Encadré fin</option>
+                    <option value="tinted">Encadré teinté</option>
+                    <option value="accent-left">Barre gauche</option>
+                    <option value="double">Double filet</option>
+                  </select>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                      <span>Formules</span>
+                      <input
+                        type="color"
+                        aria-label="Couleur globale des formules"
+                        value={doc.equationStyle?.color || '#0F172A'}
+                        onChange={(e) => {
+                          const c = e.target.value;
+                          mutateDoc(
+                            (prev) => ({
+                              ...prev,
+                              equationStyle: { ...(prev.equationStyle ?? {}), color: c },
+                            }),
+                            'Couleur globale équations'
+                          );
+                        }}
+                        className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                      />
+                    </label>
+                    <div className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)]">
+                      <span>Calque</span>
+                      <div className="flex items-center gap-1">
+                        {doc.equationStyle?.bgColor && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              mutateDoc(
+                                (prev) => ({
+                                  ...prev,
+                                  equationStyle: { ...(prev.equationStyle ?? {}), bgColor: undefined },
+                                }),
+                                'Retirer fond global équations'
+                              )
+                            }
+                            className="text-[9.5px] font-semibold text-rose-600"
+                          >
+                            ×
+                          </button>
+                        )}
+                        <input
+                          type="color"
+                          aria-label="Fond global des équations"
+                          value={doc.equationStyle?.bgColor || '#EFF6FF'}
+                          onChange={(e) => {
+                            const bg = e.target.value;
+                            mutateDoc(
+                              (prev) => ({
+                                ...prev,
+                                equationStyle: { ...(prev.equationStyle ?? {}), bgColor: bg },
+                              }),
+                              'Fond global équations'
+                            );
+                          }}
+                          className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  {(doc.equationStyle?.frameStyle ?? 'none') !== 'none' && (
+                    <label className="flex items-center justify-between px-2 py-1 rounded border border-[var(--bs-border)] bg-[var(--bs-surface-alt)] text-[11px]">
+                      <span>Couleur bordure globale</span>
+                      <input
+                        type="color"
+                        aria-label="Couleur bordure globale des équations"
+                        value={doc.equationStyle?.borderColor || '#94A3B8'}
+                        onChange={(e) => {
+                          const bc = e.target.value;
+                          mutateDoc(
+                            (prev) => ({
+                              ...prev,
+                              equationStyle: { ...(prev.equationStyle ?? {}), borderColor: bc },
+                            }),
+                            'Bordure globale équations'
+                          );
+                        }}
+                        className="w-6 h-5 border-0 bg-transparent cursor-pointer"
+                      />
+                    </label>
+                  )}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const gs = doc.equationStyle ?? { frameStyle: 'none' as const };
+                        const fs = gs.frameStyle ?? 'none';
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            flow: prev.flow.map((b) =>
+                              b.type === 'equation' && b.equation
+                                ? {
+                                    ...b,
+                                    equation: {
+                                      ...b.equation,
+                                      frameStyle: fs,
+                                      color: gs.color ?? b.equation.color,
+                                      bgColor: gs.bgColor,
+                                      borderColor: fs === 'none' ? undefined : gs.borderColor,
+                                      fontSizePt: gs.fontSizePt ?? b.equation.fontSizePt,
+                                      align: gs.align ?? b.equation.align,
+                                    },
+                                  }
+                                : b
+                            ),
+                            elements: prev.elements.map((el) =>
+                              el.type === 'equation' && el.equationData
+                                ? {
+                                    ...el,
+                                    fillColor: gs.bgColor ?? 'transparent',
+                                    strokeColor: fs === 'none' ? 'transparent' : gs.borderColor ?? '#CBD5E1',
+                                    strokeWidthPt: fs === 'none' ? 0 : 1,
+                                    equationData: {
+                                      ...el.equationData,
+                                      frameStyle: fs,
+                                      color: gs.color ?? el.equationData.color,
+                                      fontSizePt: gs.fontSizePt ?? el.equationData.fontSizePt,
+                                      align: gs.align ?? el.equationData.align,
+                                    },
+                                  }
+                                : el
+                            ),
+                          }),
+                          'Appliquer à toutes les équations en 1 clic'
+                        );
+                        showToast('Toutes les équations mises à jour en 1 clic');
+                      }}
+                      className="px-2 py-1 rounded border border-[var(--bs-border)] bs-edit-btn text-[10.5px] font-semibold text-blue-600 dark:text-blue-400"
+                    >
+                      Tout appliquer (1 clic)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            equationStyle: { frameStyle: 'none', bgColor: undefined, borderColor: undefined },
+                            flow: prev.flow.map((b) =>
+                              b.type === 'equation' && b.equation
+                                ? { ...b, equation: { ...b.equation, frameStyle: 'none', bgColor: undefined, borderColor: undefined } }
+                                : b
+                            ),
+                            elements: prev.elements.map((el) =>
+                              el.type === 'equation' && el.equationData
+                                ? { ...el, fillColor: 'transparent', strokeColor: 'transparent', strokeWidthPt: 0, equationData: { ...el.equationData, frameStyle: 'none' } }
+                                : el
+                            ),
+                          }),
+                          'Équations sans cadre partout'
+                        );
+                        showToast('Tous les cadres et calques d’équations retirés');
+                      }}
+                      className="px-2 py-1 rounded border border-[var(--bs-border)] bs-edit-btn text-[10.5px] font-semibold"
+                    >
+                      Retirer cadres
+                    </button>
+                  </div>
+
+                  {(pageLayers.length > 0 || Boolean(activeSection.pageDesign) || Boolean(activePage?.meta?.pageDesignOverride)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pageIdx = activePageIndex;
+                        mutateDoc(
+                          (prev) => ({
+                            ...prev,
+                            elements: prev.elements.filter((el) => el.pageIndex !== pageIdx),
+                            sections: prev.sections.map((s) =>
+                              s.id === activeSection.id ? { ...s, pageDesign: undefined } : s
+                            ),
+                            pageMetas: prev.pageMetas.map((m, idx) =>
+                              idx === pageIdx ? { ...m, pageDesignOverride: undefined } : m
+                            ),
+                          }),
+                          'Enlever calques et habillage de la page'
+                        );
+                        setSelectedElementIds([]);
+                        showToast('Calques et habillage de cette page retirés');
+                      }}
+                      className="w-full py-1.5 px-2 rounded border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-[10.5px] font-semibold hover:bg-rose-100 transition-colors"
+                    >
+                      Enlever les calques de cette page
+                    </button>
+                  )}
+                </div>
                 </>
                 </InspectorAccordion>
                 )}
@@ -3227,7 +3975,7 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                           'Réinitialiser palette'
                         )
                       }
-                      className="text-[10px] text-blue-600 hover:underline font-medium"
+                      className="text-[10px] text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 transition-colors font-medium"
                     >
                       Thème
                     </button>
@@ -3435,9 +4183,74 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
         {/* 3. ONGLET CALQUES */}
         {rightTab === 'layers' && (
           <div className="space-y-2">
-            <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
-              Calques de la page {activePage?.pageNumber} ({pageLayers.length})
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-bold text-[11px] uppercase text-[var(--bs-muted)]">
+                Calques de la page {activePage?.pageNumber} ({pageLayers.length})
+              </div>
             </div>
+
+            {(pageLayers.length > 0 || doc.elements.length > 0 || Boolean(activeSection.pageDesign) || Boolean(activePage?.meta?.pageDesignOverride)) && (
+              <div className="grid grid-cols-1 gap-1 pb-1 border-b border-[var(--bs-border)]">
+                {pageLayers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pageIdx = activePageIndex;
+                      mutateDoc(
+                        (prev) => ({
+                          ...prev,
+                          elements: prev.elements.filter((el) => el.pageIndex !== pageIdx),
+                        }),
+                        'Enlever les calques de la page'
+                      );
+                      setSelectedElementIds([]);
+                      showToast('Tous les calques de cette page ont été retirés');
+                    }}
+                    className="w-full py-1.5 px-2 rounded border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-[10.5px] font-semibold hover:bg-rose-100 transition-colors"
+                  >
+                    Enlever les calques de cette page ({pageLayers.length})
+                  </button>
+                )}
+                {doc.elements.length > pageLayers.length && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      mutateDoc((prev) => ({ ...prev, elements: [] }), 'Enlever tous les calques du livre');
+                      setSelectedElementIds([]);
+                      showToast('Tous les calques du livre ont été retirés');
+                    }}
+                    className="w-full py-1 px-2 rounded border border-[var(--bs-border)] bs-edit-btn text-[10.5px] font-medium"
+                  >
+                    Enlever tous les calques du livre ({doc.elements.length})
+                  </button>
+                )}
+                {(Boolean(activeSection.pageDesign) || Boolean(activePage?.meta?.pageDesignOverride)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pageIdx = activePageIndex;
+                      mutateDoc(
+                        (prev) => ({
+                          ...prev,
+                          sections: prev.sections.map((s) =>
+                            s.id === activeSection.id ? { ...s, pageDesign: undefined } : s
+                          ),
+                          pageMetas: prev.pageMetas.map((m, idx) =>
+                            idx === pageIdx ? { ...m, pageDesignOverride: undefined } : m
+                          ),
+                        }),
+                        'Retirer habillage décoratif'
+                      );
+                      showToast('Habillage décoratif de la page retiré');
+                    }}
+                    className="w-full py-1 px-2 rounded border border-[var(--bs-border)] bs-edit-btn text-[10.5px] font-medium"
+                  >
+                    Retirer l’habillage décoratif de page
+                  </button>
+                )}
+              </div>
+            )}
+
             {pageLayers.length === 0 ? (
               <p className="text-[var(--bs-muted)]">
                 Aucun objet libre sur cette page. Ajoutez une forme, une image, un graphique ou une zone de texte libre.
@@ -3462,10 +4275,10 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                         openerEl: e.currentTarget,
                       });
                     }}
-                    className={`p-2 rounded-lg border flex items-center justify-between gap-1 cursor-pointer ${
+                    className={`p-2 rounded-lg border flex items-center justify-between gap-1 cursor-pointer transition-colors ${
                       isSel
                         ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/30'
-                        : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)]'
+                        : 'border-[var(--bs-border)] bg-[var(--bs-surface-alt)] hover:border-blue-400'
                     }`}
                   >
                     {renamingLayerId === el.id ? (
@@ -3491,28 +4304,44 @@ export const RightInspector: React.FC<{ widthPx?: number; onCollapse?: () => voi
                       <button
                         onClick={() => reorderElementZ(el.id, 'forward')}
                         title="Avancer"
-                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                       >
                         <ArrowUp className="w-3 h-3" />
                       </button>
                       <button
                         onClick={() => reorderElementZ(el.id, 'backward')}
                         title="Reculer"
-                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                       >
                         <ArrowDown className="w-3 h-3" />
                       </button>
                       <button
                         onClick={() => updateCanvasElement(el.id, { visible: !el.visible }, 'Visibilité calque')}
-                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                        title={el.visible ? 'Masquer ce calque' : 'Afficher ce calque'}
+                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                       >
                         {el.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
                       </button>
                       <button
                         onClick={() => updateCanvasElement(el.id, { locked: !el.locked }, 'Verrouillage calque')}
-                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                        title={el.locked ? 'Déverrouiller' : 'Verrouiller'}
+                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                       >
                         {el.locked ? <Lock className="w-3 h-3 text-amber-500" /> : <Unlock className="w-3 h-3" />}
+                      </button>
+                      <button
+                        onClick={() => {
+                          mutateDoc(
+                            (prev) => ({ ...prev, elements: prev.elements.filter((item) => item.id !== el.id) }),
+                            'Enlever ce calque'
+                          );
+                          setSelectedElementIds([]);
+                        }}
+                        title="Enlever ce calque"
+                        aria-label={`Enlever ${el.layerName}`}
+                        className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
                   </div>

@@ -2511,8 +2511,22 @@ export const EquationRenderer: React.FC<{
   fontSizePt?: number;
   bgColor?: string;
   borderCss?: string;
+  borderColor?: string;
   borderRadiusPx?: number;
-}> = ({ latex, numberLabel, color = '#0F172A', fontSizePt = 11, bgColor, borderCss, borderRadiusPx }) => {
+  frameStyle?: import('../../core/model/types').EquationFrameStyle;
+  align?: 'left' | 'center' | 'right';
+}> = ({
+  latex,
+  numberLabel,
+  color = '#0F172A',
+  fontSizePt = 11,
+  bgColor,
+  borderCss,
+  borderColor,
+  borderRadiusPx,
+  frameStyle = 'none',
+  align = 'center',
+}) => {
   const html = useMemo(() => {
     try {
       return katex.renderToString(latex || 'x = 0', {
@@ -2524,22 +2538,64 @@ export const EquationRenderer: React.FC<{
     }
   }, [latex]);
 
+  const effectiveFrame = frameStyle ?? 'none';
+  const resolvedBg = (() => {
+    if (bgColor && bgColor !== 'transparent') return bgColor;
+    if (effectiveFrame === 'subtle') return 'rgba(248, 250, 252, 0.78)';
+    if (effectiveFrame === 'tinted') return 'rgba(239, 246, 255, 0.76)';
+    if (effectiveFrame === 'accent-left') return 'rgba(248, 250, 252, 0.65)';
+    return 'transparent';
+  })();
+
+  const resolvedBorderColor = borderColor || (effectiveFrame === 'tinted' ? '#BFDBFE' : effectiveFrame === 'accent-left' ? '#2563EB' : effectiveFrame === 'double' ? '#94A3B8' : '#CBD5E1');
+
+  const resolvedBorders: React.CSSProperties = (() => {
+    if (borderCss && borderCss !== 'none') {
+      return { border: borderCss };
+    }
+    if (effectiveFrame === 'none') {
+      return { border: 'none' };
+    }
+    if (effectiveFrame === 'subtle' || effectiveFrame === 'bordered' || effectiveFrame === 'tinted') {
+      return { border: `1px solid ${resolvedBorderColor}` };
+    }
+    if (effectiveFrame === 'accent-left') {
+      return { border: 'none', borderLeft: `3px solid ${resolvedBorderColor}` };
+    }
+    if (effectiveFrame === 'double') {
+      return { border: `3px double ${resolvedBorderColor}` };
+    }
+    return { border: 'none' };
+  })();
+
+  const textAlignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+
   return (
     <div
+      data-eq-frame={effectiveFrame}
       style={{
         color,
         fontSize: `${fontSizePt}pt`,
-        backgroundColor: bgColor ?? 'rgba(248, 250, 252, 0.7)',
-        border: borderCss ?? '1px solid #E2E8F0',
-        borderRadius: borderRadiusPx !== undefined ? `${borderRadiusPx}px` : '4px',
+        backgroundColor: resolvedBg,
+        ...resolvedBorders,
+        borderRadius:
+          effectiveFrame === 'accent-left'
+            ? '0 6px 6px 0'
+            : borderRadiusPx !== undefined
+              ? `${borderRadiusPx}px`
+              : effectiveFrame === 'none'
+                ? '4px'
+                : '6px',
+        padding: effectiveFrame === 'none' && (!bgColor || bgColor === 'transparent') ? '3px 2px' : '6px 12px',
+        transition: 'background-color 180ms ease, border-color 180ms ease, color 180ms ease',
       }}
-      className="w-full h-full flex items-center justify-between px-3 py-1.5 box-border"
+      className="w-full min-h-full flex items-center justify-between box-border max-w-full overflow-visible"
     >
-      <div className="flex-1 text-center overflow-hidden">
+      <div className={`flex-1 min-w-0 ${textAlignClass} [&_.katex-display]:!my-0 [&_.katex-display]:max-w-full [&_.katex-display>.katex]:whitespace-normal [&_.katex-display>.katex]:leading-[1.75]`}>
         {html ? (
           <div dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
-          <code className="font-mono text-sm">{latex}</code>
+          <code className="font-mono text-sm break-words">{latex}</code>
         )}
       </div>
       {numberLabel && <span className="text-xs text-slate-500 ml-2 shrink-0">({numberLabel})</span>}

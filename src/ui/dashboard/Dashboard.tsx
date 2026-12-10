@@ -754,7 +754,7 @@ export const Dashboard: React.FC = () => {
                     setInitialCategory('all');
                     setShowNewModal(true);
                   }}
-                  className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                  className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   Explorer les 12 catégories <ArrowRight className="w-3.5 h-3.5" />
                 </button>

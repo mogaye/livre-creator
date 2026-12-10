@@ -805,6 +805,13 @@ export interface FlowBlock {
     latex: string;
     displayMode: boolean;
     numberLabel?: string;
+    frameStyle?: EquationFrameStyle;
+    color?: string;
+    bgColor?: string;
+    borderColor?: string;
+    fontSizePt?: number;
+    align?: 'left' | 'center' | 'right';
+    borderRadiusPx?: number;
   };
   image?: {
     src: string;
@@ -934,6 +941,11 @@ export interface CanvasElement {
     latex: string;
     fontSizePt: number;
     color: string;
+    frameStyle?: EquationFrameStyle;
+    bgColor?: string;
+    borderColor?: string;
+    align?: 'left' | 'center' | 'right';
+    borderRadiusPx?: number;
   };
   barcodeData?: {
     isbn: string;
@@ -1176,6 +1188,17 @@ export interface MasterPageTemplate {
   elements: CanvasElement[];
 }
 
+export type EquationFrameStyle = 'none' | 'subtle' | 'bordered' | 'tinted' | 'accent-left' | 'double';
+
+export interface EquationStyleConfig {
+  frameStyle?: EquationFrameStyle;
+  color?: string;
+  bgColor?: string;
+  borderColor?: string;
+  fontSizePt?: number;
+  align?: 'left' | 'center' | 'right';
+}
+
 export interface BookDocument {
   id: string;
   version: number;
@@ -1193,6 +1216,7 @@ export interface BookDocument {
   updatedAt: string;
   themeId: string;
   bookPalette?: BookPalette;
+  equationStyle?: EquationStyleConfig;
   masterPages?: MasterPageTemplate[];
   footnotePlacement?: 'bottom' | 'margin';
   styles: Record<string, StyleDefinition>;

@@ -624,7 +624,7 @@ export const PasteBookModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                         style={{ color: lvl === 1 ? theme.palette.primary : undefined }}
                         className={
                           lvl === 1
-                            ? 'text-base font-bold pt-2 border-b border-slate-200 pb-1'
+                            ? 'text-base font-bold pt-2'
                             : lvl === 2
                             ? 'text-sm font-bold pt-1.5 text-slate-900 dark:text-white'
                             : 'text-[13px] font-semibold pt-1 text-slate-700 dark:text-slate-200'

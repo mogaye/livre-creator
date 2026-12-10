@@ -219,22 +219,31 @@ export const PageViewport: React.FC = () => {
               style={{ width: mmToPx(activePage.widthMm, preferences.zoom) }}
               className="relative h-full border-x border-[var(--bs-border)] text-[8.5px] text-[var(--bs-muted)]/75 shrink-0 cursor-crosshair"
             >
-              {Array.from({ length: Math.floor(activePage.widthMm / 10) + 1 }, (_, cm) =>
-                cm % rulerStepCm === 0 ? (
+              {Array.from({ length: Math.floor(activePage.widthMm / 5) + 1 }, (_, halfCm) => {
+                const mm = halfCm * 5;
+                const isMajor = halfCm % (rulerStepCm * 2) === 0;
+                const cm = halfCm / 2;
+                if (!isMajor && halfCm % 2 !== 0 && preferences.zoom < 0.75) return null;
+                return (
                   <div
-                    key={cm}
-                    style={{ left: mmToPx(cm * 10, preferences.zoom) }}
-                    className="absolute bottom-0 h-2 border-l border-slate-300 dark:border-slate-600 pl-0.5 leading-none pointer-events-none"
+                    key={mm}
+                    style={{ left: mmToPx(mm, preferences.zoom) }}
+                    className={`absolute bottom-0 ${isMajor ? 'h-3.5' : 'h-2'} flex items-end bs-ruler-tick-hit`}
                   >
-                    {formatRulerTick(cm)}
+                    <span className={`block w-px ${isMajor ? 'h-3' : 'h-1.5'} bs-ruler-tick`} />
+                    {isMajor && (
+                      <span className="pl-0.5 leading-none pointer-events-none select-none bs-ruler-tick-label">
+                        {formatRulerTick(cm)}
+                      </span>
+                    )}
                   </div>
-                ) : null
-              )}
+                );
+              })}
               {guidesX.map((gx, i) => (
                 <div
                   key={`rx-${i}`}
                   style={{ left: mmToPx(gx, preferences.zoom) }}
-                  className="absolute top-0 bottom-0 w-0.5 bg-cyan-500 pointer-events-none"
+                  className="absolute top-0 bottom-0 w-0.5 bg-cyan-500 hover:bg-blue-600 transition-colors"
                 />
               ))}
             </div>
@@ -281,22 +290,31 @@ export const PageViewport: React.FC = () => {
               }}
               className="absolute left-0 right-0 border-y border-[var(--bs-border)] text-[8px] text-[var(--bs-muted)]/75 cursor-crosshair"
             >
-              {Array.from({ length: Math.floor(activePage.heightMm / 10) + 1 }, (_, cm) =>
-                cm % rulerStepCm === 0 ? (
+              {Array.from({ length: Math.floor(activePage.heightMm / 5) + 1 }, (_, halfCm) => {
+                const mm = halfCm * 5;
+                const isMajor = halfCm % (rulerStepCm * 2) === 0;
+                const cm = halfCm / 2;
+                if (!isMajor && halfCm % 2 !== 0 && preferences.zoom < 0.75) return null;
+                return (
                   <div
-                    key={cm}
-                    style={{ top: mmToPx(cm * 10, preferences.zoom) }}
-                    className="absolute right-0 w-3 border-t border-slate-300 dark:border-slate-600 pt-0.5 text-right pr-0.5 leading-none pointer-events-none"
+                    key={mm}
+                    style={{ top: mmToPx(mm, preferences.zoom) }}
+                    className={`absolute right-0 ${isMajor ? 'w-4' : 'w-2.5'} flex flex-col items-end bs-ruler-tick-hit bs-ruler-tick-hit-y`}
                   >
-                    {formatRulerTick(cm)}
+                    <span className={`block h-px ${isMajor ? 'w-4' : 'w-2'} bs-ruler-tick`} />
+                    {isMajor && (
+                      <span className="pt-0.5 text-right pr-0.5 leading-none pointer-events-none select-none bs-ruler-tick-label">
+                        {formatRulerTick(cm)}
+                      </span>
+                    )}
                   </div>
-                ) : null
-              )}
+                );
+              })}
               {guidesY.map((gy, i) => (
                 <div
                   key={`ry-${i}`}
                   style={{ top: mmToPx(gy, preferences.zoom) }}
-                  className="absolute left-0 right-0 h-0.5 bg-cyan-500 pointer-events-none"
+                  className="absolute left-0 right-0 h-0.5 bg-cyan-500 hover:bg-blue-600 transition-colors"
                 />
               ))}
             </div>

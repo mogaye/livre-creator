@@ -4,6 +4,7 @@ import type {
   CanvasElement,
   Chapter,
   DrawingPoint,
+  EquationStyleConfig,
   FlowBlock,
   StyleDefinition,
   TextRun,
@@ -206,6 +207,73 @@ export const PageSurface: React.FC<{
       ),
     [doc.flow, layout.blockPageMap, page.pageIndex]
   );
+
+  // Garde-fou DOM anti-chevauchement par colonne (garantit que deux blocs ou équations ne se croisent jamais verticalement)
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    const minGapPx = Math.max(4, Math.round(6 * zoom));
+
+    const adjustColumnOverlaps = () => {
+      const nodes = Array.from(sheet.querySelectorAll<HTMLElement>('[data-flow-slice-col]'));
+      if (nodes.length <= 1) return;
+      const byCol = new Map<string, HTMLElement[]>();
+      for (const n of nodes) {
+        const col = n.getAttribute('data-flow-slice-col') ?? '0';
+        const list = byCol.get(col) ?? [];
+        list.push(n);
+        byCol.set(col, list);
+      }
+      for (const colNodes of byCol.values()) {
+        colNodes.sort(
+          (a, b) =>
+            Number.parseFloat(a.getAttribute('data-base-top-px') ?? '0') -
+            Number.parseFloat(b.getAttribute('data-base-top-px') ?? '0')
+        );
+        let prevBottom = -Infinity;
+        for (const node of colNodes) {
+          const baseTop = Number.parseFloat(node.getAttribute('data-base-top-px') ?? '0');
+          const safeBase = Number.isFinite(baseTop) ? baseTop : 0;
+          const nextTop = prevBottom === -Infinity ? safeBase : Math.max(safeBase, prevBottom + minGapPx);
+          node.style.top = `${nextTop}px`;
+          const nodeRect = node.getBoundingClientRect();
+          let measuredHeight = Math.max(
+            node.offsetHeight,
+            node.scrollHeight,
+            Number.parseFloat(node.style.minHeight || '0') || 0
+          );
+          if (nodeRect.height > 0 || nodeRect.width > 0) {
+            measuredHeight = Math.max(measuredHeight, nodeRect.height);
+            const mathDescendants = node.querySelectorAll<HTMLElement>('.katex, .bs-math-atom, [data-eq-frame]');
+            for (const kid of mathDescendants) {
+              const kr = kid.getBoundingClientRect();
+              if (kr.height > 0) {
+                measuredHeight = Math.max(measuredHeight, kr.bottom - nodeRect.top);
+              }
+            }
+          }
+          prevBottom = nextTop + measuredHeight;
+        }
+      }
+    };
+
+    adjustColumnOverlaps();
+    const rafId = typeof requestAnimationFrame !== 'undefined' ? requestAnimationFrame(adjustColumnOverlaps) : 0;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => adjustColumnOverlaps());
+    }
+
+    let ro: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => adjustColumnOverlaps());
+      const nodes = sheet.querySelectorAll<HTMLElement>('[data-flow-slice-col]');
+      nodes.forEach((n) => ro!.observe(n));
+    }
+    return () => {
+      if (rafId && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  });
 
   const snapValue = (valMm: number, candidates: number[]): { value: number; snappedTo?: number } => {
     const thresholdMm = 2.2;
@@ -862,10 +930,20 @@ export const PageSurface: React.FC<{
             openerEl: sheetRef.current,
           });
         }}
+        data-bs-eq-frame={doc.equationStyle?.frameStyle ?? 'none'}
         style={{
           width: widthPx,
           height: heightPx,
           ...bgPatternCss,
+          ['--bs-eq-color' as string]: doc.equationStyle?.color || undefined,
+          ['--bs-eq-bg-custom' as string]: doc.equationStyle?.bgColor || undefined,
+          ['--bs-eq-border-color' as string]: doc.equationStyle?.borderColor || undefined,
+          ['--bs-eq-justify' as string]:
+            doc.equationStyle?.align === 'left'
+              ? 'flex-start'
+              : doc.equationStyle?.align === 'right'
+                ? 'flex-end'
+                : 'center',
           cursor: isDrawingMode ? 'crosshair' : activeTool === 'text' ? 'text' : 'default',
         }}
         className={`bs-page-sheet relative overflow-hidden bs-page-shadow transition-shadow select-text outline-none ${
@@ -1078,6 +1156,7 @@ export const PageSurface: React.FC<{
               isDrawingMode={isDrawingMode}
               isSelected={selectedBlockId === slice.block.id}
               styleDef={doc.styles[slice.block.styleId] ?? doc.styles.body}
+              docEquationStyle={doc.equationStyle}
               themePrimary={theme.palette.primary}
               listMarker={listMarkers[slice.block.id]}
               tocEntries={layout.tocEntries}
@@ -1570,9 +1649,9 @@ export const PageSurface: React.FC<{
               window.addEventListener('pointerup', onUp);
             }}
             title={`Repère vertical (${gx} mm) — glisser ou clic droit pour options`}
-            className="no-print group absolute top-0 bottom-0 w-1 -ml-0.5 cursor-ew-resize z-40 flex flex-col items-center"
+            className="no-print group bs-guide-wrap absolute top-0 bottom-0 w-1.5 -ml-[3px] cursor-ew-resize z-40 flex flex-col items-center"
           >
-            <div className="w-px h-full bg-cyan-500/80" />
+            <div className="w-px h-full bg-cyan-500/80 bs-guide-line" />
             <button
               type="button"
               onClick={(e) => {
@@ -1626,9 +1705,9 @@ export const PageSurface: React.FC<{
               window.addEventListener('pointerup', onUp);
             }}
             title={`Repère horizontal (${gy} mm) — glisser ou clic droit pour options`}
-            className="no-print group absolute left-0 right-0 h-1 -mt-0.5 cursor-ns-resize z-40 flex items-center"
+            className="no-print group bs-guide-wrap absolute left-0 right-0 h-1.5 -mt-[3px] cursor-ns-resize z-40 flex items-center"
           >
-            <div className="h-px w-full bg-cyan-500/80" />
+            <div className="h-px w-full bg-cyan-500/80 bs-guide-line" />
             <button
               type="button"
               onClick={(e) => {
@@ -1721,6 +1800,7 @@ const FlowSliceNode: React.FC<{
   isDrawingMode: boolean;
   isSelected: boolean;
   styleDef: StyleDefinition;
+  docEquationStyle?: EquationStyleConfig;
   themePrimary: string;
   listMarker?: string;
   tocEntries: ReturnType<typeof useBookStudio>['layout']['tocEntries'];
@@ -1749,6 +1829,7 @@ const FlowSliceNode: React.FC<{
   isDrawingMode,
   isSelected,
   styleDef,
+  docEquationStyle,
   themePrimary,
   listMarker,
   tocEntries,
@@ -1848,6 +1929,8 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'callout' && block.callout) {
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -1906,6 +1989,8 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'table' && block.table) {
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -1936,8 +2021,11 @@ const FlowSliceNode: React.FC<{
   }
 
   if (block.type === 'equation' && block.equation) {
+    const eq = block.equation;
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -1951,9 +2039,19 @@ const FlowSliceNode: React.FC<{
           width: mmToPx(slice.widthMm, zoom),
           minHeight: mmToPx(slice.heightMm, zoom),
         }}
-        className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
+        className={`absolute cursor-pointer transition-shadow ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
-        <EquationRenderer latex={block.equation.latex} numberLabel={block.equation.numberLabel} fontSizePt={11 * zoom} />
+        <EquationRenderer
+          latex={eq.latex}
+          numberLabel={eq.numberLabel}
+          fontSizePt={(eq.fontSizePt ?? docEquationStyle?.fontSizePt ?? 11) * zoom}
+          color={eq.color ?? docEquationStyle?.color ?? '#0F172A'}
+          bgColor={eq.bgColor ?? docEquationStyle?.bgColor}
+          borderColor={eq.borderColor ?? docEquationStyle?.borderColor}
+          borderRadiusPx={eq.borderRadiusPx}
+          frameStyle={eq.frameStyle ?? docEquationStyle?.frameStyle ?? 'none'}
+          align={eq.align ?? docEquationStyle?.align ?? 'center'}
+        />
       </div>
     );
   }
@@ -1976,6 +2074,8 @@ const FlowSliceNode: React.FC<{
         : 'rounded object-contain';
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -2004,6 +2104,8 @@ const FlowSliceNode: React.FC<{
     const entries = tocEntries.filter((e) => e.level <= maxLevel);
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -2047,6 +2149,8 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'bibliography') {
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -2073,6 +2177,8 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'glossary') {
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -2099,6 +2205,8 @@ const FlowSliceNode: React.FC<{
   if (block.type === 'index') {
     return (
       <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
         onClick={(e) => {
           if (!interactive) return;
           e.stopPropagation();
@@ -2289,6 +2397,8 @@ const FlowSliceNode: React.FC<{
 
   return (
     <div
+      data-flow-slice-col={slice.columnIndex}
+      data-base-top-px={mmToPx(slice.yMm, zoom)}
       onClick={(e) => {
         if (!interactive) return;
         e.stopPropagation();
@@ -2908,7 +3018,10 @@ const CanvasElementNode: React.FC<{
             latex={el.equationData.latex}
             color={el.equationData.color}
             fontSizePt={el.equationData.fontSizePt * zoom}
-            bgColor={el.fillColor ? colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF') : undefined}
+            frameStyle={el.equationData.frameStyle ?? 'none'}
+            align={el.equationData.align ?? 'center'}
+            bgColor={el.fillColor && el.fillColor !== 'transparent' ? colorWithOpacity(el.fillColor, el.fillOpacity ?? 1, '#FFFFFF') : undefined}
+            borderColor={el.strokeColor && el.strokeColor !== 'transparent' ? el.strokeColor : undefined}
             borderCss={
               el.strokeColor === 'transparent' || el.strokeWidthPt === 0
                 ? 'none'
