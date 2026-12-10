@@ -266,12 +266,25 @@ export function domToTextRuns(rootEl: HTMLElement, zoom = 1): TextRun[] {
 export function domToMathPlainText(rootEl: HTMLElement, multiline = false): string {
   const hasMath = Boolean(rootEl.querySelector('[data-bs-math]'));
   if (!hasMath) {
-    const raw = rootEl.textContent ?? '';
+    const raw = (rootEl.textContent ?? '').replace(/\u00a0/g, ' ');
     return multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
   }
   const runs = domToTextRuns(rootEl, 1);
   const raw = runs.map((r) => r.text).join('');
   return multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
+}
+
+export function shouldAutoConvertMathInDom(rootEl: HTMLElement, plainText: string): boolean {
+  if (!plainText || !containsMathExpression(plainText)) return false;
+  const caret = getCaretCharOffset(rootEl);
+  if (caret === null || caret <= 0) return false;
+  const beforeCaret = plainText.slice(0, caret);
+  if (!/[\s,;.!?)\]}$]$/.test(beforeCaret)) return false;
+  if (/[\^_]$/.test(beforeCaret)) return false;
+
+  const expectedMathCount = splitTextIntoMathSegments(plainText).filter((s) => s.type === 'math').length;
+  const existingMathCount = rootEl.querySelectorAll('[data-bs-math]').length;
+  return expectedMathCount > existingMathCount;
 }
 
 export function splitRunsAtOffset(runs: TextRun[], offset: number): { before: TextRun[]; after: TextRun[] } {

@@ -255,12 +255,59 @@ function convertTopLevelGroupedSlashToFrac(expr: string): string {
   return rebuilt.replace(/\s{2,}/g, ' ').trim();
 }
 
+function normalizeMathScriptsSegment(segment: string): string {
+  let out = segment;
+
+  // 1) Parenthèses après ^ ou _ : x^(n+1) -> x^{n+1}, U_(n+1) -> U_{n+1}, e^(-x) -> e^{-x}
+  out = out.replace(/([\^_])\(([^()]+)\)/g, '$1{$2}');
+
+  // 2) Indices de suites implicites en contexte mathématique :
+  //    Un+1 -> U_{n+1}, un-1 -> u_{n-1}, Vn+k -> V_{n+k}
+  out = out.replace(
+    /(?<![a-zA-Z\\])([UVWSuvws])n([+-](?:\d+|[ijkmpq]))(?![a-zA-Z0-9])/g,
+    '$1_{n$2}'
+  );
+  //    U_n+1 (sans espace autour de + / -) -> U_{n+1}
+  out = out.replace(
+    /(?<![a-zA-Z\\])([UVWSuvws])_n([+-](?:\d+|[ijkmpq]))(?![a-zA-Z0-9])/g,
+    '$1_{n$2}'
+  );
+  //    Un, un, Vn, Sn, Wn autonomes -> U_{n}, u_{n}, ...
+  out = out.replace(
+    /(?<![a-zA-Z\\])([UVWSuvws])n(?![a-zA-Z0-9_{])/g,
+    '$1_{n}'
+  );
+  //    U0, U1, u0, V0, S0, x0, x1, y0 -> U_{0}, U_{1}, ...
+  out = out.replace(
+    /(?<![a-zA-Z\\])([UVWSuvwsxyzXY])(\d+)(?![a-zA-Z0-9_{])/g,
+    '$1_{$2}'
+  );
+
+  // 3) Exposants/indices signés ou multi-caractères non accoladés :
+  //    10^-3 -> 10^{-3}, e^-x -> e^{-x}, 2^10 -> 2^{10}, x^2n -> x^{2n}, U_10 -> U_{10}
+  out = out.replace(
+    /([\^_])([+-][a-zA-Z0-9]+|[a-zA-Z0-9]{2,})/g,
+    '$1{$2}'
+  );
+
+  return out;
+}
+
+function normalizeMathSequencesAndScripts(expr: string): string {
+  // Préserver les blocs \text{...}, \mathrm{...}, etc. intacts
+  const parts = expr.split(/(\\(?:text|mathrm|mathsf|mathbf|textbf|textit)\{[^}]*\})/g);
+  return parts
+    .map((part, idx) => (idx % 2 === 1 ? part : normalizeMathScriptsSegment(part)))
+    .join('');
+}
+
 export function normalizeMathToLatex(raw: string, options?: { convertGroupedSlash?: boolean }): string {
   let out = raw.trim();
   if (!out) return '';
 
   out = replaceUnicodeScripts(out);
   out = replaceUnicodeRadicals(out);
+  out = normalizeMathSequencesAndScripts(out);
   for (const [re, rep] of UNICODE_SYMBOL_TO_LATEX) {
     out = out.replace(re, rep);
   }
@@ -301,6 +348,8 @@ function hasDisallowedProseWords(expr: string): boolean {
   let proseCount = 0;
   for (const w of words) {
     if (ALLOWED_MATH_WORDS.has(w) || ALLOWED_MATH_WORDS.has(w.toLowerCase())) continue;
+    // Autoriser les notations de suites (Un, Vn, Sn, Wn, un, vn, sn, wn)
+    if (/^[UVWSuvws]n$/.test(w)) continue;
     // Allow short algebraic products like "ac", "dx", "ab", "xyz", "mc" if lowercase <= 3 chars
     if (/^[a-z]{2,3}$/.test(w)) continue;
     proseCount += 1;
@@ -342,8 +391,11 @@ export function looksLikeStandaloneMathEquation(text: string): boolean {
     return false;
   }
 
-  // Reject lines starting with French prose sentence starters (e.g., "Si a ≠ 0, ...", "Pour tout x ...")
-  if (/^(?:Si|Soit|Soient|On|Or|Car|Donc|Alors|Quand|Lorsque|Pour|Avec|Sans|Dans|Voici|Voilà|Calculer|Résoudre|Montrer|Démontrer)\b\s+/i.test(inner)) {
+  // Reject lines starting with French prose sentence starters (e.g., "Si a ≠ 0, ...", "Pour tout x ...", "Un élève ...")
+  if (/^(?:Si|Soit|Soient|On|Or|Car|Donc|Alors|Quand|Lorsque|Pour|Avec|Sans|Dans|Voici|Voilà|Calculer|Résoudre|Montrer|Démontrer|Déterminer|Exprimer|Étudier)\b\s+/i.test(inner)) {
+    return false;
+  }
+  if (/^(?:Un|Une|Des|Les|Le|La)\s+[a-zà-ÿ]{2,}/i.test(inner)) {
     return false;
   }
 
@@ -356,13 +408,17 @@ export function looksLikeStandaloneMathEquation(text: string): boolean {
   // Natural / Unicode / ASCII equation on a single line without LaTeX commands
   if (hasDisallowedProseWords(inner)) return false;
 
-  const hasStrongMathIndicator =
-    /[=±×÷≤≥≠≈≡∞√∫∑∏⇒⇔→∂∇∀∃∈∉]/.test(inner) ||
-    /[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ₀₁₂₃₄₅₆₇₈₉]/.test(inner) ||
-    /[a-zA-Z0-9)\]]\s*[\^_]\s*[\{\(]?[a-zA-Z0-9+\-]/.test(inner) ||
+  const hasRelationOrFullOp =
+    /[=≤≥≠≈≡⇒⇔→∈∉]/.test(inner) ||
+    (/[±×÷√∫∑∏]/.test(inner) && /[a-zA-Z0-9]/.test(inner)) ||
     /\([^()]+\)\s*\/\s*\([^()]+\)/.test(inner);
 
-  if (!hasStrongMathIndicator) return false;
+  const hasScriptWithMultiOp =
+    (/[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ₀₁₂₃₄₅₆₇₈₉]/.test(inner) || /[a-zA-Z0-9)\]]\s*[\^_]\s*[\{\(]?[a-zA-Z0-9+\-]/.test(inner)) &&
+    /[+\-*/=]/.test(inner) &&
+    !/^(?:[a-zA-Z0-9)\]]+[\^_](?:\{[^}]+\}|\([^()]+\)|[+-]?[a-zA-Z0-9]+)|[a-zA-Z0-9]+[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ₀₁₂₃₄₅₆₇₈₉]+)$/.test(inner);
+
+  if (!hasRelationOrFullOp && !hasScriptWithMultiOp) return false;
 
   // Avoid treating plain "1 = 1" or "A = B" prose labels if they end with sentence punctuation
   if (/[.!?:;]$/.test(inner) && !/!$/.test(inner)) return false;
@@ -400,6 +456,229 @@ function consumeBalanced(str: string, start: number, openChar: string, closeChar
     }
   }
   return str.length;
+}
+
+const UNICODE_SCRIPT_CHARS_RE = /^[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₙᵢⱼₖ]+/;
+const STOP_PROSE_WORDS = new Set(['et', 'ou', 'si', 'pour', 'avec', 'dans', 'par', 'sur', 'sous', 'donc', 'alors', 'car', 'est', 'sont', 'soit', 'tel', 'telle']);
+
+function consumeScriptSuffix(line: string, start: number): number {
+  let pos = start;
+  while (pos < line.length) {
+    if (line[pos] === '^' || line[pos] === '_') {
+      const next = pos + 1;
+      if (next >= line.length) break;
+      if (line[next] === '{') {
+        const end = consumeBalanced(line, next, '{', '}');
+        if (end > next + 1) {
+          pos = end;
+          continue;
+        }
+        break;
+      }
+      if (line[next] === '(') {
+        const end = consumeBalanced(line, next, '(', ')');
+        if (end > next + 1) {
+          pos = end;
+          continue;
+        }
+        break;
+      }
+      // U_n+1 (sans espace) -> consommer le +1 / -1 rattaché
+      if (line[pos] === '_' && line.slice(next).match(/^n[+-](?:\d+|[ijkmpq])(?![a-zA-Z0-9])/)) {
+        const seqMatch = line.slice(next).match(/^n[+-](?:\d+|[ijkmpq])/)!;
+        pos = next + seqMatch[0].length;
+        continue;
+      }
+      const simpleMatch = line.slice(next).match(/^(?:[+-][a-zA-Z0-9]+|[a-zA-Z0-9]+)/);
+      if (simpleMatch) {
+        pos = next + simpleMatch[0].length;
+        continue;
+      }
+      break;
+    }
+    const uniMatch = line.slice(pos).match(UNICODE_SCRIPT_CHARS_RE);
+    if (uniMatch) {
+      pos += uniMatch[0].length;
+      continue;
+    }
+    break;
+  }
+  return pos;
+}
+
+function matchUndelimitedInlineMathStart(line: string, cursor: number, prevText: string): number | null {
+  if (cursor > 0 && !/[\s,;:'"’([{\-–—+*=<>≤≥≠≈×÷·/]/.test(line[cursor - 1])) {
+    return null;
+  }
+
+  const rest = line.slice(cursor);
+
+  // A) Parenthèse suivie d'un exposant/indice : (a+b)^2, (x+1)^{n+1}, (x+1)²
+  if (rest.startsWith('(')) {
+    const closeParen = consumeBalanced(line, cursor, '(', ')');
+    if (closeParen > cursor + 2 && closeParen < line.length) {
+      const afterParen = consumeScriptSuffix(line, closeParen);
+      if (afterParen > closeParen) {
+        return afterParen;
+      }
+      // Parenthèse contenant une suite explicite : (Un), (un), (Vn), (Sn), (Wn), (U_n), (U0)
+      const innerParen = line.slice(cursor + 1, closeParen - 1).trim();
+      if (
+        /^(?:[UVWSuvws]n|[UVWSuvws]_[a-zA-Z0-9{}()+\-]+|[UVuv]\d+)$/.test(innerParen) &&
+        !(innerParen === 'un' && /[a-zà-ÿ]{2,}\s*$/i.test(prevText))
+      ) {
+        return closeParen;
+      }
+    }
+    return null;
+  }
+
+  // B) Terme avec ^, _ ou exposant/indice Unicode : x^2, mc^2, 10^-3, e^{-x}, x², U_n, U_{n+1}, U₀, uₙ
+  const baseMatch = rest.match(/^([a-zA-Z0-9α-ωΑ-Ω]+)/);
+  if (baseMatch) {
+    const base = baseMatch[1];
+    const afterBase = cursor + base.length;
+    if (afterBase < line.length) {
+      const nextCh = line[afterBase];
+      const isUnicodeScript = UNICODE_SCRIPT_CHARS_RE.test(line.slice(afterBase));
+      const isCaret = nextCh === '^';
+      const isUnderscore =
+        nextCh === '_' &&
+        // Éviter le snake_case prose (ex: mon_fichier) : autoriser variable 1 lettre ou lettre grecque
+        /^(?:\d*[a-zA-Zα-ωΑ-Ω])$/.test(base);
+      const isValidCaretBase =
+        isCaret &&
+        (/^(?:\d+|[a-zA-Zα-ωΑ-Ω]{1,2}|sin|cos|tan|cot|sec|csc|ln|log|exp|lim)$/.test(base) ||
+          /^\d+[a-zA-Z]$/.test(base));
+      const isValidUnicodeBase =
+        isUnicodeScript &&
+        (/^(?:\d+|[a-zA-Zα-ωΑ-Ω]{1,2}|cm|mm|dm|km|hm|dam)$/.test(base) || /^\d+[a-zA-Z]$/.test(base));
+
+      if (isValidCaretBase || isUnderscore || isValidUnicodeBase) {
+        const afterScript = consumeScriptSuffix(line, afterBase);
+        if (afterScript > afterBase) {
+          return afterScript;
+        }
+      }
+    }
+  }
+
+  // C) Notations de suites sans underscore : Un+1, un-1, U0, U1, V0, Un (en contexte mathématique)
+  const seqPlusMatch = rest.match(/^(\d*\s*[UVWSuvws]n[+-](?:\d+|[ijkmpq]))(?![a-zA-Z0-9À-ÿ])/);
+  if (seqPlusMatch) {
+    return cursor + seqPlusMatch[1].length;
+  }
+
+  const seqNumStrongMatch = rest.match(/^(\d*\s*[UVuv]\d+)(?![a-zA-Z0-9À-ÿ])/);
+  if (seqNumStrongMatch) {
+    return cursor + seqNumStrongMatch[1].length;
+  }
+
+  const seqNumContextMatch = rest.match(/^(\d*\s*[WSws]\d+)(?![a-zA-Z0-9À-ÿ])/);
+  if (seqNumContextMatch) {
+    const endPos = cursor + seqNumContextMatch[1].length;
+    const after = line.slice(endPos);
+    const hasMathCtx =
+      /^\s*(?:[=+\-*/<>≤≥≠≈→∈^]|[,;]\s*[UVWSuvws](?:n|\d+))/.test(after) ||
+      /(?:[=+\-*/<>≤≥≠≈→∈^]\s*|suite\s+|terme\s+|termes\s+|somme\s+)$/i.test(prevText);
+    if (hasMathCtx) return endPos;
+  }
+
+  const seqBareMatch = rest.match(/^(\d*\s*[UVWSuvws]n)(?![a-zA-Z0-9À-ÿ])/);
+  if (seqBareMatch) {
+    const endPos = cursor + seqBareMatch[1].length;
+    const token = seqBareMatch[1].trim();
+    const after = line.slice(endPos);
+    const hasCoeff = /^\d/.test(token);
+    const hasOpBefore = /(?:[=+\-*×·/÷<>≤≥≠≈→∈]\s*|\d\s*)$/.test(prevText);
+    const hasOpAfter = /^\s*(?:[=+\-*×·/÷<>≤≥≠≈→∈^]|[,;]\s*[UVWSuvws](?:n|\d+))/.test(after);
+    const hasSeqKeywordBefore =
+      /\b(?:suite|suites|terme|termes|limite\s+de|convergence\s+de|expression\s+de|variations?\s+de|sens\s+de\s+variation\s+de)\s+(?:de\s+|la\s+|du\s+|des\s+)?$/i.test(
+        prevText
+      );
+    const hasSeqKeywordAfter =
+      /^[A-Z]/.test(token) &&
+      /^\s+(?:est\s+une\s+suite|définie\s+par|vérifie|tend\s+vers|converge|diverge)\b/i.test(after);
+    if (hasCoeff || hasOpBefore || hasOpAfter || hasSeqKeywordBefore || hasSeqKeywordAfter) {
+      return endPos;
+    }
+  }
+
+  return null;
+}
+
+function consumeUndelimitedMathForward(line: string, startPos: number): number {
+  let pos = startPos;
+  while (pos < line.length) {
+    const rest = line.slice(pos);
+    const opMatch = rest.match(/^\s*(?:[=+\-*×·/÷<>≤≥≠≈≡→∈]|\\[a-zA-Z]+)\s*/);
+    if (!opMatch || opMatch[0].trim().length === 0) break;
+
+    const afterOpPos = pos + opMatch[0].length;
+    const afterOp = line.slice(afterOpPos);
+    if (!afterOp) break;
+
+    // Ne jamais absorber un mot de prose française après un opérateur (ex: "x^2 - pour ...")
+    const wordCheck = afterOp.match(/^([A-Za-zÀ-ÖØ-öø-ÿ]{2,})/);
+    if (wordCheck) {
+      const w = wordCheck[1];
+      const isAllowedMathToken =
+        /^[UVWSuvws]n$/.test(w) ||
+        ((ALLOWED_MATH_WORDS.has(w) || ALLOWED_MATH_WORDS.has(w.toLowerCase())) && !STOP_PROSE_WORDS.has(w.toLowerCase())) ||
+        /^[a-z]{2,3}$/.test(w);
+      if (!isAllowedMathToken) break;
+    }
+
+    // Commande LaTeX après opérateur (ex: + \frac{1}{2})
+    if (afterOp.startsWith('\\')) {
+      const nextCmd = afterOp.match(/^\\([a-zA-Z]+)/);
+      if (nextCmd && LATEX_MATH_CMD_RE.test(`\\${nextCmd[1]}`)) {
+        pos = consumeInlineMathForward(line, afterOpPos + nextCmd[0].length);
+        continue;
+      }
+    }
+
+    // Groupe parenthésé / accoladé éventuellement suivi d'un script
+    if (afterOp.startsWith('(') || afterOp.startsWith('{')) {
+      const closeChar = afterOp[0] === '(' ? ')' : '}';
+      const endGrp = consumeBalanced(line, afterOpPos, afterOp[0], closeChar);
+      if (endGrp > afterOpPos + 1) {
+        pos = consumeScriptSuffix(line, endGrp);
+        continue;
+      }
+    }
+
+    // Atome mathématique : suite (Un+1, U0, Un), terme avec exposant/indice, nombre ou variable
+    const termMatch = afterOp.match(
+      /^(?:\d*\s*[UVWSuvws]n[+-](?:\d+|[ijkmpq])(?![a-zA-Z0-9])|\d*\s*[UVWSuvws]\d+(?![a-zA-Z0-9])|\d*\s*[UVWSuvws]n(?![a-zA-Z0-9])|[+-]?(?:\d+(?:[.,]\d+)?[a-zA-Zα-ωΑ-Ω]*|[a-zA-Zα-ωΑ-Ω]{1,3}|∞))/
+    );
+    if (termMatch) {
+      let nextPos = afterOpPos + termMatch[0].length;
+      nextPos = consumeScriptSuffix(line, nextPos);
+      pos = nextPos;
+      continue;
+    }
+
+    break;
+  }
+  return pos;
+}
+
+function tryPullMathLhsFromSegments(segments: MathSegment[]): string {
+  if (segments.length === 0 || segments[segments.length - 1].type !== 'text') return '';
+  const prevText = segments[segments.length - 1].text;
+  const lhsMatch = prevText.match(
+    /((?:^|[\s(])(?:[a-zA-Zα-ωΑ-Ω](?:_[a-zA-Z0-9{}]+|\([a-zA-Z0-9,\s]+\))?|[UVWSuvws]n|[UVWSuvws]\d+)\s*(?:=|≤|≥|≠|≈|→|<|>)\s*)$/
+  );
+  if (!lhsMatch) return '';
+  const keepLen =
+    prevText.length -
+    lhsMatch[1].length +
+    (lhsMatch[1].startsWith(' ') || lhsMatch[1].startsWith('(') ? 1 : 0);
+  const lhsPart = prevText.slice(keepLen);
+  segments[segments.length - 1].text = prevText.slice(0, keepLen);
+  if (!segments[segments.length - 1].text) segments.pop();
+  return lhsPart;
 }
 
 function extractInlineLatexSpans(line: string): MathSegment[] {
@@ -467,33 +746,11 @@ function extractInlineLatexSpans(line: string): MathSegment[] {
       const cmdMatch = rest.match(/^\\([a-zA-Z]+)/);
       if (cmdMatch && LATEX_MATH_CMD_RE.test(`\\${cmdMatch[1]}`)) {
         let end = cursor + cmdMatch[0].length;
-        // Pull back a short math LHS immediately before if already pushed into last text segment (e.g., "x = ")
-        if (segments.length > 0 && segments[segments.length - 1].type === 'text') {
-          const prevText = segments[segments.length - 1].text;
-          const lhsMatch = prevText.match(/((?:^|[\s(])(?:[a-zA-Z](?:_[a-zA-Z0-9]+|\([a-zA-Z0-9,\s]+\))?)\s*=\s*)$/);
-          if (lhsMatch) {
-            const keepLen = prevText.length - lhsMatch[1].length + (lhsMatch[1].startsWith(' ') || lhsMatch[1].startsWith('(') ? 1 : 0);
-            const lhsPart = prevText.slice(keepLen);
-            segments[segments.length - 1].text = prevText.slice(0, keepLen);
-            if (!segments[segments.length - 1].text) segments.pop();
-            // Consume forward math expression
-            end = consumeInlineMathForward(line, end);
-            const raw = lhsPart + line.slice(cursor, end);
-            segments.push({
-              type: 'math',
-              text: raw,
-              raw,
-              latex: normalizeMathToLatex(raw),
-              displayMode: false,
-            });
-            cursor = end;
-            continue;
-          }
-        }
-
+        const lhsPart = tryPullMathLhsFromSegments(segments);
         end = consumeInlineMathForward(line, end);
-        const raw = line.slice(cursor, end).trimEnd();
-        const trailingSpaces = line.slice(cursor + raw.length, end);
+        const rawBody = line.slice(cursor, end).trimEnd();
+        const trailingSpaces = line.slice(cursor + rawBody.length, end);
+        const raw = lhsPart + rawBody;
         if (raw) {
           segments.push({
             type: 'math',
@@ -509,6 +766,33 @@ function extractInlineLatexSpans(line: string): MathSegment[] {
         cursor = end;
         continue;
       }
+    }
+
+    // 4) Puissances, exposants, indices et notations de suites non délimités (x^2, x^{n+1}, 10^-3, x², U_n, Un+1, U0, (Un))
+    const prevContext = segments.length > 0 && segments[segments.length - 1].type === 'text' ? segments[segments.length - 1].text : '';
+    const atomEnd = matchUndelimitedInlineMathStart(line, cursor, prevContext);
+    if (atomEnd !== null && atomEnd > cursor) {
+      const lhsPart = tryPullMathLhsFromSegments(segments);
+      const exprEnd = consumeUndelimitedMathForward(line, atomEnd);
+      const rawBody = line.slice(cursor, exprEnd).trimEnd();
+      const trailingSpaces = line.slice(cursor + rawBody.length, exprEnd);
+      const raw = lhsPart + rawBody;
+      if (raw) {
+        segments.push({
+          type: 'math',
+          text: raw,
+          raw,
+          latex: normalizeMathToLatex(raw, {
+            convertGroupedSlash: /\([^()]+\)\s*\/\s*\([^()]+\)/.test(raw),
+          }),
+          displayMode: false,
+        });
+      }
+      if (trailingSpaces) {
+        pushTextSegment(segments, trailingSpaces);
+      }
+      cursor = exprEnd;
+      continue;
     }
 
     pushTextSegment(segments, line[cursor]);
@@ -543,7 +827,11 @@ function consumeInlineMathForward(line: string, startAfterCmd: number): number {
       const afterOp = line.slice(afterOpPos);
       // Stop if after operator is a French prose word (>= 3 letters not in math list)
       const proseCheck = afterOp.match(/^([A-Za-zÀ-ÖØ-öø-ÿ]{3,})/);
-      if (proseCheck && !ALLOWED_MATH_WORDS.has(proseCheck[1]) && !ALLOWED_MATH_WORDS.has(proseCheck[1].toLowerCase())) {
+      if (
+        proseCheck &&
+        (!(ALLOWED_MATH_WORDS.has(proseCheck[1]) || ALLOWED_MATH_WORDS.has(proseCheck[1].toLowerCase())) ||
+          STOP_PROSE_WORDS.has(proseCheck[1].toLowerCase()))
+      ) {
         break;
       }
       if (afterOp.startsWith('\\')) {
@@ -649,7 +937,10 @@ export function containsMathExpression(text: string): boolean {
     !text.includes('$') &&
     !text.includes('\\') &&
     !/[=±×÷≤≥≠≈≡∞√∫∑∏⇒⇔→⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ₀₁₂₃₄₅₆₇₈₉^_]/.test(text) &&
-    !/\([^()]+\)\s*\/\s*\([^()]+\)/.test(text)
+    !/\([^()]+\)\s*\/\s*\([^()]+\)/.test(text) &&
+    !/\([UVWSuvws](?:n|\d+)\)|[UVWSuvws](?:\d+|n[+-](?:\d+|[ijkmpq]))|(?:suite|suites|terme|termes|limite|convergence)\s+(?:de\s+|la\s+|du\s+|des\s+)?[UVWSuvws]n\b/i.test(
+      text
+    )
   ) {
     return false;
   }

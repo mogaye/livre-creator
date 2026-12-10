@@ -137,4 +137,63 @@ describe('Math Engine & Auto-Equation Rendering', () => {
     expect(estimateEquationHeightMm('E = mc^2')).toBeLessThan(estimateEquationHeightMm('\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'));
     expect(estimateEquationHeightMm('\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}')).toBeGreaterThanOrEqual(24);
   });
+
+  it('automatically converts inline powers, exponents, and sequence notations (Un, Un+1, U0) without $ delimiters', () => {
+    const powerLine = 'Calculer x^2 + 3x et a^{n+1} pour 10^-3 ou e^(-x) et E = mc².';
+    expect(containsMathExpression(powerLine)).toBe(true);
+    const powerSegs = splitTextIntoMathSegments(powerLine);
+    const powerMath = powerSegs.filter((s) => s.type === 'math');
+    expect(powerMath.length).toBe(5);
+    expect(powerMath[0].latex).toBe('x^2 + 3x');
+    expect(powerMath[1].latex).toBe('a^{n+1}');
+    expect(powerMath[2].latex).toBe('10^{-3}');
+    expect(powerMath[3].latex).toBe('e^{-x}');
+    expect(powerMath[4].latex).toBe('E = mc^{2}');
+
+    const seqLine = 'La suite (Un) est définie par Un+1 = 2Un + 3 et U0 = 1, soit U_n = 2^n + 1.';
+    expect(containsMathExpression(seqLine)).toBe(true);
+    const seqSegs = splitTextIntoMathSegments(seqLine);
+    const seqMath = seqSegs.filter((s) => s.type === 'math');
+    expect(seqMath.some((s) => s.latex === '(U_{n})')).toBe(true);
+    expect(seqMath.some((s) => s.latex === 'U_{n+1} = 2U_{n} + 3')).toBe(true);
+    expect(seqMath.some((s) => s.latex === 'U_{0} = 1')).toBe(true);
+    expect(seqMath.some((s) => s.latex === 'U_n = 2^n + 1')).toBe(true);
+
+    const standaloneSeq = parseStandaloneEquationLine('Un+1 = 2Un + 3');
+    expect(standaloneSeq).not.toBeNull();
+    expect(standaloneSeq!.latex).toBe('U_{n+1} = 2U_{n} + 3');
+
+    expect(renderKatexHtml('U_{n+1} = 2U_{n} + 3', false)).toContain('msupsub');
+    expect(renderKatexHtml('10^{-3}', false)).toContain('msupsub');
+  });
+
+  it('never misclassifies ordinary French "Un" / "un", ordinals, or paper codes as math', () => {
+    expect(containsMathExpression('Un élève a trouvé un livre de format A4.')).toBe(false);
+    expect(containsMathExpression('Soit un triangle quelconque au 1er rang.')).toBe(false);
+    expect(parseStandaloneEquationLine('Un élève travaille')).toBeNull();
+    expect(parseStandaloneEquationLine('Un cas simple')).toBeNull();
+  });
+
+  it('converts pasted HTML <sup> and <sub> math into LaTeX scripts while keeping French ordinals intact', () => {
+    const html =
+      '<p>Au 1<sup>er</sup> rang, la suite vérifie U<sub>n+1</sub> = 2U<sub>n</sub> + x<sup>2</sup> et 10<sup>-3</sup>.</p>';
+    const organized = reorganizePastedContentToCleanHtml(html, '', {
+      detectChapters: false,
+      renderMathWidgets: true,
+    });
+    expect(organized).toContain('1<sup>er</sup>');
+    expect(organized).toContain('katex');
+    expect(organized).toContain('data-bs-math="U_{n+1} = 2U_{n} + x^{2}"');
+    expect(organized).toContain('data-bs-math="10^{-3}"');
+
+    const parsed = parseRichContentToNovelBlocks(
+      '<p>U<sub>n+1</sub> = 2U<sub>n</sub> + 1</p>',
+      '',
+      { sectionId: 'sec_1', detectChapters: false, extractEquations: true }
+    );
+    expect(parsed.equationCount).toBe(1);
+    expect(parsed.blocks[0].type).toBe('equation');
+    expect(parsed.blocks[0].equation?.latex).toBe('U_{n+1} = 2U_{n} + 1');
+  });
 });
+

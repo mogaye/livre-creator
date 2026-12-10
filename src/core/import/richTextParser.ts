@@ -172,6 +172,58 @@ export function plainTextToCleanHtml(text: string): string {
   return parts.join('');
 }
 
+const ORDINAL_OR_FOOTNOTE_SUP_RE =
+  /^(?:er|ère|ere|re|e|ème|eme|ième|ieme|o|os|me|mes|de|des|ie|nd|nde|rd|th|st|bis|ter|quater|\[\d+\]|\*+|†|‡)$/i;
+const MATH_SCRIPT_FUNC_BASES = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'ln', 'log', 'exp', 'lim', 'max', 'min', 'sup', 'inf']);
+
+function getHtmlScriptKind(el: Element): 'sup' | 'sub' | null {
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'sup') return 'sup';
+  if (tag === 'sub') return 'sub';
+  const style = (el.getAttribute('style') ?? '').toLowerCase();
+  if (/vertical-align\s*:\s*super\b/.test(style)) return 'sup';
+  if (/vertical-align\s*:\s*sub\b/.test(style)) return 'sub';
+  return null;
+}
+
+function shouldConvertHtmlScriptToMath(el: Element, kind: 'sup' | 'sub', prevPlainText: string): boolean {
+  const inner = (el.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+  if (!inner || inner.length > 24 || inner.includes('\n')) return false;
+  if (el.querySelector('a, img, button, sup, sub')) return false;
+  if (!prevPlainText || /\s$/.test(prevPlainText)) return false;
+
+  if (kind === 'sup' && ORDINAL_OR_FOOTNOTE_SUP_RE.test(inner)) {
+    return false;
+  }
+
+  // Vérifier que le contenu du sup/sub ressemble bien à un exposant/indice mathématique
+  if (!/^[+\-−]?[0-9a-zA-Zα-ωΑ-Ω()+*×·/,\s-]+$/.test(inner)) {
+    return false;
+  }
+
+  // Vérifier la base qui précède immédiatement
+  if (/[)\]}]$/.test(prevPlainText)) {
+    return true;
+  }
+  const numMatch = prevPlainText.match(/(\d+)$/);
+  if (numMatch) {
+    // Éviter de convertir une note de bas de page après une année à 4 chiffres ("en 2024¹")
+    if (kind === 'sup' && numMatch[1].length >= 4 && /^\d+$/.test(inner)) {
+      return false;
+    }
+    return true;
+  }
+  const wordMatch = prevPlainText.match(/([A-Za-zÀ-ÖØ-öø-ÿα-ωΑ-Ω]+)$/);
+  if (wordMatch) {
+    const base = wordMatch[1];
+    if (/[À-ÖØ-öø-ÿ]/.test(base)) return false;
+    if (base.length <= 2) return true;
+    if (MATH_SCRIPT_FUNC_BASES.has(base.toLowerCase())) return true;
+    return false;
+  }
+  return false;
+}
+
 function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): string {
   if (node.nodeType === 3) {
     const txt = (node.textContent ?? '').replace(/\u00a0/g, ' ');
@@ -203,9 +255,23 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   if (tag === 'br') return '<br>';
 
   const fmt = deriveElementFormat(el, parentFmt);
-  const childrenHtml = Array.from(el.childNodes)
-    .map((c) => serializeCleanInlineNodes(c, fmt))
-    .join('');
+  let childrenHtml = '';
+  for (const child of Array.from(el.childNodes)) {
+    if (child.nodeType === 1) {
+      const childEl = child as Element;
+      const scriptKind = !fmt.sup && !fmt.sub ? getHtmlScriptKind(childEl) : null;
+      if (scriptKind) {
+        const prevPlain = childrenHtml.replace(/<[^>]+>/g, '');
+        if (shouldConvertHtmlScriptToMath(childEl, scriptKind, prevPlain)) {
+          const inner = (childEl.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+          const token = `${scriptKind === 'sup' ? '^' : '_'}{${inner}}`;
+          childrenHtml += escapeHtml(token);
+          continue;
+        }
+      }
+    }
+    childrenHtml += serializeCleanInlineNodes(child, fmt);
+  }
 
   if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
     return `<${tag}>${childrenHtml}</${tag}>`;
@@ -228,9 +294,22 @@ export function sanitizePastedHtml(rawHtml: string): string {
     .replace(/<!--StartFragment-->|<!--EndFragment-->/gi, '');
   const parser = new DOMParser();
   const doc = parser.parseFromString(cleanedRaw, 'text/html');
-  const out = Array.from(doc.body.childNodes)
-    .map((n) => serializeCleanInlineNodes(n, {}))
-    .join('');
+  let out = '';
+  for (const child of Array.from(doc.body.childNodes)) {
+    if (child.nodeType === 1) {
+      const childEl = child as Element;
+      const scriptKind = getHtmlScriptKind(childEl);
+      if (scriptKind) {
+        const prevPlain = out.replace(/<[^>]+>/g, '');
+        if (shouldConvertHtmlScriptToMath(childEl, scriptKind, prevPlain)) {
+          const inner = (childEl.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+          out += escapeHtml(`${scriptKind === 'sup' ? '^' : '_'}{${inner}}`);
+          continue;
+        }
+      }
+    }
+    out += serializeCleanInlineNodes(child, {});
+  }
   return out;
 }
 
@@ -276,6 +355,28 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
       ...(parentFmt.underline ? { underline: true } : {}),
     });
     return;
+  }
+
+  const scriptKind = !parentFmt.sup && !parentFmt.sub ? getHtmlScriptKind(el) : null;
+  if (scriptKind) {
+    const prevRun = out[out.length - 1];
+    const prevText = prevRun?.text ?? '';
+    if (shouldConvertHtmlScriptToMath(el, scriptKind, prevText)) {
+      const inner = (el.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+      const token = `${scriptKind === 'sup' ? '^' : '_'}{${inner}}`;
+      if (prevRun && !prevRun.text.endsWith('\n')) {
+        prevRun.text += token;
+      } else {
+        out.push({
+          text: token,
+          ...(parentFmt.bold ? { bold: true } : {}),
+          ...(parentFmt.italic ? { italic: true } : {}),
+          ...(parentFmt.underline ? { underline: true } : {}),
+          ...(parentFmt.strike ? { strike: true } : {}),
+        });
+      }
+      return;
+    }
   }
 
   const fmt = deriveElementFormat(el, parentFmt);

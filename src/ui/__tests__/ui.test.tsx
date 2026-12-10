@@ -3225,5 +3225,107 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 20000);
+
+  it('automatically converts typed and pasted powers, exponents, and sequences (x^2, 10^-3, Un, Un+1, U0) while keeping ordinary French "Un" untouched', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    // 1) Document vierge : saisie directe sur la feuille de puissances et de suites
+    const newProjBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Nouveau projet')
+    )!;
+    await act(async () => {
+      newProjBtn.click();
+    });
+    await flush();
+
+    const newProjModal = container.querySelector('.bs-win-backdrop')!;
+    const blankTabBtn = Array.from(newProjModal.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Document vierge')
+    )!;
+    await act(async () => {
+      blankTabBtn.click();
+    });
+    await flush();
+
+    const createBlankBtn = Array.from(newProjModal.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Créer le document vierge')
+    )!;
+    await act(async () => {
+      createBlankBtn.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    await act(async () => {
+      sheet.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+
+    const editableBlock = sheet.querySelector<HTMLDivElement>('[data-flow-block-id][contenteditable="true"]')!;
+    expect(editableBlock).not.toBeNull();
+
+    // Simuler la saisie au clavier terminée par un espace : "Soit x^2 + U_n "
+    await act(async () => {
+      editableBlock.focus();
+      editableBlock.textContent = 'Un élève calcule x^2 + U_n ';
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.setStart(editableBlock.firstChild!, editableBlock.textContent.length);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      editableBlock.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    // Conversion immédiate de "x^2 + U_n" en KaTeX visuel, tout en gardant "Un élève calcule " intact
+    const renderedBlock = sheet.querySelector<HTMLDivElement>('[data-flow-block-id][contenteditable="true"]')!;
+    expect(renderedBlock.querySelector('.katex .msupsub')).not.toBeNull();
+    expect(renderedBlock.querySelector('[data-bs-math]')?.getAttribute('data-bs-math')).toBe('x^2 + U_n');
+    expect(renderedBlock.textContent).toContain('Un élève calcule');
+
+    // 2) PasteBookModal : coller HTML avec <sup>/<sub> et notations Un+1, U0, 10^-3
+    const pasteBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Coller un texte dans le livre"]')!;
+    await act(async () => {
+      pasteBtn.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const textbox = dialog.querySelector<HTMLDivElement>('[role="textbox"]')!;
+    const previewPane = dialog.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
+    const htmlWithPowersAndSeqs =
+      '<p>Un élève étudie la suite (U<sub>n</sub>) avec U<sub>n+1</sub> = 2U<sub>n</sub> + x<sup>2</sup>, U0 = 1 et 10<sup>-3</sup>.</p>';
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/html' ? htmlWithPowersAndSeqs : ''),
+      };
+      textbox.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    expect(textbox.querySelectorAll('.katex .msupsub').length).toBeGreaterThanOrEqual(3);
+    expect(previewPane.querySelectorAll('.katex .msupsub').length).toBeGreaterThanOrEqual(3);
+    expect(previewPane.textContent).toContain('Un élève étudie la suite');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });
+
 

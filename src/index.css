@@ -768,10 +768,9 @@ svg.lucide {
   background-color: rgba(239, 246, 255, 0.75);
 }
 .bs-math-inline {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  padding: 0 3px;
+  display: inline-block;
+  vertical-align: baseline;
+  padding: 0 2px;
   border-radius: 4px;
 }
 .bs-math-inline:hover {

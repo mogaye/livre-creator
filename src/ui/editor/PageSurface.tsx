@@ -33,6 +33,7 @@ import {
   getSelectionCharRange,
   runsToEditableHtml,
   setCaretCharOffset,
+  shouldAutoConvertMathInDom,
   splitRunsAtOffset,
 } from '../../core/editorial/inlineRichText';
 import {
@@ -2129,7 +2130,13 @@ const FlowSliceNode: React.FC<{
     const el = editableRef.current;
     if (!el || !interactive) return;
     const editedRuns = domToTextRuns(el, zoom);
-    suppressNextDomSyncRef.current = true;
+    const editedPlain = getPlainTextFromRuns(editedRuns);
+    if (shouldAutoConvertMathInDom(el, editedPlain)) {
+      pendingCaretRef.current = getCaretCharOffset(el);
+      suppressNextDomSyncRef.current = false;
+    } else {
+      suppressNextDomSyncRef.current = true;
+    }
     if (!isSplitSlice) {
       onChangeRuns(editedRuns);
       return;

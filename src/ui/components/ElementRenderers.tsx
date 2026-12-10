@@ -30,6 +30,7 @@ import {
   plainTextToEditableMathHtml,
   runsToEditableHtml,
   setCaretCharOffset,
+  shouldAutoConvertMathInDom,
   splitRunsAtOffset,
 } from '../../core/editorial/inlineRichText';
 import {
@@ -598,7 +599,13 @@ export const EditableRichRuns: React.FC<{
     const el = ref.current;
     if (!el) return;
     const nextRuns = domToTextRuns(el, zoom);
-    suppressNextSyncRef.current = true;
+    const plain = getPlainTextFromRuns(nextRuns);
+    if (shouldAutoConvertMathInDom(el, plain)) {
+      pendingCaretRef.current = getCaretCharOffset(el);
+      suppressNextSyncRef.current = false;
+    } else {
+      suppressNextSyncRef.current = true;
+    }
     onChangeRuns(nextRuns);
   };
 
@@ -727,7 +734,9 @@ function extractPlainClipboardText(clipboardData: DataTransfer | null | undefine
 
   const hasRichMathDom =
     Boolean(html.trim()) &&
-    /(?:class=["'][^"']*katex|<math\b|<mjx-container\b|data-latex=|data-tex=|data-math=|data-bs-math=)/i.test(html);
+    /(?:class=["'][^"']*katex|<math\b|<mjx-container\b|<su[pb]\b|vertical-align\s*:\s*(?:super|sub)|data-latex=|data-tex=|data-math=|data-bs-math=)/i.test(
+      html
+    );
 
   if (hasRichMathDom || (!plain.trim() && html.trim())) {
     const cleanHtml = sanitizePastedHtml(html);
@@ -1011,7 +1020,12 @@ const EditableZoneText: React.FC<{
           if (!clean && e.currentTarget.innerHTML !== '') {
             e.currentTarget.innerHTML = '';
           }
-          suppressSyncRef.current = true;
+          if (shouldAutoConvertMathInDom(e.currentTarget, clean)) {
+            pendingCaretRef.current = getCaretCharOffset(e.currentTarget);
+            suppressSyncRef.current = false;
+          } else {
+            suppressSyncRef.current = true;
+          }
           onChange(clean);
         }}
         onKeyDown={(e) => {
@@ -2624,8 +2638,14 @@ const EditableTableCell: React.FC<{
         }}
         onPaste={handlePaste}
         onInput={(e) => {
-          suppressSyncRef.current = true;
-          onChange(domToMathPlainText(e.currentTarget, false));
+          const clean = domToMathPlainText(e.currentTarget, false);
+          if (shouldAutoConvertMathInDom(e.currentTarget, clean)) {
+            pendingCaretRef.current = getCaretCharOffset(e.currentTarget);
+            suppressSyncRef.current = false;
+          } else {
+            suppressSyncRef.current = true;
+          }
+          onChange(clean);
         }}
         className="w-full min-h-[1.2em] outline-none bg-transparent cursor-text"
       />
