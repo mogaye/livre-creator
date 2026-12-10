@@ -249,11 +249,18 @@ function shouldConvertHtmlScriptToMath(el: Element, kind: 'sup' | 'sub', prevPla
   return false;
 }
 
-function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): string {
+function serializeCleanInlineNodes(
+  node: Node,
+  parentFmt: InlineFormatState,
+  preserveNewlines = false
+): string {
   if (node.nodeType === 3) {
     const txt = (node.textContent ?? '').replace(/\u00a0/g, ' ');
     if (!txt) return '';
     let html = escapeHtml(txt);
+    if (preserveNewlines) {
+      html = html.replace(/\r\n?|\n/g, '<br>');
+    }
     if (parentFmt.sub) html = `<sub>${html}</sub>`;
     if (parentFmt.sup) html = `<sup>${html}</sup>`;
     if (parentFmt.strike) html = `<s>${html}</s>`;
@@ -267,6 +274,7 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   if (node.nodeType !== 1) return '';
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
+  const role = (el.getAttribute('role') ?? '').toLowerCase();
 
   // Extract equations from KaTeX / MathJax / MathML / data-bs-math BEFORE stripping script or duplicating DOM
   const mathFound = extractMathFromDomElement(el);
@@ -286,16 +294,58 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
     return escapeHtml(`$${mathFound.latex}$`);
   }
 
-  if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' || tag === 'xml') {
+  if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' || tag === 'xml' || tag === 'colgroup' || tag === 'col') {
     return '';
   }
   if (tag === 'br') return '<br>';
 
+  const styleAttr = (el.getAttribute('style') ?? '').toLowerCase();
+  const nextPreserveNewlines =
+    preserveNewlines || tag === 'pre' || /white-space\s*:\s*pre/i.test(styleAttr);
+
   const fmt = deriveElementFormat(el, parentFmt);
+
+  // Convertir les grilles/tableaux ARIA (Notion, Airtable, apps web) en véritables <table>
+  if ((role === 'table' || role === 'grid') && el.querySelector('[role="row"]')) {
+    const rowEls = Array.from(el.querySelectorAll('[role="row"]')).filter(
+      (r) => r.closest('[role="table"], [role="grid"]') === el
+    );
+    const rowsHtml = rowEls
+      .map((r) => {
+        const cells = Array.from(
+          r.querySelectorAll('[role="columnheader"], [role="rowheader"], [role="cell"], [role="gridcell"]')
+        ).filter((c) => c.closest('[role="row"]') === r);
+        if (cells.length === 0) return '';
+        return `<tr>${cells
+          .map((c) => {
+            const cRole = (c.getAttribute('role') ?? '').toLowerCase();
+            const cellTag = cRole === 'columnheader' ? 'th' : 'td';
+            let inner = '';
+            for (const ch of Array.from(c.childNodes)) {
+              inner += serializeCleanInlineNodes(ch, fmt, nextPreserveNewlines);
+            }
+            return `<${cellTag}>${inner}</${cellTag}>`;
+          })
+          .join('')}</tr>`;
+      })
+      .filter(Boolean)
+      .join('');
+    return rowsHtml ? `<table><tbody>${rowsHtml}</tbody></table>` : '';
+  }
+
   let childrenHtml = '';
+  let captionHtml = '';
   for (const child of Array.from(el.childNodes)) {
     if (child.nodeType === 1) {
       const childEl = child as Element;
+      if (tag === 'table' && childEl.tagName.toLowerCase() === 'caption') {
+        const capInner = Array.from(childEl.childNodes)
+          .map((cn) => serializeCleanInlineNodes(cn, fmt, nextPreserveNewlines))
+          .join('')
+          .trim();
+        if (capInner) captionHtml += `<p><strong>${capInner}</strong></p>`;
+        continue;
+      }
       const scriptKind = !fmt.sup && !fmt.sub ? getHtmlScriptKind(childEl) : null;
       if (scriptKind) {
         const prevPlain = childrenHtml.replace(/<[^>]+>/g, '');
@@ -307,7 +357,7 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
         }
       }
     }
-    childrenHtml += serializeCleanInlineNodes(child, fmt);
+    childrenHtml += serializeCleanInlineNodes(child, fmt, nextPreserveNewlines);
   }
 
   if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
@@ -316,15 +366,25 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   if (tag === 'p' || tag === 'div' || tag === 'blockquote' || tag === 'li') {
     return `<${tag}>${childrenHtml || '<br>'}</${tag}>`;
   }
-  if (tag === 'ul' || tag === 'ol' || tag === 'table' || tag === 'thead' || tag === 'tbody' || tag === 'tfoot' || tag === 'tr') {
+  if (tag === 'pre') {
+    return `<p>${childrenHtml || '<br>'}</p>`;
+  }
+  if (tag === 'table') {
+    return `${captionHtml}<table>${childrenHtml}</table>`;
+  }
+  if (tag === 'ul' || tag === 'ol' || tag === 'thead' || tag === 'tbody' || tag === 'tfoot' || tag === 'tr') {
     return `<${tag}>${childrenHtml}</${tag}>`;
   }
   if (tag === 'th' || tag === 'td') {
     const colspan = el.getAttribute('colspan');
     const rowspan = el.getAttribute('rowspan');
+    const alignAttr = (el.getAttribute('align') ?? '').toLowerCase();
+    const alignMatch = styleAttr.match(/text-align\s*:\s*(left|center|right|justify)/);
+    const alignVal = alignMatch?.[1] ?? (['left', 'center', 'right', 'justify'].includes(alignAttr) ? alignAttr : '');
     const attrs = [
       colspan && Number(colspan) > 1 ? ` colspan="${escapeAttrVal(colspan)}"` : '',
       rowspan && Number(rowspan) > 1 ? ` rowspan="${escapeAttrVal(rowspan)}"` : '',
+      alignVal && alignVal !== 'left' ? ` style="text-align:${escapeAttrVal(alignVal)}"` : '',
     ].join('');
     return `<${tag}${attrs}>${childrenHtml}</${tag}>`;
   }
@@ -461,8 +521,15 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
   }
 
   const fmt = deriveElementFormat(el, parentFmt);
+  const isNestedCellBlock = tag === 'p' || tag === 'div' || tag === 'li' || tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4';
+  if (isNestedCellBlock && out.length > 0 && !out[out.length - 1].text.endsWith('\n')) {
+    out.push({ text: '\n' });
+  }
   for (const child of Array.from(el.childNodes)) {
     collectRunsFromNode(child, fmt, out);
+  }
+  if (isNestedCellBlock && out.length > 0 && !out[out.length - 1].text.endsWith('\n')) {
+    out.push({ text: '\n' });
   }
 }
 
@@ -507,7 +574,7 @@ function normalizeRunsWhitespace(runs: TextRun[]): TextRun[] {
       text: r.text
         .replace(/[\u200B-\u200D\uFEFF]/g, '')
         .replace(/\u00a0/g, ' ')
-        .replace(/[ \t]{2,}/g, ' '),
+        .replace(/ {2,}/g, ' '),
     }))
   );
 }
@@ -676,15 +743,24 @@ function parseHtmlTableToTableData(
   };
 }
 
+function isBoxDrawingBorderLine(line: string): boolean {
+  const t = line.trim();
+  if (!t || t.length < 3) return false;
+  if (/^\+(?:[-=:+ ]+)\+?$/.test(t) && t.includes('-')) return true;
+  if (/^[┌├└╔╠╚┏┣┗╭╰╞╟╡╢╤╧╪][─═━┬┼┴╦╬╩┳╋┻+\- ]+[┐┤┘╗╣╝┓┫┛╮╯]?$/.test(t)) return true;
+  if (/^[─═━┬┼┴╦╬╩┳╋┻]{4,}$/.test(t)) return true;
+  return false;
+}
+
 function isMarkdownSeparatorRow(line: string): ('left' | 'center' | 'right')[] | null {
-  const trimmed = line.trim();
-  if (!trimmed.includes('|') && !/^-+$/.test(trimmed)) return null;
-  const raw = trimmed.replace(/^\|/, '').replace(/\|$/, '');
+  const normalized = line.trim().replace(/[│┃║｜]/g, '|').replace(/[—–]/g, '--');
+  if (!normalized.includes('|') && !/^-+$/.test(normalized)) return null;
+  const raw = normalized.replace(/^\|/, '').replace(/\|$/, '');
   const parts = raw.split('|').map((p) => p.trim());
   if (parts.length < 2) return null;
   const aligns: ('left' | 'center' | 'right')[] = [];
   for (const part of parts) {
-    if (!/^:?-{2,}:?$/.test(part)) return null;
+    if (!/^:?[-=]+:?$/.test(part)) return null;
     if (part.startsWith(':') && part.endsWith(':')) aligns.push('center');
     else if (part.endsWith(':')) aligns.push('right');
     else aligns.push('left');
@@ -693,70 +769,153 @@ function isMarkdownSeparatorRow(line: string): ('left' | 'center' | 'right')[] |
 }
 
 function splitPipeRowCells(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  const normalized = line.trim().replace(/[│┃║｜]/g, '|');
+  const trimmed = normalized.replace(/^\|/, '').replace(/\|$/, '');
   return trimmed.split('|').map((c) => c.trim());
+}
+
+function hasPipeDelimiter(line: string): boolean {
+  return (
+    line.includes('|') ||
+    line.includes('│') ||
+    line.includes('┃') ||
+    line.includes('║') ||
+    line.includes('｜')
+  );
 }
 
 function tryParsePlainTextTableAt(
   lines: string[],
   startIdx: number
 ): { table: TableData; nextIdx: number } | null {
-  const firstLine = lines[startIdx]?.trim() ?? '';
+  const firstRaw = lines[startIdx] ?? '';
+  const firstLine = firstRaw.trim();
   if (!firstLine) return null;
 
-  // 1) Tableau Markdown / Pipe ("| Col 1 | Col 2 |" ou "Col 1 | Col 2")
-  if (firstLine.includes('|')) {
-    const firstCells = splitPipeRowCells(firstLine);
-    if (firstCells.length >= 2) {
-      const sepAligns =
-        startIdx + 1 < lines.length ? isMarkdownSeparatorRow(lines[startIdx + 1]) : null;
-      const collectedRows: string[][] = [firstCells];
-      let j = startIdx + (sepAligns ? 2 : 1);
+  // 0) Lignes de bordure supérieure ASCII/Unicode (+---+---+ ou ┌───┬───┐) suivies d'une ligne avec | / │
+  let pipeStartIdx = startIdx;
+  let hasLeadingBoxBorder = false;
+  while (pipeStartIdx < lines.length && isBoxDrawingBorderLine(lines[pipeStartIdx])) {
+    hasLeadingBoxBorder = true;
+    pipeStartIdx += 1;
+  }
+  if (hasLeadingBoxBorder && (pipeStartIdx >= lines.length || !hasPipeDelimiter(lines[pipeStartIdx]))) {
+    pipeStartIdx = startIdx;
+    hasLeadingBoxBorder = false;
+  }
 
-      while (j < lines.length) {
-        const cur = lines[j].trim();
-        if (!cur || !cur.includes('|')) break;
-        if (isMarkdownSeparatorRow(cur)) {
-          j += 1;
-          continue;
-        }
-        const cells = splitPipeRowCells(cur);
-        if (Math.abs(cells.length - firstCells.length) > 1) break;
-        collectedRows.push(cells);
+  const pipeLine = lines[pipeStartIdx]?.trim() ?? '';
+
+  // 1) Tableau Markdown / Pipe / Boîte ASCII-Unicode (multi-colonnes, avec titre éventuel sur 1 colonne, ou boîte 1 colonne fermée)
+  if (pipeLine && hasPipeDelimiter(pipeLine)) {
+    const firstCells = splitPipeRowCells(pipeLine);
+    const hasOuterPipes = /^[|│┃║｜]/.test(pipeLine) || /[|│┃║｜]$/.test(pipeLine);
+    let boxContextSeen = hasLeadingBoxBorder;
+    let separatorAfterRow0 = false;
+
+    let sepCheckIdx = pipeStartIdx + 1;
+    while (sepCheckIdx < lines.length && isBoxDrawingBorderLine(lines[sepCheckIdx])) {
+      boxContextSeen = true;
+      separatorAfterRow0 = true;
+      sepCheckIdx += 1;
+    }
+    const sepAligns =
+      sepCheckIdx < lines.length ? isMarkdownSeparatorRow(lines[sepCheckIdx]) : null;
+    if (sepAligns) separatorAfterRow0 = true;
+
+    const collectedRows: string[][] = [firstCells];
+    let expectedMultiCols = firstCells.length >= 2 ? firstCells.length : 0;
+    let j = sepAligns ? sepCheckIdx + 1 : sepCheckIdx;
+
+    while (j < lines.length) {
+      const cur = lines[j].trim();
+      if (!cur) break;
+      if (isBoxDrawingBorderLine(cur)) {
+        boxContextSeen = true;
         j += 1;
+        continue;
       }
+      if (isMarkdownSeparatorRow(cur)) {
+        j += 1;
+        continue;
+      }
+      if (!hasPipeDelimiter(cur)) break;
+      const cells = splitPipeRowCells(cur);
+      if (boxContextSeen && cells.every((c) => !c)) {
+        j += 1;
+        continue;
+      }
+      if (expectedMultiCols === 0) {
+        if (cells.length >= 2) {
+          expectedMultiCols = cells.length;
+        }
+      } else if (cells.length !== 1 && Math.abs(cells.length - expectedMultiCols) > 1) {
+        break;
+      }
+      collectedRows.push(cells);
+      j += 1;
+    }
 
-      if (collectedRows.length >= 2 || (sepAligns && collectedRows.length >= 1)) {
-        const colCount = Math.max(...collectedRows.map((r) => r.length), sepAligns?.length ?? 0);
-        const rows: TableCell[][] = collectedRows.map((cells, rIdx) => {
-          const outRow: TableCell[] = [];
-          for (let cIdx = 0; cIdx < colCount; cIdx++) {
-            const rawTxt = cells[cIdx] ?? '';
-            const runs = parsePlainTextWithInlineFormatting(rawTxt);
-            const isHeader = rIdx === 0;
-            outRow.push({
+    const maxCols = Math.max(
+      ...collectedRows.map((r) => r.length),
+      sepAligns?.length ?? 0
+    );
+
+    const isValidMultiCol =
+      maxCols >= 2 &&
+      (collectedRows.length >= 2 || Boolean(sepAligns && collectedRows.length >= 1 && (hasOuterPipes || firstCells.length >= 2)));
+    const isValidSingleColBox =
+      maxCols === 1 && hasOuterPipes && boxContextSeen && collectedRows.length >= 2;
+
+    if (isValidMultiCol || isValidSingleColBox) {
+      const hasBannerTitleRow = maxCols >= 2 && collectedRows[0].length === 1 && collectedRows.length >= 2;
+      const headerRows = isValidSingleColBox
+        ? separatorAfterRow0
+          ? 1
+          : 0
+        : hasBannerTitleRow
+        ? 2
+        : 1;
+
+      const rows: TableCell[][] = collectedRows.map((cells, rIdx) => {
+        if (maxCols >= 2 && cells.length === 1) {
+          return [
+            {
               id: createId('cell'),
-              runs,
-              ...(sepAligns?.[cIdx] ? { align: sepAligns[cIdx] } : {}),
-              ...(isHeader ? { bold: true } : {}),
-            });
-          }
-          return outRow;
-        });
+              runs: parsePlainTextWithInlineFormatting(cells[0] ?? ''),
+              colSpan: maxCols,
+              align: 'center',
+              bold: true,
+            },
+          ];
+        }
+        const outRow: TableCell[] = [];
+        for (let cIdx = 0; cIdx < maxCols; cIdx++) {
+          const rawTxt = cells[cIdx] ?? '';
+          const runs = parsePlainTextWithInlineFormatting(rawTxt);
+          const isHeader = rIdx < headerRows;
+          outRow.push({
+            id: createId('cell'),
+            runs,
+            ...(sepAligns?.[cIdx] ? { align: sepAligns[cIdx] } : {}),
+            ...(isHeader ? { bold: true } : {}),
+          });
+        }
+        return outRow;
+      });
 
-        return {
-          table: {
-            rows,
-            preset: 'academic',
-            headerRows: 1,
-            repeatHeader: true,
-            keepTogether: true,
-            borderColor: '#CBD5E1',
-            cellPaddingMm: 2,
-          },
-          nextIdx: j,
-        };
-      }
+      return {
+        table: {
+          rows,
+          preset: 'academic',
+          headerRows,
+          repeatHeader: true,
+          keepTogether: true,
+          borderColor: '#CBD5E1',
+          cellPaddingMm: 2,
+        },
+        nextIdx: j,
+      };
     }
   }
 
@@ -800,19 +959,29 @@ function tryParsePlainTextTableAt(
     }
   }
 
-  // 3) Tableau structuré par points-virgules (>= 3 colonnes constantes, cellules concises)
+  // 3) Tableau structuré par points-virgules (>= 2 colonnes constantes, cellules concises)
   const semiCount = (firstLine.match(/;/g) ?? []).length;
-  if (semiCount >= 2 && !/[.!?]$/.test(firstLine)) {
+  if (semiCount >= 1 && !/[.!?]$/.test(firstLine)) {
     const splitSemi = (l: string) => l.trim().split(';').map((c) => c.trim());
     const firstCols = splitSemi(firstLine);
-    if (firstCols.length >= 3 && firstCols.every((c) => c.length > 0 && c.length <= 70)) {
+    const maxLenForSemi = firstCols.length >= 3 ? 70 : 40;
+    const looksConciseHeader =
+      firstCols.length >= 2 &&
+      firstCols.every((c) => c.length > 0 && c.length <= maxLenForSemi && !/[.!?]$/.test(c));
+    if (looksConciseHeader) {
       const collected: string[][] = [firstCols];
       let j = startIdx + 1;
       while (j < lines.length) {
         const cur = lines[j].trim();
         if (!cur || !cur.includes(';')) break;
         const cols = splitSemi(cur);
-        if (cols.length !== firstCols.length || cols.some((c) => c.length > 80)) break;
+        if (
+          cols.length !== firstCols.length ||
+          cols.some((c) => c.length > (firstCols.length >= 3 ? 80 : 48))
+        ) {
+          break;
+        }
+        if (firstCols.length === 2 && cols.some((c) => c.split(/\s+/).length > 6)) break;
         collected.push(cols);
         j += 1;
       }
@@ -840,10 +1009,11 @@ function tryParsePlainTextTableAt(
     }
   }
 
-  // 4) Tableau en colonnes alignées par espaces multiples (>= 3 lignes, >= 2 colonnes constantes)
+  // 4) Tableau en colonnes alignées par espaces multiples (>= 2 lignes si écart >= 4 espaces, sinon >= 3 lignes)
   if (!/^[-*•▪>\d]/.test(firstLine) && /\s{2,}/.test(firstLine)) {
     const splitSpaces = (l: string) => l.trim().split(/\s{2,}/).map((c) => c.trim()).filter(Boolean);
     const firstCols = splitSpaces(firstLine);
+    const hasWideGap = /\s{4,}/.test(firstLine);
     if (firstCols.length >= 2 && firstCols.length <= 8 && firstCols.every((c) => c.length <= 55)) {
       const collected: string[][] = [firstCols];
       let j = startIdx + 1;
@@ -855,7 +1025,8 @@ function tryParsePlainTextTableAt(
         collected.push(cols);
         j += 1;
       }
-      if (collected.length >= 3) {
+      const minRows = hasWideGap ? 2 : 3;
+      if (collected.length >= minRows) {
         const rows: TableCell[][] = collected.map((cells, rIdx) =>
           cells.map((txt) => ({
             id: createId('cell'),
@@ -1621,6 +1792,7 @@ export function blocksToOrganizedHtml(
                   const attrs = [
                     c.colSpan && c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '',
                     c.rowSpan && c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '',
+                    c.align && c.align !== 'left' ? ` style="text-align:${escapeAttrVal(c.align)}"` : '',
                   ].join('');
                   return `<${cellTag}${attrs}>${runsToCleanHtml(c.runs, renderMathWidgets)}</${cellTag}>`;
                 })
@@ -1672,14 +1844,31 @@ export function reorganizePastedContentToCleanHtml(
   options?: { detectChapters?: boolean; renderMathWidgets?: boolean; extractTables?: boolean }
 ): string {
   const hasRawHtml = Boolean(htmlInput.trim());
+  const extractTables = options?.extractTables ?? true;
   const cleanSourceHtml = hasRawHtml ? sanitizePastedHtml(htmlInput) : '';
-  const parsed = parseRichContentToNovelBlocks(cleanSourceHtml, plainInput, {
+  let parsed = parseRichContentToNovelBlocks(cleanSourceHtml, plainInput, {
     sectionId: 'sec_reorg',
     detectChapters: options?.detectChapters ?? true,
     extractEquations: true,
-    extractTables: options?.extractTables ?? true,
+    extractTables,
     reorganize: true,
   });
+
+  // Si le HTML du presse-papiers a perdu la structure de tableau (ex. div/span sans <table>)
+  // alors que le texte brut contient un vrai tableau (TSV, Markdown, boîtes ASCII/Unicode), utiliser le texte brut.
+  if (hasRawHtml && extractTables && parsed.tableCount === 0 && plainInput.trim()) {
+    const plainParsed = parseRichContentToNovelBlocks('', plainInput, {
+      sectionId: 'sec_reorg',
+      detectChapters: options?.detectChapters ?? true,
+      extractEquations: true,
+      extractTables: true,
+      reorganize: true,
+    });
+    if (plainParsed.tableCount > 0) {
+      parsed = plainParsed;
+    }
+  }
+
   if (parsed.blocks.length === 0) {
     return hasRawHtml ? cleanSourceHtml : plainTextToCleanHtml(plainInput);
   }

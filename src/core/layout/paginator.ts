@@ -319,13 +319,19 @@ function estimateBlockMetrics(
   }
 
   if (block.type === 'table' && block.table) {
-    const colCount = Math.max(1, block.table.rows[0]?.length ?? 1);
+    const colCount = Math.max(
+      1,
+      ...block.table.rows.map((row) =>
+        row.reduce((sum, cell) => sum + Math.max(1, cell.colSpan ?? 1), 0)
+      )
+    );
     const colWidth = effectiveWidth / colCount;
     let totalRowMm = 0;
     for (const row of block.table.rows) {
       let maxCellLines = 1;
       for (const cell of row) {
-        const cellLines = wrapTextToLines(getPlainTextFromRuns(cell.runs), colWidth - 4, 9.5);
+        const spanWidth = colWidth * Math.max(1, cell.colSpan ?? 1);
+        const cellLines = wrapTextToLines(getPlainTextFromRuns(cell.runs), spanWidth - 4, 9.5);
         maxCellLines = Math.max(maxCellLines, cellLines.length);
       }
       totalRowMm += maxCellLines * 4.8 + block.table.cellPaddingMm * 2 + 1.5;

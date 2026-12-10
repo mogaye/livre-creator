@@ -40,7 +40,6 @@ import {
 import {
   compactRuns,
   parseRichContentToNovelBlocks,
-  plainTextToCleanHtml,
   sanitizePastedHtml,
 } from '../../core/import/richTextParser';
 import { getThemeById } from '../../core/themes/themes';
@@ -813,7 +812,7 @@ export const PageSurface: React.FC<{
     e.preventDefault();
     e.stopPropagation();
 
-    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : plainTextToCleanHtml(plain);
+    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : '';
     const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
       sectionId: section.id,
       detectChapters: true,
@@ -2362,7 +2361,7 @@ const FlowSliceNode: React.FC<{
     e.preventDefault();
     e.stopPropagation();
 
-    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : plainTextToCleanHtml(plain);
+    const cleanHtml = html.trim() ? sanitizePastedHtml(html) : '';
     const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
       sectionId: block.sectionId,
       detectChapters: true,

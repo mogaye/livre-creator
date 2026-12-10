@@ -205,6 +205,14 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     if (!el) return;
     el.focus();
 
+    const isEditorEmpty =
+      !el.textContent?.trim() && !el.querySelector('table, .katex, [data-bs-math]');
+    if (isEditorEmpty) {
+      el.innerHTML = cleanHtml;
+      syncFromDom();
+      return;
+    }
+
     const sel = typeof window !== 'undefined' ? window.getSelection() : null;
     if (sel && sel.rangeCount > 0 && el.contains(sel.anchorNode)) {
       const range = sel.getRangeAt(0);
@@ -212,8 +220,25 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       const tpl = document.createElement('template');
       tpl.innerHTML = cleanHtml;
       const frag = tpl.content;
+      const hasBlockInsert = Boolean(frag.querySelector('table, p, h1, h2, h3, h4, ul, ol, blockquote'));
       const lastNode = frag.lastChild;
-      range.insertNode(frag);
+
+      // Éviter d'imbriquer un <table> dans un <p> parent : insérer après le bloc courant si pertinent
+      const startEl =
+        range.startContainer.nodeType === 1
+          ? (range.startContainer as Element)
+          : range.startContainer.parentElement;
+      const hostBlock = startEl?.closest('p, div, h1, h2, h3, h4, blockquote');
+      if (hasBlockInsert && hostBlock && hostBlock !== el && hostBlock.parentElement === el) {
+        if (!hostBlock.textContent?.trim() && !hostBlock.querySelector('.katex, table')) {
+          hostBlock.replaceWith(frag);
+        } else {
+          hostBlock.after(frag);
+        }
+      } else {
+        range.insertNode(frag);
+      }
+
       if (lastNode) {
         const nextRange = document.createRange();
         nextRange.setStartAfter(lastNode);
@@ -253,21 +278,19 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         if (typeof navigator.clipboard.read === 'function') {
           const items = await navigator.clipboard.read();
           for (const item of items) {
+            let rawHtml = '';
+            let rawPlain = '';
             if (item.types.includes('text/html')) {
               const blob = await item.getType('text/html');
-              const rawHtml = await blob.text();
-              if (rawHtml.trim()) {
-                insertHtmlAtCursor(formatPastedPayload(rawHtml, ''));
-                return;
-              }
+              rawHtml = await blob.text();
             }
             if (item.types.includes('text/plain')) {
               const blob = await item.getType('text/plain');
-              const rawPlain = await blob.text();
-              if (rawPlain.trim()) {
-                insertHtmlAtCursor(formatPastedPayload('', rawPlain));
-                return;
-              }
+              rawPlain = await blob.text();
+            }
+            if (rawHtml.trim() || rawPlain.trim()) {
+              insertHtmlAtCursor(formatPastedPayload(rawHtml, rawPlain));
+              return;
             }
           }
         }
@@ -906,7 +929,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               aria-label="Zone de collage du texte du livre"
               onPaste={handlePaste}
               onInput={syncFromDom}
-              className="min-h-full w-full p-5 outline-none text-sm leading-relaxed text-[var(--bs-text)] font-serif [&_p]:mb-2.5 [&_div]:mb-1.5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:mt-2 [&_h1]:mb-1.5 [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-2 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-400 [&_blockquote]:pl-3 [&_blockquote]:italic [&_table]:w-full [&_table]:border-collapse [&_table]:my-2.5 [&_table]:text-xs [&_th]:border [&_th]:border-[var(--bs-border-strong)] [&_th]:bg-[var(--bs-surface-alt)] [&_th]:px-2 [&_th]:py-1 [&_th]:font-bold [&_th]:text-left [&_td]:border [&_td]:border-[var(--bs-border-strong)] [&_td]:px-2 [&_td]:py-1"
+              className="min-h-full w-full p-5 outline-none text-sm leading-relaxed text-[var(--bs-text)] font-serif [&_p]:mb-2.5 [&_div]:mb-1.5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:mt-2 [&_h1]:mb-1.5 [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-2 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-400 [&_blockquote]:pl-3 [&_blockquote]:italic [&_table]:w-full [&_table]:border-collapse [&_table]:my-2.5 [&_table]:text-xs [&_table]:border [&_table]:border-[var(--bs-border-strong)] [&_thead_th]:bg-emerald-700/15 [&_th]:border [&_th]:border-[var(--bs-border-strong)] [&_th]:bg-[var(--bs-surface-alt)] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-bold [&_th]:text-left [&_td]:border [&_td]:border-[var(--bs-border-strong)] [&_td]:px-2.5 [&_td]:py-1.5 [&_tbody_tr:nth-child(even)]:bg-[var(--bs-surface-alt)]/35"
             />
           </div>
 

@@ -223,5 +223,109 @@ describe('Rich Text & Novel Paste Engine', () => {
     expect(analyzed.outline.filter((o) => o.kind === 'table')).toHaveLength(3);
     expect(analyzed.highlights.some((h) => h.includes('3 tableau(x)'))).toBe(true);
   });
+
+  it('converts <pre> tables, Unicode/ASCII box tables, ARIA grids, 2-col semicolons, and plain-text clipboard fallback into exact tables', async () => {
+    const { reorganizePastedContentToCleanHtml } = await import('../import/richTextParser');
+    const { analyzeAndBeautifyPastedContent } = await import('../import/editorialTextAnalyzer');
+    const { getThemeById } = await import('../themes/themes');
+    const theme = getThemeById('pedagogique');
+
+    // 1) <pre><code> Markdown table + preservation of center/right alignments through reorganize -> analyze
+    const preHtml =
+      '<pre><code>| Notion | État | Score |\n| :--- | :---: | ---: |\n| Algèbre | Validé | 98 % |</code></pre>';
+    const reorgPre = reorganizePastedContentToCleanHtml(preHtml, '');
+    expect(reorgPre).toContain('<table>');
+    const analyzedPre = analyzeAndBeautifyPastedContent(reorgPre, '', {
+      sectionId: 'sec_1',
+      theme,
+    });
+    expect(analyzedPre.stats.tablesCount).toBe(1);
+    const tblPre = analyzedPre.blocks.find((b) => b.type === 'table')!.table!;
+    expect(tblPre.rows[1][1].align).toBe('center');
+    expect(tblPre.rows[1][2].align).toBe('right');
+
+    // 2) Unicode box-drawing table + ASCII +---+ table + 2-column semicolon table
+    const boxAndSemi = [
+      '┌─────────┬────────┐',
+      '│ Produit │ Prix   │',
+      '├─────────┼────────┤',
+      '│ Stylo   │ 3 €    │',
+      '└─────────┴────────┘',
+      '',
+      '+--------+--------+',
+      '| Ville  | Code   |',
+      '+--------+--------+',
+      '| Paris  | 75000  |',
+      '+--------+--------+',
+      '',
+      'Terme;Sens',
+      'Théorème;Proposition démontrée',
+      'Corollaire;Conséquence directe',
+    ].join('\n');
+
+    const analyzedPlain = analyzeAndBeautifyPastedContent('', boxAndSemi, {
+      sectionId: 'sec_1',
+      theme,
+    });
+    expect(analyzedPlain.stats.tablesCount).toBe(3);
+
+    // 3) ARIA role="table" (Notion / modern web apps)
+    const ariaHtml = `
+      <div role="table">
+        <div role="row"><div role="columnheader">Col A</div><div role="columnheader">Col B</div></div>
+        <div role="row"><div role="cell">Val 1</div><div role="cell">Val 2</div></div>
+      </div>
+    `;
+    expect(reorganizePastedContentToCleanHtml(ariaHtml, '')).toContain('<table>');
+
+    // 4) Clipboard HTML with generic <div> cells but TSV plain text falls back to exact table
+    const brokenDivHtml = '<div><span>Nom</span><span>Age</span></div><div><span>Ali</span><span>25</span></div>';
+    const tsvPlain = 'Nom\tAge\nAli\t25';
+    expect(reorganizePastedContentToCleanHtml(brokenDivHtml, tsvPlain)).toContain('<table>');
+
+    // 5) Exact screenshot patterns: banner title over 2-col box table + 1-col boxed card with bullets & *italic*
+    const screenshotSample = [
+      '┌──────────────────────────────────────────────────────────────────────┐',
+      '│ REPERES COMPARATIFS                                                  │',
+      '├──────────────────────────────────┬───────────────────────────────────┤',
+      '│ Abbé Prévost : Manon Lescaut     │ Albert Camus : L\'Étranger         │',
+      '├──────────────────────────────────┼───────────────────────────────────┤',
+      '│ (1731, XVIIIe siècle)            │ (1942, XXe siècle)                │',
+      '│ • Genre : Roman-mémoires         │ • Genre : Roman de l\'Absurde      │',
+      '└──────────────────────────────────┴───────────────────────────────────┘',
+      '',
+      '┌──────────────────────────────────────────────────────────────────────┐',
+      '│ L\'ÉTRANGE DESTIN DE WANGRIN (1973)                                   │',
+      '├──────────────────────────────────────────────────────────────────────┤',
+      '│ • Héros : Wangrin, interprète africain astucieux et polyglotte       │',
+      '│ • Thématique : La ruse (*rouerie*), l\'art de la négociation          │',
+      '│ • Forme : Biographie romancée issue de la tradition orale            │',
+      '└──────────────────────────────────────────────────────────────────────┘',
+    ].join('\n');
+
+    const reorgScreenshots = reorganizePastedContentToCleanHtml('', screenshotSample);
+    expect(reorgScreenshots).not.toContain('┌');
+    expect(reorgScreenshots).not.toContain('├');
+    expect(reorgScreenshots).not.toContain('└');
+    expect(reorgScreenshots).not.toContain('| REPERES COMPARATIFS |');
+
+    const analyzedScreenshots = analyzeAndBeautifyPastedContent(reorgScreenshots, '', {
+      sectionId: 'sec_1',
+      theme,
+    });
+    expect(analyzedScreenshots.stats.tablesCount).toBe(2);
+    const tbl1 = analyzedScreenshots.blocks.find((b) => b.type === 'table')!.table!;
+    expect(tbl1.headerRows).toBe(2);
+    expect(tbl1.rows[0][0].colSpan).toBe(2);
+    expect(tbl1.rows[0][0].runs.map((r) => r.text).join('')).toBe('REPERES COMPARATIFS');
+    expect(tbl1.rows[1]).toHaveLength(2);
+
+    const tbl2 = analyzedScreenshots.blocks.filter((b) => b.type === 'table')[1].table!;
+    expect(tbl2.headerRows).toBe(1);
+    expect(tbl2.rows[0][0].runs.map((r) => r.text).join('')).toBe("L'ÉTRANGE DESTIN DE WANGRIN (1973)");
+    expect(tbl2.rows[2][0].runs.some((r) => r.text === 'rouerie' && r.italic)).toBe(true);
+  });
 });
+
+
 
