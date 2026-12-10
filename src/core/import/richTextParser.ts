@@ -35,6 +35,7 @@ interface InlineFormatState {
   strike?: boolean;
   sup?: boolean;
   sub?: boolean;
+  color?: string;
 }
 
 function sameFormat(a: TextRun, b: TextRun): boolean {
@@ -109,6 +110,22 @@ function parseStyleOverrides(styleAttr: string | null, current: InlineFormatStat
     if (val === 'none') {
       next.underline = false;
       next.strike = false;
+    }
+  }
+
+  const colorMatch = s.match(/(?:^|;)\s*color\s*:\s*([^;]+)/);
+  if (colorMatch) {
+    const rawColor = colorMatch[1].trim();
+    const isNeutralDefault =
+      rawColor === 'inherit' ||
+      rawColor === 'initial' ||
+      rawColor === 'black' ||
+      rawColor === '#000' ||
+      rawColor === '#000000' ||
+      rawColor === 'rgb(0, 0, 0)' ||
+      rawColor === 'rgb(0,0,0)';
+    if (rawColor && !isNeutralDefault) {
+      next.color = rawColor;
     }
   }
 
@@ -241,6 +258,7 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
     if (parentFmt.underline) html = `<u>${html}</u>`;
     if (parentFmt.italic) html = `<em>${html}</em>`;
     if (parentFmt.bold) html = `<strong>${html}</strong>`;
+    if (parentFmt.color) html = `<span style="color:${escapeAttrVal(parentFmt.color)}">${html}</span>`;
     return html;
   }
 
@@ -342,6 +360,7 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
       ...(parentFmt.strike ? { strike: true } : {}),
       ...(parentFmt.sup ? { sup: true } : {}),
       ...(parentFmt.sub ? { sub: true } : {}),
+      ...(parentFmt.color ? { color: parentFmt.color } : {}),
     });
     return;
   }
@@ -1113,6 +1132,7 @@ function runsToCleanHtml(runs: TextRun[], renderMathWidgets: boolean): string {
       if (r.underline) out = `<u>${out}</u>`;
       if (r.italic) out = `<em>${out}</em>`;
       if (r.bold) out = `<strong>${out}</strong>`;
+      if (r.color) out = `<span style="color:${escapeAttrVal(r.color)}">${out}</span>`;
       return out;
     })
     .join('');

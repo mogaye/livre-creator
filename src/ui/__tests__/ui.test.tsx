@@ -598,11 +598,12 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog).not.toBeNull();
-    expect(dialog!.textContent).toContain('Interface Roman uniquement');
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    const pastePage = container.querySelector('[data-paste-book-page="true"]');
+    expect(pastePage).not.toBeNull();
+    expect(pastePage!.textContent).toContain('Interface Roman uniquement');
 
-    const textbox = dialog!.querySelector('[role="textbox"]') as HTMLDivElement | null;
+    const textbox = pastePage!.querySelector('[role="textbox"]') as HTMLDivElement | null;
     expect(textbox).not.toBeNull();
 
     const longBody = Array.from(
@@ -629,7 +630,10 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const applyBtn = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    // Aperçu visuel feuille par feuille affiché avant d'appliquer au livre
+    expect(pastePage!.querySelectorAll('[data-paste-sheet-preview="true"]').length).toBeGreaterThanOrEqual(2);
+
+    const applyBtn = Array.from(pastePage!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Mettre dans le livre')
     );
     expect(applyBtn).toBeDefined();
@@ -640,6 +644,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
+    expect(container.querySelector('[data-paste-book-page="true"]')).toBeNull();
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     // Vérifier que le profil est bien passé en littérature ("Coller roman" dans TopBar)
     expect(container.querySelector('header')?.textContent).toContain('Coller roman');
@@ -838,8 +843,8 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const dialog = container.querySelector('[role="dialog"]')!;
-    const textbox = dialog.querySelector('[role="textbox"]') as HTMLDivElement;
+    const pastePage = container.querySelector('[data-paste-book-page="true"]')!;
+    const textbox = pastePage.querySelector('[role="textbox"]') as HTMLDivElement;
     const longHtml = Array.from(
       { length: 40 },
       (_, i) =>
@@ -857,7 +862,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const applyBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    const applyBtn = Array.from(pastePage.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Mettre dans le livre')
     )!;
     await act(async () => {
@@ -3172,18 +3177,21 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    const dialog = container.querySelector('[role="dialog"]')!;
-    const textbox = dialog.querySelector<HTMLDivElement>('[role="textbox"]')!;
-    const previewPane = dialog.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
+    const pastePage = container.querySelector('[data-paste-book-page="true"]')!;
+    expect(pastePage).not.toBeNull();
+    const textbox = pastePage.querySelector<HTMLDivElement>('[role="textbox"]')!;
+    const previewPane = pastePage.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
     expect(previewPane).not.toBeNull();
 
     const rawDisorganizedText = [
+      'Partie I : Algèbre linéaire',
       'Chapitre 1 : Formules fondamentales',
       '   ',
       'Voici   la   formule quadratique   classique :',
       '$$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$',
       '- Premier point sur le discriminant Δ = b² - 4ac',
       '- Deuxième point sur les racines réelles',
+      'Définition : On appelle discriminant la quantité b² - 4ac.',
     ].join('\n');
 
     await act(async () => {
@@ -3197,15 +3205,18 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    // Avant même d'importer, la zone collée et l'aperçu réorganisé affichent l'équation rendue et la structure
+    // Avant même d'importer, la zone collée et la visuelle sur feuille affichent l'équation rendue, la structure, les puces, soulignements et couleurs
     expect(textbox.querySelector('.katex')).not.toBeNull();
     expect(previewPane.querySelector('.katex')).not.toBeNull();
     expect(previewPane.querySelector('.katex .mfrac')).not.toBeNull();
+    expect(previewPane.querySelectorAll('[data-paste-sheet-preview="true"]').length).toBeGreaterThanOrEqual(1);
+    expect(previewPane.textContent).toContain('Partie I : Algèbre linéaire');
     expect(previewPane.textContent).toContain('Chapitre 1 : Formules fondamentales');
     expect(previewPane.textContent).toContain('Premier point sur le discriminant');
-    expect(dialog.textContent).toContain('1 équation(s)');
+    expect(previewPane.textContent).toContain('Définition');
+    expect(pastePage.textContent).toContain('1 équation(s)');
 
-    const applyBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    const applyBtn = Array.from(pastePage.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Mettre dans le livre')
     )!;
     await act(async () => {
@@ -3213,7 +3224,7 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[data-paste-book-page="true"]')).toBeNull();
     const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
     expect(sheet.querySelector('.katex')).not.toBeNull();
     expect(sheet.querySelector('.katex .mfrac')).not.toBeNull();
@@ -3293,16 +3304,16 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     expect(renderedBlock.querySelector('[data-bs-math]')?.getAttribute('data-bs-math')).toBe('x^2 + U_n');
     expect(renderedBlock.textContent).toContain('Un élève calcule');
 
-    // 2) PasteBookModal : coller HTML avec <sup>/<sub> et notations Un+1, U0, 10^-3
+    // 2) PasteBookPage : coller HTML avec <sup>/<sub> et notations Un+1, U0, 10^-3
     const pasteBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Coller un texte dans le livre"]')!;
     await act(async () => {
       pasteBtn.click();
     });
     await flush();
 
-    const dialog = container.querySelector('[role="dialog"]')!;
-    const textbox = dialog.querySelector<HTMLDivElement>('[role="textbox"]')!;
-    const previewPane = dialog.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
+    const pastePage = container.querySelector('[data-paste-book-page="true"]')!;
+    const textbox = pastePage.querySelector<HTMLDivElement>('[role="textbox"]')!;
+    const previewPane = pastePage.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
     const htmlWithPowersAndSeqs =
       '<p>Un élève étudie la suite (U<sub>n</sub>) avec U<sub>n+1</sub> = 2U<sub>n</sub> + x<sup>2</sup>, U0 = 1 et 10<sup>-3</sup>.</p>';
 

@@ -11,7 +11,7 @@ import { EditorContextMenuHost } from './ui/editor/EditorContextMenu';
 import { AIAssistantModal } from './ui/modals/AIAssistantModal';
 import { DidacticBlocksModal } from './ui/modals/DidacticBlocksModal';
 import { EditorialWorkshopModal } from './ui/modals/EditorialWorkshopModal';
-import { PasteBookModal } from './ui/modals/PasteBookModal';
+import { PasteBookPage } from './ui/pages/PasteBookPage';
 import { PresentationModal } from './ui/modals/PresentationModal';
 import { PageDesignStudioModal } from './ui/modals/PageDesignStudioModal';
 import {
@@ -78,6 +78,8 @@ const BookStudioShell: React.FC = () => {
     <>
       {screen === 'dashboard' ? (
         <Dashboard />
+      ) : activeModal === 'paste-book' ? (
+        <PasteBookPage onClose={closeModal} />
       ) : (
         <div className="h-screen w-screen flex flex-col overflow-hidden bs-edit-shell">
           <TopBar />
@@ -161,7 +163,6 @@ const BookStudioShell: React.FC = () => {
           {activeModal === 'history' && <HistoryModal onClose={closeModal} />}
           {activeModal === 'notes-biblio' && <NotesBiblioModal onClose={closeModal} />}
           {activeModal === 'preferences' && <PreferencesModal onClose={closeModal} />}
-          {activeModal === 'paste-book' && <PasteBookModal onClose={closeModal} />}
           {activeModal === 'didactic-blocks' && <DidacticBlocksModal onClose={closeModal} />}
           {activeModal === 'editorial-workshop' && <EditorialWorkshopModal onClose={closeModal} />}
           {activeModal === 'page-design-studio' && <PageDesignStudioModal onClose={closeModal} />}

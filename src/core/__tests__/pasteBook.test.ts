@@ -115,4 +115,43 @@ describe('Rich Text & Novel Paste Engine', () => {
       { text: ' entier' },
     ]);
   });
+
+  it('analyzes pasted text deeply: detects parts, chapters, outlines, underlines, colors, bolds, bullets, numbering, and callouts', async () => {
+    const { analyzeAndBeautifyPastedContent } = await import('../import/editorialTextAnalyzer');
+    const { getThemeById } = await import('../themes/themes');
+    const theme = getThemeById('pedagogical' in {} ? 'pedagogique' : 'pedagogique');
+
+    const rawText = [
+      'Partie I : Fondements du raisonnement',
+      'Chapitre 1 : Méthodologie',
+      'Introduction',
+      'On appelle axiome fondamental une proposition admise sans démonstration.',
+      'Les étapes clés : 1) observer les faits ; 2) formuler une hypothèse ; 3) valider par le calcul.',
+      'Définition : Une démonstration rigoureuse relie chaque étape par implication logique.',
+      'Attention : Il faut impérativement vérifier les hypothèses de départ.',
+      '- Premier élément à vérifier',
+      '- Deuxième élément essentiel',
+      '$$E = mc^2$$',
+    ].join('\n');
+
+    const result = analyzeAndBeautifyPastedContent('', rawText, {
+      sectionId: 'sec_1',
+      theme,
+      colorProfile: 'pedagogical',
+    });
+
+    expect(result.stats.partsCount).toBe(1);
+    expect(result.stats.chaptersCount).toBe(2); // 1 Partie + 1 Chapitre enregistrés dans chapters
+    expect(result.stats.outlinesCount).toBeGreaterThanOrEqual(1);
+    expect(result.stats.calloutsCount).toBe(2); // Définition + Attention
+    expect(result.stats.listItemsCount).toBe(5); // 3 numérotés + 2 puces
+    expect(result.stats.underlinedCount).toBeGreaterThanOrEqual(2);
+    expect(result.stats.coloredCount).toBeGreaterThanOrEqual(3);
+    expect(result.stats.boldedCount).toBeGreaterThanOrEqual(3);
+    expect(result.stats.equationsCount).toBe(1);
+    expect(result.outline.some((o) => o.kind === 'part')).toBe(true);
+    expect(result.outline.some((o) => o.kind === 'chapter')).toBe(true);
+    expect(result.outline.some((o) => o.kind === 'section')).toBe(true);
+    expect(result.outline.some((o) => o.kind === 'callout')).toBe(true);
+  });
 });
