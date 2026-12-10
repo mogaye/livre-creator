@@ -3337,6 +3337,80 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 20000);
+
+  it('detects pasted Markdown and HTML tables in PasteBookPage, renders them on sheet preview, and imports them into book pages', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    )!;
+    await act(async () => {
+      model1Btn.click();
+    });
+    await flush();
+
+    const pasteBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Coller un texte dans le livre"]')!;
+    await act(async () => {
+      pasteBtn.click();
+    });
+    await flush();
+
+    const pastePage = container.querySelector('[data-paste-book-page="true"]')!;
+    const textbox = pastePage.querySelector<HTMLDivElement>('[role="textbox"]')!;
+    const previewPane = pastePage.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
+
+    const rawWithTable = [
+      'Chapitre 1 : Bilan annuel',
+      '',
+      '| Indicateur | Résultat | Variation |',
+      '| :--- | :---: | ---: |',
+      '| Ventes | 1240 | +18 % |',
+      '| Fidélité | 91 % | +6 % |',
+    ].join('\n');
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? rawWithTable : ''),
+      };
+      textbox.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    expect(textbox.querySelector('table')).not.toBeNull();
+    expect(previewPane.querySelector('[data-paste-sheet-preview="true"] table')).not.toBeNull();
+    expect(previewPane.textContent).toContain('Indicateur');
+    expect(previewPane.textContent).toContain('1240');
+    expect(pastePage.textContent).toContain('1 tableau(x)');
+
+    const applyBtn = Array.from(pastePage.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Mettre dans le livre')
+    )!;
+    await act(async () => {
+      applyBtn.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    expect(sheet.querySelector('table')).not.toBeNull();
+    expect(sheet.textContent).toContain('Fidélité');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });
+
 
 

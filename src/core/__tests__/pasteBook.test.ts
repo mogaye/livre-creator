@@ -154,4 +154,74 @@ describe('Rich Text & Novel Paste Engine', () => {
     expect(result.outline.some((o) => o.kind === 'section')).toBe(true);
     expect(result.outline.some((o) => o.kind === 'callout')).toBe(true);
   });
+
+  it('detects HTML, Markdown pipe, TSV, and semicolon tables and enriches them cleanly', async () => {
+    const { analyzeAndBeautifyPastedContent } = await import('../import/editorialTextAnalyzer');
+    const { getThemeById } = await import('../themes/themes');
+    const theme = getThemeById('pedagogique');
+
+    // 1) HTML table (Word / Google Docs)
+    const htmlTable = `
+      <table>
+        <thead><tr><th>Notion</th><th>Statut</th><th>Score</th></tr></thead>
+        <tbody>
+          <tr><td>Clarté</td><td>Essentiel</td><td>95 %</td></tr>
+          <tr><td>Rythme</td><td>Important</td><td>80 %</td></tr>
+        </tbody>
+      </table>
+    `;
+    const htmlParsed = parseRichContentToNovelBlocks(sanitizePastedHtml(htmlTable), '', {
+      sectionId: 'sec_1',
+    });
+    expect(htmlParsed.tableCount).toBe(1);
+    expect(htmlParsed.blocks[0].type).toBe('table');
+    expect(htmlParsed.blocks[0].table?.rows).toHaveLength(3);
+    expect(htmlParsed.blocks[0].table?.headerRows).toBe(1);
+
+    // 2) Markdown pipe table + TSV + semicolon table in plain text
+    const mixedPlain = [
+      'Chapitre 1 : Données comparatives',
+      '',
+      '| Critère | Méthode | Taux |',
+      '| :--- | :---: | ---: |',
+      '| Structure | Analyse complète | 92 % |',
+      '| Lisibilité | Attention au contraste | 88 % |',
+      '',
+      'Produit\tCatégorie\tPrix',
+      'Cahier\tPapeterie\t12 €',
+      'Manuel\tÉdition\t28 €',
+      '',
+      'Trimestre;Objectif;Réalisation',
+      'T1;Découverte;100 %',
+      'T2;Consolidation;85 %',
+    ].join('\n');
+
+    const analyzed = analyzeAndBeautifyPastedContent('', mixedPlain, {
+      sectionId: 'sec_1',
+      theme,
+      colorProfile: 'pedagogical',
+    });
+
+    expect(analyzed.stats.tablesCount).toBe(3);
+    const tableBlocks = analyzed.blocks.filter((b) => b.type === 'table');
+    expect(tableBlocks).toHaveLength(3);
+
+    // Markdown pipe table preserves alignments + right-aligns numeric cells without breaking white header text
+    const mdTable = tableBlocks[0].table!;
+    expect(mdTable.preset).toBe('pedagogical');
+    expect(mdTable.rows[0][0].runs.every((r) => !r.color)).toBe(true);
+    expect(mdTable.rows[1][1].align).toBe('center');
+    expect(mdTable.rows[1][2].align).toBe('right');
+    expect(mdTable.rows[2][1].runs.some((r) => r.text.toLowerCase().includes('attention') && r.bold && r.color)).toBe(true);
+
+    // TSV table & semicolon table parsed cleanly
+    expect(tableBlocks[1].table?.rows).toHaveLength(3);
+    expect(tableBlocks[1].table?.rows[1][2].align).toBe('right');
+    expect(tableBlocks[2].table?.rows).toHaveLength(3);
+
+    // Outline & highlights include detected tables
+    expect(analyzed.outline.filter((o) => o.kind === 'table')).toHaveLength(3);
+    expect(analyzed.highlights.some((h) => h.includes('3 tableau(x)'))).toBe(true);
+  });
 });
+

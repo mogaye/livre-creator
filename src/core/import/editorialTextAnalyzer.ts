@@ -2,6 +2,8 @@ import type {
   CalloutVariant,
   Chapter,
   FlowBlock,
+  TableData,
+  TablePreset,
   TextRun,
   ThemeDefinition,
 } from '../model/types';
@@ -28,13 +30,14 @@ export interface EditorialAnalysisOptions {
   autoUnderline?: boolean;
   autoColor?: boolean;
   autoCallouts?: boolean;
+  autoTables?: boolean;
   splitDenseParagraphs?: boolean;
   extractEquations?: boolean;
 }
 
 export interface EditorialOutlineItem {
   id: string;
-  kind: 'part' | 'chapter' | 'section' | 'subsection' | 'callout';
+  kind: 'part' | 'chapter' | 'section' | 'subsection' | 'callout' | 'table';
   title: string;
   blockId: string;
   level: 1 | 2 | 3 | 4;
@@ -50,6 +53,7 @@ export interface EditorialAnalysisStats {
   outlinesCount: number;
   listItemsCount: number;
   calloutsCount: number;
+  tablesCount: number;
   equationsCount: number;
   underlinedCount: number;
   boldedCount: number;
@@ -555,6 +559,26 @@ function splitLongProseParagraph(
     .filter((b) => getPlainTextFromRuns(b.runs).trim().length > 0);
 }
 
+function resolveTablePreset(theme: ThemeDefinition, profile: EditorialColorProfile): TablePreset {
+  switch (profile) {
+    case 'vivid':
+      return 'colorful';
+    case 'literary':
+      return 'minimal';
+    case 'pedagogical':
+      return 'pedagogical';
+    case 'editorial':
+    default:
+      return theme.tablePreset;
+  }
+}
+
+function looksNumericCell(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return /^[+-]?\d{1,4}(?:[\s.,]\d{1,4})*(?:\s?(?:%|€|\$|kg|mg|km|cm|mm|m|s|h|ans?))?$/i.test(t);
+}
+
 export function analyzeAndBeautifyPastedContent(
   htmlInput: string,
   plainInput: string,
@@ -572,17 +596,20 @@ export function analyzeAndBeautifyPastedContent(
     autoUnderline = true,
     autoColor = true,
     autoCallouts = true,
+    autoTables = true,
     splitDenseParagraphs = true,
     extractEquations = true,
   } = options;
 
   const palette = resolveSemanticPalette(theme, colorProfile);
+  const tablePreset = resolveTablePreset(theme, colorProfile);
 
   const baseParsed = parseRichContentToNovelBlocks(htmlInput, plainInput, {
     sectionId,
     detectChapters,
     chapterColor: palette.chapterColor,
     extractEquations,
+    extractTables: autoTables,
     reorganize: true,
   });
 
@@ -594,6 +621,7 @@ export function analyzeAndBeautifyPastedContent(
   let partsCount = 0;
   let outlinesCount = 0;
   let calloutsCount = 0;
+  let tablesCount = 0;
 
   const rawBlocks = baseParsed.blocks;
   let afterColonHeading = false;
@@ -607,6 +635,70 @@ export function analyzeAndBeautifyPastedContent(
 
     if (blk.type === 'equation') {
       finalBlocks.push({ ...blk, chapterId: currentChapterId });
+      afterColonHeading = false;
+      continue;
+    }
+
+    if (blk.type === 'table' && blk.table) {
+      tablesCount += 1;
+      const headerRowsCount = Math.max(0, blk.table.headerRows);
+      const styledRows = blk.table.rows.map((row, rIdx) =>
+        row.map((cell) => {
+          const isHeader = rIdx < headerRowsCount;
+          if (isHeader) {
+            // Préserver la lisibilité du texte blanc sur les en-têtes sombres (pas de couleur sombre sur runs)
+            return {
+              ...cell,
+              bold: true,
+              runs: cell.runs.map((r) => {
+                const cleaned = { ...r, bold: true };
+                delete cleaned.color;
+                return cleaned;
+              }),
+            };
+          }
+          const cellPlain = getPlainTextFromRuns(cell.runs);
+          const enrichedCellRuns = enrichProseRuns(cell.runs, palette, {
+            autoBold,
+            autoUnderline,
+            autoColor,
+          });
+          return {
+            ...cell,
+            align: cell.align ?? (looksNumericCell(cellPlain) ? 'right' : 'left'),
+            runs: enrichedCellRuns,
+          };
+        })
+      );
+
+      const styledTable: TableData = {
+        ...blk.table,
+        preset: tablePreset,
+        borderColor: theme.palette.border || blk.table.borderColor || '#CBD5E1',
+        rows: styledRows,
+      };
+
+      finalBlocks.push({
+        ...blk,
+        chapterId: currentChapterId,
+        table: styledTable,
+      });
+
+      const headerPreview = (styledRows[0] ?? [])
+        .map((c) => getPlainTextFromRuns(c.runs).trim())
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(' · ');
+      const rowLabel = `${styledRows.length} ligne${styledRows.length > 1 ? 's' : ''}`;
+      outline.push({
+        id: createId('out'),
+        kind: 'table',
+        title: headerPreview ? `${headerPreview} (${rowLabel})` : `Tableau structuré (${rowLabel})`,
+        blockId: blk.id,
+        level: 3,
+        color: palette.sectionColor,
+        badgeLabel: 'Tableau',
+      });
       afterColonHeading = false;
       continue;
     }
@@ -946,6 +1038,23 @@ export function analyzeAndBeautifyPastedContent(
       equationsCount += 1;
       continue;
     }
+    if (b.type === 'table' && b.table) {
+      for (const row of b.table.rows) {
+        for (const cell of row) {
+          const cellText = getPlainTextFromRuns(cell.runs).trim();
+          if (cellText) {
+            wordCount += cellText.split(/\s+/).filter(Boolean).length;
+          }
+          for (const r of cell.runs) {
+            if (!r.text.trim()) continue;
+            if (r.underline) underlinedCount += 1;
+            if (r.bold) boldedCount += 1;
+            if (r.color) coloredCount += 1;
+          }
+        }
+      }
+      continue;
+    }
     if (b.type === 'list-item') listItemsCount += 1;
     const text = getPlainTextFromRuns(b.runs).trim();
     if (text) {
@@ -965,6 +1074,7 @@ export function analyzeAndBeautifyPastedContent(
   if (outlinesCount > 0) highlights.push(`${outlinesCount} grande(s) ligne(s) mise(s) en relief`);
   if (listItemsCount > 0) highlights.push(`${listItemsCount} élément(s) à puces ou numérotés`);
   if (calloutsCount > 0) highlights.push(`${calloutsCount} encadré(s) créé(s)`);
+  if (tablesCount > 0) highlights.push(`${tablesCount} tableau(x) structuré(s)`);
   if (underlinedCount > 0) highlights.push(`${underlinedCount} passage(s) souligné(s)`);
   if (coloredCount > 0) highlights.push(`${coloredCount} mise(s) en couleur`);
   if (boldedCount > 0) highlights.push(`${boldedCount} passage(s) en gras`);
@@ -982,6 +1092,7 @@ export function analyzeAndBeautifyPastedContent(
       outlinesCount,
       listItemsCount,
       calloutsCount,
+      tablesCount,
       equationsCount,
       underlinedCount,
       boldedCount,
@@ -1013,6 +1124,12 @@ Dans un document de travail, les idées arrivent souvent en bloc continu. Grâce
 - Souligner les concepts fondamentaux et les règles d'or ;
 - Coloriser les alertes et les définitions importantes ;
 - Mettre en forme les équations comme $$E = mc^2$$ ou $U_{n+1} = 2U_n + 1$.
+
+| Élément détecté | Effet typographique | Gain de lecture |
+| :--- | :--- | ---: |
+| Parties et chapitres | Mise en relief et hiérarchie | 100 % |
+| Définitions et alertes | Encadrés colorés automatiques | 45 % |
+| Données structurées | Tableau mis en page | 60 % |
 
 Attention : Un texte sans contraste visuel fatigue le lecteur après seulement deux pages de lecture continue.
 

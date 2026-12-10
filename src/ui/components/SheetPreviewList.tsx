@@ -14,6 +14,7 @@ import { getThemeById } from '../../core/themes/themes';
 import {
   CalloutCardRenderer,
   EquationRenderer,
+  TableRenderer,
   renderRunsInline,
 } from './ElementRenderers';
 import { PageDesignOverlay } from './PageDesignOverlay';
@@ -95,6 +96,25 @@ const PreviewFlowSlice: React.FC<{
         className="absolute flex items-center justify-center py-0.5"
       >
         <EquationRenderer latex={block.equation.latex} fontSizePt={10.5 * zoom} />
+      </div>
+    );
+  }
+
+  if (block.type === 'table' && block.table) {
+    return (
+      <div
+        data-flow-slice-col={slice.columnIndex}
+        data-base-top-px={mmToPx(slice.yMm, zoom)}
+        data-preview-block-id={block.id}
+        style={{
+          left: mmToPx(slice.xMm, zoom),
+          top: mmToPx(slice.yMm, zoom),
+          width: mmToPx(slice.widthMm, zoom),
+          minHeight: mmToPx(slice.heightMm, zoom),
+        }}
+        className={`absolute ${highlighted ? 'ring-2 ring-blue-500 rounded-md' : ''}`}
+      >
+        <TableRenderer table={block.table} zoom={zoom} editable={false} />
       </div>
     );
   }

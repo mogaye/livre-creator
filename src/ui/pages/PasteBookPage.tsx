@@ -15,6 +15,7 @@ import {
   ListOrdered,
   Palette,
   Sparkles,
+  Table2,
   Underline,
   Wand2,
   ZoomIn,
@@ -54,6 +55,8 @@ const BLOCK_BOUNDARY_TAGS = new Set([
   'blockquote',
   'section',
   'article',
+  'table',
+  'tr',
 ]);
 
 function extractPlainTextWithMathFromDom(rootEl: HTMLElement): string {
@@ -72,6 +75,31 @@ function extractPlainTextWithMathFromDom(rootEl: HTMLElement): string {
     const tag = el.tagName.toLowerCase();
     if (tag === 'br') {
       parts.push('\n');
+      return;
+    }
+    if (tag === 'tr') {
+      if (parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+        parts.push('\n');
+      }
+      const cells = Array.from(el.children).filter((c) => {
+        const ct = c.tagName.toLowerCase();
+        return ct === 'td' || ct === 'th';
+      });
+      if (cells.length > 0) {
+        cells.forEach((cell, idx) => {
+          if (idx > 0) parts.push('\t');
+          for (const child of Array.from(cell.childNodes)) {
+            walk(child);
+          }
+        });
+      } else {
+        for (const child of Array.from(el.childNodes)) {
+          walk(child);
+        }
+      }
+      if (parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+        parts.push('\n');
+      }
       return;
     }
     const isBlock = el !== rootEl && BLOCK_BOUNDARY_TAGS.has(tag);
@@ -150,6 +178,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [autoBold, setAutoBold] = useState(true);
   const [autoBulletsAndNumbering, setAutoBulletsAndNumbering] = useState(true);
   const [autoCallouts, setAutoCallouts] = useState(true);
+  const [autoTables, setAutoTables] = useState(true);
   const [splitDenseParagraphs, setSplitDenseParagraphs] = useState(true);
 
   const [previewZoom, setPreviewZoom] = useState(0.68);
@@ -199,10 +228,11 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   };
 
   const formatPastedPayload = (rawHtml: string, rawPlain: string): string => {
-    if (detectOutlines || autoBulletsAndNumbering) {
+    if (detectOutlines || autoBulletsAndNumbering || autoTables) {
       return reorganizePastedContentToCleanHtml(rawHtml, rawPlain, {
         detectChapters,
         renderMathWidgets: true,
+        extractTables: autoTables,
       });
     }
     return rawHtml.trim() ? sanitizePastedHtml(rawHtml) : plainTextToCleanHtml(rawPlain);
@@ -274,6 +304,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const organizedHtml = reorganizePastedContentToCleanHtml(rawHtml, rawPlain, {
       detectChapters,
       renderMathWidgets: true,
+      extractTables: autoTables,
     });
     el.innerHTML = organizedHtml;
     syncFromDom();
@@ -318,6 +349,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           outlinesCount: 0,
           listItemsCount: 0,
           calloutsCount: 0,
+          tablesCount: 0,
           equationsCount: 0,
           underlinedCount: 0,
           boldedCount: 0,
@@ -337,6 +369,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       autoUnderline,
       autoColor,
       autoCallouts,
+      autoTables,
       splitDenseParagraphs,
       extractEquations: true,
     });
@@ -354,6 +387,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     autoUnderline,
     autoColor,
     autoCallouts,
+    autoTables,
     splitDenseParagraphs,
   ]);
 
@@ -577,6 +611,13 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       checked: autoCallouts,
       onChange: setAutoCallouts,
       icon: <Highlighter className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'tables',
+      label: 'Tableaux auto',
+      checked: autoTables,
+      onChange: setAutoTables,
+      icon: <Table2 className="w-3.5 h-3.5" />,
     },
   ];
 
@@ -865,7 +906,7 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               aria-label="Zone de collage du texte du livre"
               onPaste={handlePaste}
               onInput={syncFromDom}
-              className="min-h-full w-full p-5 outline-none text-sm leading-relaxed text-[var(--bs-text)] font-serif [&_p]:mb-2.5 [&_div]:mb-1.5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:mt-2 [&_h1]:mb-1.5 [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-2 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-400 [&_blockquote]:pl-3 [&_blockquote]:italic"
+              className="min-h-full w-full p-5 outline-none text-sm leading-relaxed text-[var(--bs-text)] font-serif [&_p]:mb-2.5 [&_div]:mb-1.5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:mt-2 [&_h1]:mb-1.5 [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-2 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-400 [&_blockquote]:pl-3 [&_blockquote]:italic [&_table]:w-full [&_table]:border-collapse [&_table]:my-2.5 [&_table]:text-xs [&_th]:border [&_th]:border-[var(--bs-border-strong)] [&_th]:bg-[var(--bs-surface-alt)] [&_th]:px-2 [&_th]:py-1 [&_th]:font-bold [&_th]:text-left [&_td]:border [&_td]:border-[var(--bs-border-strong)] [&_td]:px-2 [&_td]:py-1"
             />
           </div>
 
@@ -962,9 +1003,9 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                       </div>
                     </div>
                     <div className="p-2 rounded-[7px] border border-[var(--bs-border-strong)] bg-[var(--bs-bg)]/50">
-                      <div className="text-[11px] text-[var(--bs-muted)]">Puces / Encadrés</div>
+                      <div className="text-[11px] text-[var(--bs-muted)]">Puces / Enc. / Tab.</div>
                       <div className="text-sm font-bold">
-                        {analysis.stats.listItemsCount} / {analysis.stats.calloutsCount}
+                        {analysis.stats.listItemsCount} / {analysis.stats.calloutsCount} / {analysis.stats.tablesCount}
                       </div>
                     </div>
                   </div>
@@ -997,6 +1038,9 @@ export const PasteBookPage: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               {analysis.blocks.length > 0 && (
                 <span className="text-xs text-[var(--bs-muted)] tabular-nums hidden sm:inline">
                   · {totalPreviewPages} page(s)
+                  {analysis.stats.tablesCount > 0
+                    ? ` · ${analysis.stats.tablesCount} tableau(x)`
+                    : ''}
                   {analysis.stats.equationsCount > 0
                     ? ` · ${analysis.stats.equationsCount} équation(s)`
                     : ''}

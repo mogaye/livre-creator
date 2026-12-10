@@ -1,4 +1,4 @@
-import type { Chapter, FlowBlock, TextRun } from '../model/types';
+import type { Chapter, FlowBlock, TableCell, TableData, TextRun } from '../model/types';
 import { createId } from '../model/defaults';
 import {
   containsMathExpression,
@@ -18,6 +18,7 @@ export interface ParsedNovelContent {
   equationCount: number;
   headingCount: number;
   listCount: number;
+  tableCount: number;
 }
 
 export interface ParseNovelOptions {
@@ -25,6 +26,7 @@ export interface ParseNovelOptions {
   detectChapters?: boolean;
   chapterColor?: string;
   extractEquations?: boolean;
+  extractTables?: boolean;
   reorganize?: boolean;
 }
 
@@ -314,8 +316,17 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   if (tag === 'p' || tag === 'div' || tag === 'blockquote' || tag === 'li') {
     return `<${tag}>${childrenHtml || '<br>'}</${tag}>`;
   }
-  if (tag === 'ul' || tag === 'ol') {
+  if (tag === 'ul' || tag === 'ol' || tag === 'table' || tag === 'thead' || tag === 'tbody' || tag === 'tfoot' || tag === 'tr') {
     return `<${tag}>${childrenHtml}</${tag}>`;
+  }
+  if (tag === 'th' || tag === 'td') {
+    const colspan = el.getAttribute('colspan');
+    const rowspan = el.getAttribute('rowspan');
+    const attrs = [
+      colspan && Number(colspan) > 1 ? ` colspan="${escapeAttrVal(colspan)}"` : '',
+      rowspan && Number(rowspan) > 1 ? ` rowspan="${escapeAttrVal(rowspan)}"` : '',
+    ].join('');
+    return `<${tag}${attrs}>${childrenHtml}</${tag}>`;
   }
   return childrenHtml;
 }
@@ -586,6 +597,291 @@ const BLOCK_TAGS = new Set([
   'article',
 ]);
 
+function parseHtmlTableToTableData(
+  tableEl: Element,
+  parentFmt: InlineFormatState,
+  reorganize: boolean
+): TableData | null {
+  const rowEls = Array.from(tableEl.querySelectorAll('tr')).filter(
+    (tr) => tr.closest('table') === tableEl
+  );
+  if (rowEls.length === 0) return null;
+
+  const theadRows = tableEl.querySelectorAll('thead tr').length;
+  const rows: TableCell[][] = [];
+  let maxCols = 0;
+
+  rowEls.forEach((tr, rIdx) => {
+    const cellEls = Array.from(tr.children).filter((c) => {
+      const t = c.tagName.toLowerCase();
+      return t === 'th' || t === 'td';
+    });
+    if (cellEls.length === 0) return;
+
+    const rowCells: TableCell[] = cellEls.map((cellEl) => {
+      const isTh = cellEl.tagName.toLowerCase() === 'th';
+      const cellRuns: TextRun[] = [];
+      collectRunsFromNode(cellEl, parentFmt, cellRuns);
+      let cleaned = stripTrailingBreaks(reorganize ? normalizeRunsWhitespace(cellRuns) : cellRuns);
+      if (cleaned.length === 0) cleaned = [{ text: '' }];
+
+      const colSpanRaw = Number.parseInt(cellEl.getAttribute('colspan') ?? '', 10);
+      const rowSpanRaw = Number.parseInt(cellEl.getAttribute('rowspan') ?? '', 10);
+      const alignAttr = (cellEl.getAttribute('align') ?? '').toLowerCase();
+      const styleAttr = (cellEl.getAttribute('style') ?? '').toLowerCase();
+      const alignMatch = styleAttr.match(/text-align\s*:\s*(left|center|right|justify)/);
+      const align = (alignMatch?.[1] ??
+        (['left', 'center', 'right', 'justify'].includes(alignAttr) ? alignAttr : undefined)) as
+        | TableCell['align']
+        | undefined;
+
+      const isHeader = isTh || (theadRows > 0 && rIdx < theadRows) || (theadRows === 0 && rIdx === 0 && rowEls.length > 1);
+      return {
+        id: createId('cell'),
+        runs: cleaned,
+        ...(Number.isFinite(colSpanRaw) && colSpanRaw > 1 ? { colSpan: colSpanRaw } : {}),
+        ...(Number.isFinite(rowSpanRaw) && rowSpanRaw > 1 ? { rowSpan: rowSpanRaw } : {}),
+        ...(align ? { align } : {}),
+        ...(isHeader ? { bold: true } : {}),
+      };
+    });
+
+    maxCols = Math.max(maxCols, rowCells.length);
+    rows.push(rowCells);
+  });
+
+  if (rows.length === 0 || maxCols === 0) return null;
+
+  // Normaliser le nombre de colonnes si une ligne est plus courte (hors colspan)
+  const hasSpans = rows.some((r) => r.some((c) => (c.colSpan ?? 1) > 1 || (c.rowSpan ?? 1) > 1));
+  if (!hasSpans) {
+    for (const r of rows) {
+      while (r.length < maxCols) {
+        r.push({ id: createId('cell'), runs: [{ text: '' }] });
+      }
+    }
+  }
+
+  const firstRowHasTh = rowEls[0]?.querySelector('th') !== null;
+  const headerRows = theadRows > 0 ? theadRows : firstRowHasTh || rows.length > 1 ? 1 : 0;
+
+  return {
+    rows,
+    preset: 'academic',
+    headerRows,
+    repeatHeader: true,
+    keepTogether: true,
+    borderColor: '#CBD5E1',
+    cellPaddingMm: 2,
+  };
+}
+
+function isMarkdownSeparatorRow(line: string): ('left' | 'center' | 'right')[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|') && !/^-+$/.test(trimmed)) return null;
+  const raw = trimmed.replace(/^\|/, '').replace(/\|$/, '');
+  const parts = raw.split('|').map((p) => p.trim());
+  if (parts.length < 2) return null;
+  const aligns: ('left' | 'center' | 'right')[] = [];
+  for (const part of parts) {
+    if (!/^:?-{2,}:?$/.test(part)) return null;
+    if (part.startsWith(':') && part.endsWith(':')) aligns.push('center');
+    else if (part.endsWith(':')) aligns.push('right');
+    else aligns.push('left');
+  }
+  return aligns;
+}
+
+function splitPipeRowCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((c) => c.trim());
+}
+
+function tryParsePlainTextTableAt(
+  lines: string[],
+  startIdx: number
+): { table: TableData; nextIdx: number } | null {
+  const firstLine = lines[startIdx]?.trim() ?? '';
+  if (!firstLine) return null;
+
+  // 1) Tableau Markdown / Pipe ("| Col 1 | Col 2 |" ou "Col 1 | Col 2")
+  if (firstLine.includes('|')) {
+    const firstCells = splitPipeRowCells(firstLine);
+    if (firstCells.length >= 2) {
+      const sepAligns =
+        startIdx + 1 < lines.length ? isMarkdownSeparatorRow(lines[startIdx + 1]) : null;
+      const collectedRows: string[][] = [firstCells];
+      let j = startIdx + (sepAligns ? 2 : 1);
+
+      while (j < lines.length) {
+        const cur = lines[j].trim();
+        if (!cur || !cur.includes('|')) break;
+        if (isMarkdownSeparatorRow(cur)) {
+          j += 1;
+          continue;
+        }
+        const cells = splitPipeRowCells(cur);
+        if (Math.abs(cells.length - firstCells.length) > 1) break;
+        collectedRows.push(cells);
+        j += 1;
+      }
+
+      if (collectedRows.length >= 2 || (sepAligns && collectedRows.length >= 1)) {
+        const colCount = Math.max(...collectedRows.map((r) => r.length), sepAligns?.length ?? 0);
+        const rows: TableCell[][] = collectedRows.map((cells, rIdx) => {
+          const outRow: TableCell[] = [];
+          for (let cIdx = 0; cIdx < colCount; cIdx++) {
+            const rawTxt = cells[cIdx] ?? '';
+            const runs = parsePlainTextWithInlineFormatting(rawTxt);
+            const isHeader = rIdx === 0;
+            outRow.push({
+              id: createId('cell'),
+              runs,
+              ...(sepAligns?.[cIdx] ? { align: sepAligns[cIdx] } : {}),
+              ...(isHeader ? { bold: true } : {}),
+            });
+          }
+          return outRow;
+        });
+
+        return {
+          table: {
+            rows,
+            preset: 'academic',
+            headerRows: 1,
+            repeatHeader: true,
+            keepTogether: true,
+            borderColor: '#CBD5E1',
+            cellPaddingMm: 2,
+          },
+          nextIdx: j,
+        };
+      }
+    }
+  }
+
+  // 2) Tableau séparé par tabulations (copié depuis Excel / Calc / Google Sheets)
+  if (lines[startIdx].includes('\t')) {
+    const splitTab = (l: string) => l.split('\t').map((c) => c.trim());
+    const firstCols = splitTab(lines[startIdx]);
+    if (firstCols.length >= 2) {
+      const collected: string[][] = [firstCols];
+      let j = startIdx + 1;
+      while (j < lines.length) {
+        const raw = lines[j];
+        if (!raw.trim() || !raw.includes('\t')) break;
+        const cols = splitTab(raw);
+        if (Math.abs(cols.length - firstCols.length) > 1) break;
+        collected.push(cols);
+        j += 1;
+      }
+      if (collected.length >= 2) {
+        const colCount = Math.max(...collected.map((r) => r.length));
+        const rows: TableCell[][] = collected.map((cells, rIdx) =>
+          Array.from({ length: colCount }, (_, cIdx) => ({
+            id: createId('cell'),
+            runs: parsePlainTextWithInlineFormatting(cells[cIdx] ?? ''),
+            ...(rIdx === 0 ? { bold: true } : {}),
+          }))
+        );
+        return {
+          table: {
+            rows,
+            preset: 'academic',
+            headerRows: 1,
+            repeatHeader: true,
+            keepTogether: true,
+            borderColor: '#CBD5E1',
+            cellPaddingMm: 2,
+          },
+          nextIdx: j,
+        };
+      }
+    }
+  }
+
+  // 3) Tableau structuré par points-virgules (>= 3 colonnes constantes, cellules concises)
+  const semiCount = (firstLine.match(/;/g) ?? []).length;
+  if (semiCount >= 2 && !/[.!?]$/.test(firstLine)) {
+    const splitSemi = (l: string) => l.trim().split(';').map((c) => c.trim());
+    const firstCols = splitSemi(firstLine);
+    if (firstCols.length >= 3 && firstCols.every((c) => c.length > 0 && c.length <= 70)) {
+      const collected: string[][] = [firstCols];
+      let j = startIdx + 1;
+      while (j < lines.length) {
+        const cur = lines[j].trim();
+        if (!cur || !cur.includes(';')) break;
+        const cols = splitSemi(cur);
+        if (cols.length !== firstCols.length || cols.some((c) => c.length > 80)) break;
+        collected.push(cols);
+        j += 1;
+      }
+      if (collected.length >= 2) {
+        const rows: TableCell[][] = collected.map((cells, rIdx) =>
+          cells.map((txt) => ({
+            id: createId('cell'),
+            runs: parsePlainTextWithInlineFormatting(txt),
+            ...(rIdx === 0 ? { bold: true } : {}),
+          }))
+        );
+        return {
+          table: {
+            rows,
+            preset: 'academic',
+            headerRows: 1,
+            repeatHeader: true,
+            keepTogether: true,
+            borderColor: '#CBD5E1',
+            cellPaddingMm: 2,
+          },
+          nextIdx: j,
+        };
+      }
+    }
+  }
+
+  // 4) Tableau en colonnes alignées par espaces multiples (>= 3 lignes, >= 2 colonnes constantes)
+  if (!/^[-*•▪>\d]/.test(firstLine) && /\s{2,}/.test(firstLine)) {
+    const splitSpaces = (l: string) => l.trim().split(/\s{2,}/).map((c) => c.trim()).filter(Boolean);
+    const firstCols = splitSpaces(firstLine);
+    if (firstCols.length >= 2 && firstCols.length <= 8 && firstCols.every((c) => c.length <= 55)) {
+      const collected: string[][] = [firstCols];
+      let j = startIdx + 1;
+      while (j < lines.length) {
+        const cur = lines[j].trim();
+        if (!cur || !/\s{2,}/.test(cur) || /^[-*•▪>]/.test(cur)) break;
+        const cols = splitSpaces(cur);
+        if (cols.length !== firstCols.length || cols.some((c) => c.length > 65)) break;
+        collected.push(cols);
+        j += 1;
+      }
+      if (collected.length >= 3) {
+        const rows: TableCell[][] = collected.map((cells, rIdx) =>
+          cells.map((txt) => ({
+            id: createId('cell'),
+            runs: parsePlainTextWithInlineFormatting(txt),
+            ...(rIdx === 0 ? { bold: true } : {}),
+          }))
+        );
+        return {
+          table: {
+            rows,
+            preset: 'academic',
+            headerRows: 1,
+            repeatHeader: true,
+            keepTogether: true,
+            borderColor: '#CBD5E1',
+            cellPaddingMm: 2,
+          },
+          nextIdx: j,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 export function parseRichContentToNovelBlocks(
   htmlInput: string,
   plainFallback: string,
@@ -596,11 +892,24 @@ export function parseRichContentToNovelBlocks(
     detectChapters = true,
     chapterColor = '#1E3A5F',
     extractEquations = true,
+    extractTables = true,
     reorganize = true,
   } = options;
   const chapters: Chapter[] = [];
   const blocks: FlowBlock[] = [];
   let currentChapterId: string | undefined;
+
+  const pushTableBlock = (tableData: TableData) => {
+    blocks.push({
+      id: createId('blk'),
+      sectionId,
+      chapterId: currentChapterId,
+      type: 'table',
+      styleId: 'body',
+      runs: [],
+      table: tableData,
+    });
+  };
 
   const pushEquationBlock = (latex: string) => {
     const clean = latex.trim();
@@ -869,6 +1178,16 @@ export function parseRichContentToNovelBlocks(
 
         if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'xml') continue;
 
+        if (tag === 'table' && extractTables) {
+          flushInlineAcc();
+          const parsedTable = parseHtmlTableToTableData(el, parentFmt, reorganize);
+          if (parsedTable) {
+            pushTableBlock(parsedTable);
+            lastWasSpacer = false;
+            continue;
+          }
+        }
+
         if (tag === 'ul' || tag === 'ol') {
           flushInlineAcc();
           const listType = tag === 'ol' ? 'decimal' : 'bullet';
@@ -906,7 +1225,7 @@ export function parseRichContentToNovelBlocks(
         if (BLOCK_TAGS.has(tag)) {
           flushInlineAcc();
           const nestedBlocks = Array.from(
-            el.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, section, article, .katex-display, mjx-container[display="true"]')
+            el.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, section, article, .katex-display, mjx-container[display="true"]')
           ).some((desc) => !desc.closest('.katex, math'));
           const fmt = deriveElementFormat(el, parentFmt);
           if (nestedBlocks) {
@@ -938,8 +1257,104 @@ export function parseRichContentToNovelBlocks(
     walkBlockNodes(dom.body, {});
     flushInlineAcc();
     // Retirer d'éventuels espaces vides en fin de collage
-    while (blocks.length > 0 && blocks[blocks.length - 1].type !== 'equation' && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+    while (
+      blocks.length > 0 &&
+      blocks[blocks.length - 1].type !== 'equation' &&
+      blocks[blocks.length - 1].type !== 'table' &&
+      !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()
+    ) {
       blocks.pop();
+    }
+
+    // Détecter aussi les tableaux Markdown/TSV/point-virgule collés sous forme de lignes <p>/<div>/<br> en HTML
+    if (extractTables && blocks.some((b) => b.type === 'paragraph')) {
+      const collapsed: FlowBlock[] = [];
+      let bIdx = 0;
+      while (bIdx < blocks.length) {
+        const cur = blocks[bIdx];
+        if (cur.type !== 'paragraph' || cur.styleId !== 'body') {
+          collapsed.push(cur);
+          bIdx += 1;
+          continue;
+        }
+        // Regrouper les paragraphes contigus de type 'body' jusqu'à une ligne vide ou un autre type de bloc
+        const runStart = bIdx;
+        const lineEntries: { line: string; runs: TextRun[]; blockIdx: number }[] = [];
+        while (bIdx < blocks.length) {
+          const candidate = blocks[bIdx];
+          if (candidate.type !== 'paragraph' || candidate.styleId !== 'body') break;
+          const pText = candidate.runs.map((r) => r.text).join('');
+          if (!pText.trim()) break;
+          const subLines = splitRunsByNewlineLines(candidate.runs);
+          for (const sl of subLines) {
+            lineEntries.push({
+              line: sl.map((r) => r.text).join(''),
+              runs: sl,
+              blockIdx: bIdx,
+            });
+          }
+          bIdx += 1;
+        }
+
+        if (lineEntries.length < 2) {
+          for (let k = runStart; k < bIdx; k++) collapsed.push(blocks[k]);
+          if (lineEntries.length === 0 && bIdx === runStart) {
+            collapsed.push(cur);
+            bIdx += 1;
+          }
+          continue;
+        }
+
+        const rawLines = lineEntries.map((e) => e.line);
+        let lIdx = 0;
+        let foundTableInGroup = false;
+        const tempGroupBlocks: FlowBlock[] = [];
+        let pendingRunLines: TextRun[][] = [];
+        const flushPending = () => {
+          if (pendingRunLines.length === 0) return;
+          const joined = joinRunLinesWithNewline(pendingRunLines);
+          if (joined.map((r) => r.text).join('').trim()) {
+            tempGroupBlocks.push({
+              id: createId('blk'),
+              sectionId,
+              chapterId: cur.chapterId,
+              type: 'paragraph',
+              styleId: 'body',
+              runs: joined,
+            });
+          }
+          pendingRunLines = [];
+        };
+
+        while (lIdx < rawLines.length) {
+          const tbl = tryParsePlainTextTableAt(rawLines, lIdx);
+          if (tbl) {
+            foundTableInGroup = true;
+            flushPending();
+            tempGroupBlocks.push({
+              id: createId('blk'),
+              sectionId,
+              chapterId: cur.chapterId,
+              type: 'table',
+              styleId: 'body',
+              runs: [],
+              table: tbl.table,
+            });
+            lIdx = tbl.nextIdx;
+          } else {
+            pendingRunLines.push(lineEntries[lIdx].runs);
+            lIdx += 1;
+          }
+        }
+        flushPending();
+
+        if (foundTableInGroup) {
+          collapsed.push(...tempGroupBlocks);
+        } else {
+          for (let k = runStart; k < bIdx; k++) collapsed.push(blocks[k]);
+        }
+      }
+      blocks.splice(0, blocks.length, ...collapsed);
     }
   } else {
     const rawText = (plainFallback || htmlInput).replace(/\r\n?/g, '\n');
@@ -1001,6 +1416,16 @@ export function parseRichContentToNovelBlocks(
             idx = j + 1;
             continue;
           }
+        }
+      }
+
+      if (extractTables) {
+        const plainTable = tryParsePlainTextTableAt(lines, idx);
+        if (plainTable) {
+          pushTableBlock(plainTable.table);
+          consecutiveBlanks = 0;
+          idx = plainTable.nextIdx;
+          continue;
         }
       }
 
@@ -1068,7 +1493,12 @@ export function parseRichContentToNovelBlocks(
       idx += 1;
     }
 
-    while (blocks.length > 0 && blocks[blocks.length - 1].type !== 'equation' && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+    while (
+      blocks.length > 0 &&
+      blocks[blocks.length - 1].type !== 'equation' &&
+      blocks[blocks.length - 1].type !== 'table' &&
+      !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()
+    ) {
       blocks.pop();
     }
   }
@@ -1077,9 +1507,20 @@ export function parseRichContentToNovelBlocks(
   let equationCount = 0;
   let headingCount = 0;
   let listCount = 0;
+  let tableCount = 0;
   for (const b of blocks) {
     if (b.type === 'equation') {
       equationCount += 1;
+      continue;
+    }
+    if (b.type === 'table' && b.table) {
+      tableCount += 1;
+      for (const row of b.table.rows) {
+        for (const cell of row) {
+          const ct = cell.runs.map((r) => r.text).join('').trim();
+          if (ct) wordCount += ct.split(/\s+/).filter(Boolean).length;
+        }
+      }
       continue;
     }
     if (b.type === 'heading') headingCount += 1;
@@ -1096,6 +1537,7 @@ export function parseRichContentToNovelBlocks(
     equationCount,
     headingCount,
     listCount,
+    tableCount,
   };
 }
 
@@ -1166,6 +1608,31 @@ export function blocksToOrganizedHtml(
 
     closeList();
 
+    if (blk.type === 'table' && blk.table) {
+      const { rows, headerRows } = blk.table;
+      const headRows = rows.slice(0, headerRows);
+      const bodyRows = rows.slice(headerRows);
+      const renderRows = (rs: typeof rows, cellTag: 'th' | 'td') =>
+        rs
+          .map(
+            (r) =>
+              `<tr>${r
+                .map((c) => {
+                  const attrs = [
+                    c.colSpan && c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '',
+                    c.rowSpan && c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '',
+                  ].join('');
+                  return `<${cellTag}${attrs}>${runsToCleanHtml(c.runs, renderMathWidgets)}</${cellTag}>`;
+                })
+                .join('')}</tr>`
+          )
+          .join('');
+      const theadHtml = headRows.length > 0 ? `<thead>${renderRows(headRows, 'th')}</thead>` : '';
+      const tbodyHtml = bodyRows.length > 0 ? `<tbody>${renderRows(bodyRows, 'td')}</tbody>` : '';
+      parts.push(`<table>${theadHtml}${tbodyHtml}</table>`);
+      continue;
+    }
+
     if (blk.type === 'equation' && blk.equation) {
       const rawToken = `$$${blk.equation.latex}$$`;
       if (renderMathWidgets) {
@@ -1202,18 +1669,20 @@ export function blocksToOrganizedHtml(
 export function reorganizePastedContentToCleanHtml(
   htmlInput: string,
   plainInput: string,
-  options?: { detectChapters?: boolean; renderMathWidgets?: boolean }
+  options?: { detectChapters?: boolean; renderMathWidgets?: boolean; extractTables?: boolean }
 ): string {
-  const cleanSourceHtml = htmlInput.trim()
-    ? sanitizePastedHtml(htmlInput)
-    : plainTextToCleanHtml(plainInput);
+  const hasRawHtml = Boolean(htmlInput.trim());
+  const cleanSourceHtml = hasRawHtml ? sanitizePastedHtml(htmlInput) : '';
   const parsed = parseRichContentToNovelBlocks(cleanSourceHtml, plainInput, {
     sectionId: 'sec_reorg',
     detectChapters: options?.detectChapters ?? true,
     extractEquations: true,
+    extractTables: options?.extractTables ?? true,
     reorganize: true,
   });
-  if (parsed.blocks.length === 0) return cleanSourceHtml;
+  if (parsed.blocks.length === 0) {
+    return hasRawHtml ? cleanSourceHtml : plainTextToCleanHtml(plainInput);
+  }
   return blocksToOrganizedHtml(parsed.blocks, options?.renderMathWidgets ?? true);
 }
 
