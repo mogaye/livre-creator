@@ -742,6 +742,42 @@ svg.lucide {
   animation: bsMarqueeRight 410s linear infinite;
 }
 
+/* Équations KaTeX automatiques dans toutes les zones d'écriture */
+.bs-math-atom {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.bs-math-atom .katex-display {
+  margin: 0 !important;
+}
+.bs-math-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 4px 0;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  background-color: rgba(248, 250, 252, 0.78);
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+.bs-math-block:hover {
+  border-color: #93c5fd;
+  background-color: rgba(239, 246, 255, 0.75);
+}
+.bs-math-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+.bs-math-inline:hover {
+  background-color: rgba(59, 130, 246, 0.08);
+}
+
 /* Impression native professionnelle */
 @media print {
   body,

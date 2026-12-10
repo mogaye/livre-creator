@@ -26,6 +26,7 @@ import {
   shouldRenderCalloutPrimaryBody,
 } from '../../core/editorial/editorialZones';
 import { buildInlineRunCss } from '../../core/editorial/formatting';
+import { parseStandaloneEquationLine } from '../../core/editorial/mathEngine';
 import {
   domToTextRuns,
   getCaretCharOffset,
@@ -49,10 +50,13 @@ import {
   EditableRichRuns,
   EquationRenderer,
   IconElementRenderer,
+  InlineMathPopover,
+  type InlineMathEditTarget,
   ShapeSvgRenderer,
   TableRenderer,
   colorWithOpacity,
   renderRunsInline,
+  replaceNthMathAtomInRuns,
 } from '../components/ElementRenderers';
 import { PageDesignOverlay } from '../components/PageDesignOverlay';
 import { resolveEffectivePageDesign } from '../../core/editorial/pageDesigns';
@@ -1088,6 +1092,39 @@ export const PageSurface: React.FC<{
               onChangeRuns={(nextRuns) => {
                 updateBlock(slice.block.id, { runs: nextRuns }, 'Saisie texte');
               }}
+              onConvertToEquation={(latex, insertParagraphAfter) => {
+                const nextParaId = insertParagraphAfter ? createId('blk') : null;
+                mutateDoc((prev) => {
+                  const idx = prev.flow.findIndex((b) => b.id === slice.block.id);
+                  if (idx === -1) return prev;
+                  const nextFlow = [...prev.flow];
+                  nextFlow[idx] = {
+                    ...nextFlow[idx],
+                    type: 'equation',
+                    styleId: 'body',
+                    runs: [],
+                    equation: { latex, displayMode: true },
+                  };
+                  if (nextParaId) {
+                    nextFlow.splice(idx + 1, 0, {
+                      id: nextParaId,
+                      sectionId: slice.block.sectionId,
+                      chapterId: slice.block.chapterId,
+                      type: 'paragraph',
+                      styleId: 'body',
+                      align: slice.block.align,
+                      lineHeight: slice.block.lineHeight,
+                      runs: [{ text: '' }],
+                    });
+                  }
+                  return { ...prev, flow: nextFlow };
+                }, 'Équation automatique');
+                if (nextParaId) {
+                  setSelectedBlockId(nextParaId);
+                  setSelectedElementIds([]);
+                  focusFlowBlockElement(nextParaId, 0);
+                }
+              }}
               onSplitAtCaret={(absOffset) => {
                 const { before, after } = splitRunsAtOffset(slice.block.runs, absOffset);
                 const newId = createId('blk');
@@ -1691,6 +1728,7 @@ const FlowSliceNode: React.FC<{
   alphaIndex: { term: string; pages: number[] }[];
   onSelect: () => void;
   onChangeRuns: (runs: TextRun[]) => void;
+  onConvertToEquation?: (latex: string, insertParagraphAfter?: boolean) => void;
   onSplitAtCaret: (absOffset: number) => void;
   onMergeWithPrevious: () => void;
   onBackspaceAcrossSliceStart: (charStart: number) => void;
@@ -1718,6 +1756,7 @@ const FlowSliceNode: React.FC<{
   alphaIndex,
   onSelect,
   onChangeRuns,
+  onConvertToEquation,
   onSplitAtCaret,
   onMergeWithPrevious,
   onBackspaceAcrossSliceStart,
@@ -1744,6 +1783,7 @@ const FlowSliceNode: React.FC<{
   const editableRef = useRef<HTMLDivElement | null>(null);
   const suppressNextDomSyncRef = useRef(false);
   const pendingCaretRef = useRef<number | null>(null);
+  const [mathEditTarget, setMathEditTarget] = useState<InlineMathEditTarget | null>(null);
 
   const isTextProseBlock = block.type === 'paragraph' || block.type === 'heading' || block.type === 'list-item';
   const isSplitSlice = !slice.isFirstSlice || !slice.isLastSlice;
@@ -1908,7 +1948,7 @@ const FlowSliceNode: React.FC<{
           left: mmToPx(slice.xMm, zoom),
           top: mmToPx(slice.yMm, zoom),
           width: mmToPx(slice.widthMm, zoom),
-          height: mmToPx(slice.heightMm, zoom),
+          minHeight: mmToPx(slice.heightMm, zoom),
         }}
         className={`absolute cursor-pointer ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
@@ -2114,6 +2154,13 @@ const FlowSliceNode: React.FC<{
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       const caretInSlice = getCaretCharOffset(el) ?? slicePlainLen;
+      if (!isSplitSlice && block.type === 'paragraph' && caretInSlice >= slicePlainLen && onConvertToEquation) {
+        const eq = parseStandaloneEquationLine(getPlainTextFromRuns(block.runs).trim());
+        if (eq) {
+          onConvertToEquation(eq.latex, true);
+          return;
+        }
+      }
       onSplitAtCaret(sliceStart + caretInSlice);
       return;
     }
@@ -2251,26 +2298,76 @@ const FlowSliceNode: React.FC<{
       )}
 
       {interactive ? (
-        <div
-          ref={editableRef}
-          data-flow-block-id={block.id}
-          contentEditable={!isDrawingMode}
-          suppressContentEditableWarning
-          onFocus={() => onSelect()}
-          onInput={handleEditableInput}
-          onKeyDown={handleEditableKeyDown}
-          onPaste={handleEditablePaste}
-          style={{
-            whiteSpace: 'pre-wrap',
-            overflowWrap: 'break-word',
-            textIndent:
-              slice.isFirstSlice ? `${mmToPx(block.firstLineIndentMm ?? styleDef.firstLineIndentMm ?? 0, zoom)}px` : undefined,
-            fontWeight: styleDef.bold ? 700 : undefined,
-            fontStyle: styleDef.italic ? 'italic' : undefined,
-            minHeight: mmToPx(slice.heightMm, zoom),
-          }}
-          className="w-full outline-none cursor-text"
-        />
+        <>
+          <div
+            ref={editableRef}
+            data-flow-block-id={block.id}
+            contentEditable={!isDrawingMode}
+            suppressContentEditableWarning
+            onFocus={() => onSelect()}
+            onBlur={(e) => {
+              suppressNextDomSyncRef.current = false;
+              const related = e.relatedTarget as HTMLElement | null;
+              if (related?.closest('[data-bs-math-popover="true"]')) return;
+              const el = editableRef.current;
+              if (!isSplitSlice && block.type === 'paragraph' && onConvertToEquation) {
+                const eq = parseStandaloneEquationLine(getPlainTextFromRuns(block.runs).trim());
+                if (eq) {
+                  onConvertToEquation(eq.latex, false);
+                  return;
+                }
+              }
+              if (el && el.innerHTML !== expectedHtml) {
+                el.innerHTML = expectedHtml;
+              }
+            }}
+            onClick={(e) => {
+              const mathEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-bs-math]');
+              const root = editableRef.current;
+              if (!mathEl || !root || !root.contains(mathEl)) return;
+              e.stopPropagation();
+              const atoms = Array.from(root.querySelectorAll<HTMLElement>('[data-bs-math]'));
+              const atomIndex = atoms.indexOf(mathEl);
+              if (atomIndex < 0) return;
+              const rect = mathEl.getBoundingClientRect();
+              setMathEditTarget({
+                raw: mathEl.getAttribute('data-bs-math') ?? '',
+                atomIndex,
+                rect: { top: rect.top, left: rect.left, bottom: rect.bottom },
+              });
+            }}
+            onInput={handleEditableInput}
+            onKeyDown={handleEditableKeyDown}
+            onPaste={handleEditablePaste}
+            style={{
+              whiteSpace: 'pre-wrap',
+              overflowWrap: 'break-word',
+              textIndent:
+                slice.isFirstSlice ? `${mmToPx(block.firstLineIndentMm ?? styleDef.firstLineIndentMm ?? 0, zoom)}px` : undefined,
+              fontWeight: styleDef.bold ? 700 : undefined,
+              fontStyle: styleDef.italic ? 'italic' : undefined,
+              minHeight: mmToPx(slice.heightMm, zoom),
+            }}
+            className="w-full outline-none cursor-text"
+          />
+          <InlineMathPopover
+            target={mathEditTarget}
+            onClose={() => setMathEditTarget(null)}
+            onApply={(nextRaw) => {
+              if (!mathEditTarget) return;
+              const nextSliceRuns = replaceNthMathAtomInRuns(renderedRuns, mathEditTarget.atomIndex, nextRaw);
+              if (!isSplitSlice) {
+                onChangeRuns(nextSliceRuns);
+              } else {
+                const prefix = sliceStart > 0 ? sliceRunsByCharRange(block.runs, 0, sliceStart) : [];
+                const suffix = sliceEnd < fullText.length ? sliceRunsByCharRange(block.runs, sliceEnd, fullText.length) : [];
+                const merged = compactRuns([...prefix, ...nextSliceRuns, ...suffix]);
+                onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
+              }
+              setMathEditTarget(null);
+            }}
+          />
+        </>
       ) : (
         <div
           style={{
@@ -2385,7 +2482,7 @@ const CanvasElementNode: React.FC<{
         if (
           editing &&
           !e.currentTarget.contains(related) &&
-          !related?.closest('[data-testid="bs-context-menu"]')
+          !related?.closest('[data-testid="bs-context-menu"], [data-bs-math-popover="true"]')
         ) {
           onFinishEdit();
         }

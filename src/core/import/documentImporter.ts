@@ -3,6 +3,7 @@ import type { BookDocument, Chapter, FlowBlock, TableCell, TableData } from '../
 import { createBlankDocument, createId } from '../model/defaults';
 import { createDefaultBookStructure } from '../editorial/coverPresets';
 import { analyzePdfBook } from './pdfBookAnalyzer';
+import { extractMathFromDomElement, parseStandaloneEquationLine } from '../editorial/mathEngine';
 
 export interface ImportResult {
   document: BookDocument;
@@ -174,6 +175,20 @@ function htmlToBookDocument(title: string, html: string, warnings: string[]): Im
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style' || tag === 'noscript') return;
 
+    const extractedMath = extractMathFromDomElement(el);
+    if (extractedMath && (extractedMath.displayMode || tag === 'div' || el.classList.contains('katex-display'))) {
+      flow.push({
+        id: createId('blk'),
+        sectionId: secId,
+        chapterId: currentChapterId,
+        type: 'equation',
+        styleId: 'body',
+        runs: [],
+        equation: { latex: extractedMath.latex, displayMode: true },
+      });
+      return;
+    }
+
     if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
       const level = Number(tag.slice(1)) as 1 | 2 | 3 | 4;
       const text = el.textContent?.trim() || 'Sans titre';
@@ -302,14 +317,27 @@ function htmlToBookDocument(title: string, html: string, warnings: string[]): Im
     }
     const text = el.textContent?.trim();
     if (text) {
-      flow.push({
-        id: createId('blk'),
-        sectionId: secId,
-        chapterId: currentChapterId,
-        type: 'paragraph',
-        styleId: 'body',
-        runs: [{ text }],
-      });
+      const eq = parseStandaloneEquationLine(text);
+      if (eq) {
+        flow.push({
+          id: createId('blk'),
+          sectionId: secId,
+          chapterId: currentChapterId,
+          type: 'equation',
+          styleId: 'body',
+          runs: [],
+          equation: { latex: eq.latex, displayMode: true },
+        });
+      } else {
+        flow.push({
+          id: createId('blk'),
+          sectionId: secId,
+          chapterId: currentChapterId,
+          type: 'paragraph',
+          styleId: 'body',
+          runs: [{ text }],
+        });
+      }
     }
   };
 
@@ -453,6 +481,20 @@ export function markdownOrTextToBookDocument(
         listType: 'bullet',
         styleId: 'body',
         runs: [{ text: line.replace(/^[-*•]\s+/, '') }],
+      });
+      continue;
+    }
+
+    const eq = parseStandaloneEquationLine(line);
+    if (eq) {
+      flow.push({
+        id: createId('blk'),
+        sectionId: secId,
+        chapterId: curChapId,
+        type: 'equation',
+        styleId: 'body',
+        runs: [],
+        equation: { latex: eq.latex, displayMode: true },
       });
       continue;
     }

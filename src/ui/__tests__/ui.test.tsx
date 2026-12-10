@@ -3002,4 +3002,228 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 20000);
+
+  it('automatically renders equations pasted on blank pages and inside didactic zones without opening EquationModal', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    // 1) Créer un document vierge et coller une équation directement sur la feuille
+    await openModelsSection(container);
+    const createBlankBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Document vierge')
+    )!;
+    expect(createBlankBtn).toBeDefined();
+    await act(async () => {
+      createBlankBtn.click();
+    });
+    await flush();
+
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    expect(sheet).not.toBeNull();
+
+    const quadFormula = '$$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$';
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? quadFormula : ''),
+      };
+      sheet.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    // L'équation doit être rendue en KaTeX visuel directement sur la page sans ouvrir de modale
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(sheet.querySelector('.katex')).not.toBeNull();
+    expect(sheet.querySelector('.katex .mfrac')).not.toBeNull();
+    expect(sheet.textContent).not.toContain('$$\\frac');
+
+    // 2) Passer en manuel scolaire, insérer un bloc didactique et coller une équation dans sa zone d'écriture
+    const prefsBtn = container.querySelector<HTMLButtonElement>('button[title="Paramètres et préférences"]')!;
+    await act(async () => {
+      prefsBtn.click();
+    });
+    await flush();
+    const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Type d\'ouvrage et interface"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(catSelect, 'livres-scolaires');
+      catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+    const closePrefsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Fermer la fenêtre"]')!;
+    await act(async () => {
+      closePrefsBtn.click();
+    });
+    await flush();
+
+    const insertionTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Insertion'
+    )!;
+    await act(async () => {
+      insertionTab.click();
+    });
+    await flush();
+
+    const libBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Bibliothèque universelle')
+    )!;
+    expect(libBtn).toBeDefined();
+    await act(async () => {
+      libBtn.click();
+    });
+    await flush();
+
+    const galleryDialog = container.querySelector('[role="dialog"][aria-label="Galerie des blocs didactiques et modèles"]')!;
+    const searchInput = galleryDialog.querySelector<HTMLInputElement>('input[aria-label="Rechercher un bloc didactique"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(searchInput, 'Vrai ou faux');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    const trueFalseBtn = Array.from(galleryDialog.querySelectorAll<HTMLButtonElement>('aside button')).find((b) =>
+      b.textContent?.includes('Vrai ou faux')
+    )!;
+    expect(trueFalseBtn).toBeDefined();
+    await act(async () => {
+      trueFalseBtn.click();
+    });
+    await flush();
+
+    const insertModelBtn = Array.from(galleryDialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Insérer ce modèle')
+    )!;
+    await act(async () => {
+      insertModelBtn.click();
+    });
+    await flush();
+
+    const affAContent = Array.from(sheet.querySelectorAll<HTMLElement>('[data-callout-part="zone"][data-zone-field="content"]')).find(
+      (el) => el.textContent?.includes('Affirmation A')
+    )!;
+    expect(affAContent).toBeDefined();
+
+    await act(async () => {
+      affAContent.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    await flush();
+
+    const zoneEditable = sheet.querySelector<HTMLElement>('[aria-label="Contenu Affirmation 1"][contenteditable="true"]')!;
+    expect(zoneEditable).not.toBeNull();
+    await act(async () => {
+      zoneEditable.focus();
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(zoneEditable);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? 'Si a ≠ 0, $x = \\frac{-b}{2a}$' : ''),
+      };
+      zoneEditable.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    expect(zoneEditable.querySelector('.katex')).not.toBeNull();
+    expect(zoneEditable.querySelector('[data-bs-math]')?.getAttribute('data-bs-math')).toBe('$x = \\frac{-b}{2a}$');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
+
+  it('reorganizes pasted text and equations with care in PasteBookModal preview before importing into pages', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    await openModelsSection(container);
+    const model1Btn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.querySelector('h3')?.textContent?.trim() === 'Modèle 1'
+    )!;
+    await act(async () => {
+      model1Btn.click();
+    });
+    await flush();
+
+    const pasteBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Coller un texte dans le livre"]')!;
+    await act(async () => {
+      pasteBtn.click();
+    });
+    await flush();
+
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const textbox = dialog.querySelector<HTMLDivElement>('[role="textbox"]')!;
+    const previewPane = dialog.querySelector<HTMLElement>('[aria-label="Aperçu réorganisé avant import"]')!;
+    expect(previewPane).not.toBeNull();
+
+    const rawDisorganizedText = [
+      'Chapitre 1 : Formules fondamentales',
+      '   ',
+      'Voici   la   formule quadratique   classique :',
+      '$$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$',
+      '- Premier point sur le discriminant Δ = b² - 4ac',
+      '- Deuxième point sur les racines réelles',
+    ].join('\n');
+
+    await act(async () => {
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as unknown as {
+        clipboardData: { getData: (type: string) => string };
+      };
+      pasteEvent.clipboardData = {
+        getData: (type: string) => (type === 'text/plain' ? rawDisorganizedText : ''),
+      };
+      textbox.dispatchEvent(pasteEvent as unknown as Event);
+    });
+    await flush();
+
+    // Avant même d'importer, la zone collée et l'aperçu réorganisé affichent l'équation rendue et la structure
+    expect(textbox.querySelector('.katex')).not.toBeNull();
+    expect(previewPane.querySelector('.katex')).not.toBeNull();
+    expect(previewPane.querySelector('.katex .mfrac')).not.toBeNull();
+    expect(previewPane.textContent).toContain('Chapitre 1 : Formules fondamentales');
+    expect(previewPane.textContent).toContain('Premier point sur le discriminant');
+    expect(dialog.textContent).toContain('1 équation(s)');
+
+    const applyBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Mettre dans le livre')
+    )!;
+    await act(async () => {
+      applyBtn.click();
+    });
+    await flush();
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    const sheet = container.querySelector<HTMLElement>('.bs-page-sheet')!;
+    expect(sheet.querySelector('.katex')).not.toBeNull();
+    expect(sheet.querySelector('.katex .mfrac')).not.toBeNull();
+    expect(sheet.textContent).toContain('Chapitre 1 : Formules fondamentales');
+    expect(sheet.textContent).toContain('Premier point sur le discriminant');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }, 20000);
 });
+

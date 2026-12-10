@@ -23,19 +23,206 @@ import {
   shouldRenderCalloutPrimaryBody,
 } from '../../core/editorial/editorialZones';
 import {
+  domToMathPlainText,
   domToTextRuns,
   getCaretCharOffset,
   getSelectionCharRange,
+  plainTextToEditableMathHtml,
   runsToEditableHtml,
   setCaretCharOffset,
   splitRunsAtOffset,
 } from '../../core/editorial/inlineRichText';
+import {
+  containsMathExpression,
+  normalizeMathToLatex,
+  renderKatexHtml,
+  splitTextIntoMathSegments,
+} from '../../core/editorial/mathEngine';
 import {
   compactRuns,
   parseRichContentToNovelBlocks,
   plainTextToCleanHtml,
   sanitizePastedHtml,
 } from '../../core/import/richTextParser';
+
+export const MathRichText: React.FC<{
+  text: string;
+  className?: string;
+}> = ({ text, className }) => {
+  if (!text) return null;
+  if (!containsMathExpression(text)) {
+    return className ? <span className={className}>{text}</span> : <>{text}</>;
+  }
+  const segments = splitTextIntoMathSegments(text);
+  const content = segments.map((seg, idx) => {
+    if (seg.type === 'text') {
+      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+    }
+    const katexHtml = renderKatexHtml(seg.latex ?? seg.raw ?? seg.text, Boolean(seg.displayMode));
+    return (
+      <span
+        key={idx}
+        className={seg.displayMode ? 'bs-math-atom bs-math-block' : 'bs-math-atom bs-math-inline'}
+        dangerouslySetInnerHTML={{ __html: katexHtml }}
+      />
+    );
+  });
+  return className ? <span className={className}>{content}</span> : <>{content}</>;
+};
+
+export interface InlineMathEditTarget {
+  raw: string;
+  atomIndex: number;
+  rect: { top: number; left: number; bottom: number };
+}
+
+export const InlineMathPopover: React.FC<{
+  target: InlineMathEditTarget | null;
+  onApply: (nextRaw: string) => void;
+  onClose: () => void;
+}> = ({ target, onApply, onClose }) => {
+  const [draft, setDraft] = useState(target?.raw ?? '');
+
+  useEffect(() => {
+    setDraft(target?.raw ?? '');
+  }, [target]);
+
+  const previewHtml = useMemo(() => {
+    if (!target) return '';
+    const trimmed = draft.trim();
+    if (!trimmed) return '';
+    const isDisplay = trimmed.startsWith('$$') || trimmed.startsWith('\\[');
+    const inner = trimmed
+      .replace(/^\$\$|\$\$$/g, '')
+      .replace(/^\\\[|\\\]$/g, '')
+      .replace(/^\\\(|\\\)$/g, '')
+      .replace(/^\$|\$$/g, '')
+      .trim();
+    return renderKatexHtml(normalizeMathToLatex(inner || trimmed), isDisplay);
+  }, [draft, target]);
+
+  if (!target) return null;
+
+  const top = Math.max(12, Math.min(typeof window !== 'undefined' ? window.innerHeight - 170 : 500, target.rect.bottom + 6));
+  const left = Math.max(12, Math.min(typeof window !== 'undefined' ? window.innerWidth - 340 : 500, target.rect.left));
+
+  return (
+    <div
+      data-bs-math-popover="true"
+      style={{ top, left }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className="no-print fixed z-[90] w-80 rounded-lg border border-slate-300 bg-white p-2.5 shadow-xl text-slate-800 space-y-2"
+    >
+      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+        <span>Modifier l’équation</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-slate-400 hover:text-slate-700 px-1"
+          aria-label="Fermer l’éditeur d’équation"
+        >
+          ×
+        </button>
+      </div>
+      {previewHtml && (
+        <div
+          className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-center overflow-x-auto"
+          dangerouslySetInnerHTML={{ __html: previewHtml }}
+        />
+      )}
+      <input
+        type="text"
+        autoFocus
+        aria-label="Formule de l’équation"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onApply(draft);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+        className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono outline-none focus:border-blue-500"
+      />
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-2 py-1 rounded border border-slate-200 text-[11px] text-slate-600 hover:bg-slate-50"
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          onClick={() => onApply(draft)}
+          className="px-2.5 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700"
+        >
+          Appliquer
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export function replaceNthMathAtomInRuns(
+  runs: TextRun[],
+  atomIndex: number,
+  nextRaw: string
+): TextRun[] {
+  let seen = 0;
+  let replaced = false;
+  const out: TextRun[] = [];
+  for (const run of runs) {
+    if (replaced || !containsMathExpression(run.text)) {
+      out.push(run);
+      continue;
+    }
+    const segs = splitTextIntoMathSegments(run.text);
+    let rebuilt = '';
+    for (const seg of segs) {
+      if (seg.type === 'math') {
+        if (seen === atomIndex) {
+          rebuilt += nextRaw;
+          replaced = true;
+        } else {
+          rebuilt += seg.raw ?? seg.text;
+        }
+        seen += 1;
+      } else {
+        rebuilt += seg.text;
+      }
+    }
+    if (rebuilt) {
+      out.push({ ...run, text: rebuilt });
+    }
+  }
+  return compactRuns(out);
+}
+
+export function replaceNthMathAtomInText(
+  text: string,
+  atomIndex: number,
+  nextRaw: string
+): string {
+  if (!containsMathExpression(text)) return text;
+  const segs = splitTextIntoMathSegments(text);
+  let seen = 0;
+  return segs
+    .map((seg) => {
+      if (seg.type !== 'math') return seg.text;
+      const cur = seg.raw ?? seg.text;
+      const res = seen === atomIndex ? nextRaw : cur;
+      seen += 1;
+      return res;
+    })
+    .join('');
+}
 
 export function renderRunsInline(runs: TextRun[], zoom = 1): React.ReactNode {
   if (!runs || runs.length === 0) return null;
@@ -61,24 +248,50 @@ export function renderRunsInline(runs: TextRun[], zoom = 1): React.ReactNode {
       WebkitTextStroke: run.textOutline ? `0.5px ${run.textOutline}` : undefined,
     };
 
-    if (run.sup) {
+    const wrapLeaf = (node: React.ReactNode, key: React.Key) => {
+      if (run.sup) {
+        return (
+          <sup key={key} style={style}>
+            {node}
+          </sup>
+        );
+      }
+      if (run.sub) {
+        return (
+          <sub key={key} style={style}>
+            {node}
+          </sub>
+        );
+      }
       return (
-        <sup key={idx} style={style}>
-          {text}
-        </sup>
+        <span key={key} style={style}>
+          {node}
+        </span>
       );
+    };
+
+    if (!containsMathExpression(text)) {
+      return wrapLeaf(text, idx);
     }
-    if (run.sub) {
-      return (
-        <sub key={idx} style={style}>
-          {text}
-        </sub>
-      );
-    }
+
+    const segments = splitTextIntoMathSegments(text);
     return (
-      <span key={idx} style={style}>
-        {text}
-      </span>
+      <React.Fragment key={idx}>
+        {segments.map((seg, sIdx) => {
+          if (seg.type === 'text') {
+            return wrapLeaf(seg.text, `${idx}-t-${sIdx}`);
+          }
+          const katexHtml = renderKatexHtml(seg.latex ?? seg.raw ?? seg.text, Boolean(seg.displayMode));
+          return (
+            <span
+              key={`${idx}-m-${sIdx}`}
+              style={style}
+              className={seg.displayMode ? 'bs-math-atom bs-math-block' : 'bs-math-atom bs-math-inline'}
+              dangerouslySetInnerHTML={{ __html: katexHtml }}
+            />
+          );
+        })}
+      </React.Fragment>
     );
   });
 }
@@ -340,6 +553,7 @@ export const EditableRichRuns: React.FC<{
   const ref = useRef<HTMLDivElement | null>(null);
   const suppressNextSyncRef = useRef(false);
   const pendingCaretRef = useRef<number | null>(null);
+  const [mathEditTarget, setMathEditTarget] = useState<InlineMathEditTarget | null>(null);
 
   const expectedHtml = useMemo(() => runsToEditableHtml(runs, zoom), [runs, zoom]);
   const fullPlainText = useMemo(() => getPlainTextFromRuns(runs), [runs]);
@@ -388,6 +602,32 @@ export const EditableRichRuns: React.FC<{
     onChangeRuns(nextRuns);
   };
 
+  const handleBlur = () => {
+    const el = ref.current;
+    if (!el) return;
+    suppressNextSyncRef.current = false;
+    if (el.innerHTML !== expectedHtml) {
+      el.innerHTML = expectedHtml;
+    }
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const el = ref.current;
+    if (!el) return;
+    const atomEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-bs-math]');
+    if (!atomEl) return;
+    const atoms = Array.from(el.querySelectorAll<HTMLElement>('[data-bs-math]'));
+    const atomIndex = atoms.indexOf(atomEl);
+    if (atomIndex < 0) return;
+    const rect = atomEl.getBoundingClientRect();
+    setMathEditTarget({
+      raw: atomEl.getAttribute('data-bs-math') ?? '',
+      atomIndex,
+      rect: { top: rect.top, left: rect.left, bottom: rect.bottom },
+    });
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el) return;
@@ -425,7 +665,11 @@ export const EditableRichRuns: React.FC<{
     const pastedRuns: TextRun[] = [];
     parsed.blocks.forEach((blk, idx) => {
       if (idx > 0) pastedRuns.push({ text: '\n' });
-      pastedRuns.push(...blk.runs);
+      if (blk.type === 'equation' && blk.equation) {
+        pastedRuns.push({ text: `$$${blk.equation.latex}$$` });
+      } else {
+        pastedRuns.push(...blk.runs);
+      }
     });
     const compactedPaste = compactRuns(pastedRuns);
     const finalPaste = compactedPaste.length > 0 ? compactedPaste : [{ text: plain }];
@@ -435,43 +679,82 @@ export const EditableRichRuns: React.FC<{
     const { after } = splitRunsAtOffset(runs, selRange.end);
     const merged = compactRuns([...before, ...finalPaste, ...after]);
     pendingCaretRef.current = selRange.start + insertedLen;
+    suppressNextSyncRef.current = false;
     onChangeRuns(merged.length > 0 ? merged : [{ text: '' }]);
   };
 
   return (
-    <div
-      ref={ref}
-      contentEditable
-      suppressContentEditableWarning
-      aria-label={ariaLabel}
-      data-bs-placeholder={placeholder}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onFocus={onFocus}
-      onInput={handleInput}
-      onKeyDown={handleKeyDown}
-      onPaste={handlePaste}
-      style={{
-        whiteSpace: 'pre-wrap',
-        overflowWrap: 'break-word',
-        ...style,
-      }}
-      className={`outline-none cursor-text min-h-[1.2em] ${className}`}
-    />
+    <>
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        aria-label={ariaLabel}
+        data-bs-placeholder={placeholder}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={handleClick}
+        onFocus={onFocus}
+        onBlur={handleBlur}
+        onInput={handleInput}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        style={{
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'break-word',
+          ...style,
+        }}
+        className={`outline-none cursor-text min-h-[1.2em] ${className}`}
+      />
+      <InlineMathPopover
+        target={mathEditTarget}
+        onClose={() => setMathEditTarget(null)}
+        onApply={(nextRaw) => {
+          if (!mathEditTarget) return;
+          const nextRuns = replaceNthMathAtomInRuns(runs, mathEditTarget.atomIndex, nextRaw);
+          suppressNextSyncRef.current = false;
+          setMathEditTarget(null);
+          onChangeRuns(nextRuns.length > 0 ? nextRuns : [{ text: '' }]);
+        }}
+      />
+    </>
   );
 };
 
-function extractPlainClipboardText(clipboardData: DataTransfer | null | undefined): string {
+function extractPlainClipboardText(clipboardData: DataTransfer | null | undefined, multiline = true): string {
   if (!clipboardData) return '';
-  const plain = clipboardData.getData('text/plain');
-  if (plain) return plain;
-  const html = clipboardData.getData('text/html');
-  if (!html) return '';
-  if (typeof DOMParser !== 'undefined') {
-    const parsed = new DOMParser().parseFromString(html, 'text/html');
-    return parsed.body.textContent ?? '';
+  const html = clipboardData.getData('text/html') ?? '';
+  const plain = clipboardData.getData('text/plain') ?? '';
+
+  const hasRichMathDom =
+    Boolean(html.trim()) &&
+    /(?:class=["'][^"']*katex|<math\b|<mjx-container\b|data-latex=|data-tex=|data-math=|data-bs-math=)/i.test(html);
+
+  if (hasRichMathDom || (!plain.trim() && html.trim())) {
+    const cleanHtml = sanitizePastedHtml(html);
+    const parsed = parseRichContentToNovelBlocks(cleanHtml, plain, {
+      sectionId: 'sec-clip',
+      detectChapters: false,
+      reorganize: false,
+    });
+    if (parsed.blocks.length > 0) {
+      const joined = parsed.blocks
+        .map((blk) =>
+          blk.type === 'equation' && blk.equation
+            ? `$$${blk.equation.latex}$$`
+            : blk.runs.map((r) => r.text).join('')
+        )
+        .filter(Boolean)
+        .join(multiline ? '\n' : ' ');
+      if (joined.trim()) return joined;
+    }
+    if (typeof DOMParser !== 'undefined') {
+      const parsedDom = new DOMParser().parseFromString(cleanHtml, 'text/html');
+      return parsedDom.body.textContent ?? plain;
+    }
+    return cleanHtml.replace(/<[^>]+>/g, '');
   }
-  return html.replace(/<[^>]+>/g, '');
+
+  return plain;
 }
 
 function focusNextEditableField(currentEl: HTMLElement): boolean {
@@ -538,7 +821,7 @@ const EditableInlineTitle: React.FC<{
   const handlePaste = (e: React.ClipboardEvent<HTMLSpanElement>) => {
     const el = ref.current;
     if (!el) return;
-    const raw = extractPlainClipboardText(e.clipboardData);
+    const raw = extractPlainClipboardText(e.clipboardData, false);
     const cleanPaste = raw.replace(/[\r\n]+/g, ' ');
     if (!cleanPaste) return;
     e.preventDefault();
@@ -621,17 +904,33 @@ const EditableZoneText: React.FC<{
   const ref = useRef<HTMLSpanElement | null>(null);
   const suppressSyncRef = useRef(false);
   const pendingCaretRef = useRef<number | null>(null);
+  const [mathEditTarget, setMathEditTarget] = useState<InlineMathEditTarget | null>(null);
+  const expectedMathHtml = useMemo(() => plainTextToEditableMathHtml(value), [value]);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const isFocused = document.activeElement === el;
-    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && (el.textContent ?? '') === value) {
+    const currentPlain = domToMathPlainText(el, multiline);
+    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && currentPlain === value) {
       suppressSyncRef.current = false;
       return;
     }
     suppressSyncRef.current = false;
-    if ((el.textContent ?? '') !== value) {
+
+    if (expectedMathHtml !== null) {
+      if (el.innerHTML !== expectedMathHtml) {
+        const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
+        el.innerHTML = expectedMathHtml;
+        if (isFocused && saved !== null) {
+          setCaretCharOffset(el, saved);
+        }
+        pendingCaretRef.current = null;
+      } else if (isFocused && pendingCaretRef.current !== null) {
+        setCaretCharOffset(el, pendingCaretRef.current);
+        pendingCaretRef.current = null;
+      }
+    } else if (el.querySelector('[data-bs-math]') || (el.textContent ?? '') !== value) {
       const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
       el.textContent = value;
       if (isFocused && saved !== null) {
@@ -642,7 +941,7 @@ const EditableZoneText: React.FC<{
       setCaretCharOffset(el, pendingCaretRef.current);
       pendingCaretRef.current = null;
     }
-  }, [value]);
+  }, [value, expectedMathHtml, multiline]);
 
   useEffect(() => {
     if (!autoFocus) return;
@@ -650,20 +949,20 @@ const EditableZoneText: React.FC<{
     if (!el) return;
     if (document.activeElement !== el) {
       el.focus({ preventScroll: true });
-      setCaretCharOffset(el, (el.textContent ?? '').length);
+      setCaretCharOffset(el, domToMathPlainText(el, multiline).length);
     }
-  }, [autoFocus]);
+  }, [autoFocus, multiline]);
 
   const handlePaste = (e: React.ClipboardEvent<HTMLSpanElement>) => {
     const el = ref.current;
     if (!el) return;
-    const raw = extractPlainClipboardText(e.clipboardData);
+    const raw = extractPlainClipboardText(e.clipboardData, multiline);
     const cleanPaste = multiline ? raw.replace(/\r\n?/g, '\n') : raw.replace(/[\r\n]+/g, ' ');
     if (!cleanPaste) return;
     e.preventDefault();
     e.stopPropagation();
 
-    const current = el.textContent ?? value;
+    const current = domToMathPlainText(el, multiline) || value;
     const selRange = getSelectionCharRange(el) ?? { start: current.length, end: current.length };
     const nextVal = current.slice(0, selRange.start) + cleanPaste + current.slice(selRange.end);
     pendingCaretRef.current = selRange.start + cleanPaste.length;
@@ -672,56 +971,89 @@ const EditableZoneText: React.FC<{
   };
 
   return (
-    <span
-      ref={ref}
-      contentEditable
-      suppressContentEditableWarning
-      data-callout-part="zone"
-      data-zone-id={zoneId}
-      data-zone-field={field}
-      aria-label={ariaLabel}
-      data-bs-placeholder={placeholder}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onFocus={onFocus}
-      onPaste={handlePaste}
-      onInput={(e) => {
-        const raw = e.currentTarget.textContent ?? '';
-        const clean = multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
-        if (!clean && e.currentTarget.innerHTML !== '') {
-          e.currentTarget.innerHTML = '';
-        }
-        suppressSyncRef.current = true;
-        onChange(clean);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
+    <>
+      <span
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        data-callout-part="zone"
+        data-zone-id={zoneId}
+        data-zone-field={field}
+        aria-label={ariaLabel}
+        data-bs-placeholder={placeholder}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
           e.stopPropagation();
-          onEscape?.();
-        } else if (e.key === 'Enter' && multiline) {
-          e.preventDefault();
-          e.stopPropagation();
-          const current = e.currentTarget.textContent ?? value;
-          const selRange = getSelectionCharRange(e.currentTarget) ?? { start: current.length, end: current.length };
-          const nextVal = current.slice(0, selRange.start) + '\n' + current.slice(selRange.end);
-          pendingCaretRef.current = selRange.start + 1;
+          const el = ref.current;
+          if (!el) return;
+          const atomEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-bs-math]');
+          if (!atomEl) return;
+          const atoms = Array.from(el.querySelectorAll<HTMLElement>('[data-bs-math]'));
+          const atomIndex = atoms.indexOf(atomEl);
+          if (atomIndex < 0) return;
+          const rect = atomEl.getBoundingClientRect();
+          setMathEditTarget({
+            raw: atomEl.getAttribute('data-bs-math') ?? '',
+            atomIndex,
+            rect: { top: rect.top, left: rect.left, bottom: rect.bottom },
+          });
+        }}
+        onFocus={onFocus}
+        onBlur={(e) => {
           suppressSyncRef.current = false;
-          onChange(nextVal);
-        } else if (e.key === 'Enter' && !multiline) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!focusNextEditableField(e.currentTarget)) {
-            e.currentTarget.blur();
+          if (expectedMathHtml !== null && e.currentTarget.innerHTML !== expectedMathHtml) {
+            e.currentTarget.innerHTML = expectedMathHtml;
           }
-        }
-      }}
-      style={{
-        whiteSpace: multiline ? 'pre-wrap' : undefined,
-        ...style,
-      }}
-      className={`inline-block min-w-[2em] outline-none bg-transparent cursor-text ${className}`}
-    />
+        }}
+        onPaste={handlePaste}
+        onInput={(e) => {
+          const clean = domToMathPlainText(e.currentTarget, multiline);
+          if (!clean && e.currentTarget.innerHTML !== '') {
+            e.currentTarget.innerHTML = '';
+          }
+          suppressSyncRef.current = true;
+          onChange(clean);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onEscape?.();
+          } else if (e.key === 'Enter' && multiline) {
+            e.preventDefault();
+            e.stopPropagation();
+            const current = domToMathPlainText(e.currentTarget, multiline);
+            const selRange = getSelectionCharRange(e.currentTarget) ?? { start: current.length, end: current.length };
+            const nextVal = current.slice(0, selRange.start) + '\n' + current.slice(selRange.end);
+            pendingCaretRef.current = selRange.start + 1;
+            suppressSyncRef.current = false;
+            onChange(nextVal);
+          } else if (e.key === 'Enter' && !multiline) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!focusNextEditableField(e.currentTarget)) {
+              e.currentTarget.blur();
+            }
+          }
+        }}
+        style={{
+          whiteSpace: multiline ? 'pre-wrap' : undefined,
+          ...style,
+        }}
+        className={`inline-block min-w-[2em] outline-none bg-transparent cursor-text ${className}`}
+      />
+      <InlineMathPopover
+        target={mathEditTarget}
+        onClose={() => setMathEditTarget(null)}
+        onApply={(nextRaw) => {
+          if (!mathEditTarget) return;
+          const nextVal = replaceNthMathAtomInText(value, mathEditTarget.atomIndex, nextRaw);
+          suppressSyncRef.current = false;
+          setMathEditTarget(null);
+          onChange(nextVal);
+        }}
+      />
+    </>
   );
 };
 
@@ -1133,7 +1465,7 @@ export const CalloutCardRenderer: React.FC<{
         style={inlineStyle}
         className={className}
       >
-        {normalizedVal}
+        <MathRichText text={normalizedVal} />
       </span>
     );
   };
@@ -1175,7 +1507,7 @@ export const CalloutCardRenderer: React.FC<{
         style={inlineStyle}
         className={className}
       >
-        {normalizedVal}
+        <MathRichText text={normalizedVal} />
       </span>
     );
   };
@@ -1216,7 +1548,7 @@ export const CalloutCardRenderer: React.FC<{
       />
     ) : (
       <span data-callout-part="title" style={mergedStyle} className={`${className} truncate`}>
-        {titleText}
+        <MathRichText text={titleText} />
       </span>
     );
   };
@@ -2087,7 +2419,7 @@ export const CustomCompositionRenderer: React.FC<{
               onEscape={onEscapeEdit}
             />
           ) : (
-            fieldVal || item.name
+            <MathRichText text={fieldVal || item.name} />
           )}
         </div>
       );
@@ -2120,7 +2452,7 @@ export const CustomCompositionRenderer: React.FC<{
             onEscape={onEscapeEdit}
           />
         ) : (
-          fieldVal || item.fieldConfig?.placeholder || item.name
+          <MathRichText text={fieldVal || item.fieldConfig?.placeholder || item.name} />
         )}
       </div>
     );
@@ -2208,17 +2540,32 @@ const EditableTableCell: React.FC<{
   const ref = useRef<HTMLDivElement | null>(null);
   const suppressSyncRef = useRef(false);
   const pendingCaretRef = useRef<number | null>(null);
+  const [mathEditTarget, setMathEditTarget] = useState<InlineMathEditTarget | null>(null);
+  const expectedMathHtml = useMemo(() => plainTextToEditableMathHtml(value), [value]);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const isFocused = document.activeElement === el;
-    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && (el.textContent ?? '') === value) {
+    const currentPlain = domToMathPlainText(el, false);
+    if (suppressSyncRef.current && isFocused && pendingCaretRef.current === null && currentPlain === value) {
       suppressSyncRef.current = false;
       return;
     }
     suppressSyncRef.current = false;
-    if ((el.textContent ?? '') !== value) {
+    if (expectedMathHtml !== null) {
+      if (el.innerHTML !== expectedMathHtml) {
+        const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
+        el.innerHTML = expectedMathHtml;
+        if (isFocused && saved !== null) {
+          setCaretCharOffset(el, saved);
+        }
+        pendingCaretRef.current = null;
+      } else if (isFocused && pendingCaretRef.current !== null) {
+        setCaretCharOffset(el, pendingCaretRef.current);
+        pendingCaretRef.current = null;
+      }
+    } else if (el.querySelector('[data-bs-math]') || (el.textContent ?? '') !== value) {
       const saved = pendingCaretRef.current ?? (isFocused ? getCaretCharOffset(el) : null);
       el.textContent = value;
       if (isFocused && saved !== null) {
@@ -2229,16 +2576,16 @@ const EditableTableCell: React.FC<{
       setCaretCharOffset(el, pendingCaretRef.current);
       pendingCaretRef.current = null;
     }
-  }, [value]);
+  }, [value, expectedMathHtml]);
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el) return;
-    const cleanPaste = extractPlainClipboardText(e.clipboardData).replace(/[\r\n]+/g, ' ');
+    const cleanPaste = extractPlainClipboardText(e.clipboardData, false).replace(/[\r\n]+/g, ' ');
     if (!cleanPaste) return;
     e.preventDefault();
     e.stopPropagation();
-    const current = el.textContent ?? value;
+    const current = domToMathPlainText(el, false) || value;
     const selRange = getSelectionCharRange(el) ?? { start: current.length, end: current.length };
     const nextVal = current.slice(0, selRange.start) + cleanPaste + current.slice(selRange.end);
     pendingCaretRef.current = selRange.start + cleanPaste.length;
@@ -2247,19 +2594,53 @@ const EditableTableCell: React.FC<{
   };
 
   return (
-    <div
-      ref={ref}
-      contentEditable
-      suppressContentEditableWarning
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onPaste={handlePaste}
-      onInput={(e) => {
-        suppressSyncRef.current = true;
-        onChange(e.currentTarget.textContent ?? '');
-      }}
-      className="w-full min-h-[1.2em] outline-none bg-transparent cursor-text"
-    />
+    <>
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          const el = ref.current;
+          if (!el) return;
+          const atomEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-bs-math]');
+          if (!atomEl) return;
+          const atoms = Array.from(el.querySelectorAll<HTMLElement>('[data-bs-math]'));
+          const atomIndex = atoms.indexOf(atomEl);
+          if (atomIndex < 0) return;
+          const rect = atomEl.getBoundingClientRect();
+          setMathEditTarget({
+            raw: atomEl.getAttribute('data-bs-math') ?? '',
+            atomIndex,
+            rect: { top: rect.top, left: rect.left, bottom: rect.bottom },
+          });
+        }}
+        onBlur={(e) => {
+          suppressSyncRef.current = false;
+          if (expectedMathHtml !== null && e.currentTarget.innerHTML !== expectedMathHtml) {
+            e.currentTarget.innerHTML = expectedMathHtml;
+          }
+        }}
+        onPaste={handlePaste}
+        onInput={(e) => {
+          suppressSyncRef.current = true;
+          onChange(domToMathPlainText(e.currentTarget, false));
+        }}
+        className="w-full min-h-[1.2em] outline-none bg-transparent cursor-text"
+      />
+      <InlineMathPopover
+        target={mathEditTarget}
+        onClose={() => setMathEditTarget(null)}
+        onApply={(nextRaw) => {
+          if (!mathEditTarget) return;
+          const nextVal = replaceNthMathAtomInText(value, mathEditTarget.atomIndex, nextRaw);
+          suppressSyncRef.current = false;
+          setMathEditTarget(null);
+          onChange(nextVal);
+        }}
+      />
+    </>
   );
 };
 

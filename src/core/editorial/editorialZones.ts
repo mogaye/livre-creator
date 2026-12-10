@@ -1,5 +1,6 @@
 import type { EditorialLayoutVariant, EditorialZoneItem } from '../model/types';
 import { createId } from '../model/defaults';
+import { containsMathExpression, splitTextIntoMathSegments } from './mathEngine';
 
 export interface CalloutZoneContextMeta {
   componentId?: string;
@@ -289,7 +290,30 @@ function countWrappedLines(text: string, charsPerLine: number): number {
   if (!trimmed) return 1;
   return trimmed
     .split('\n')
-    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / safeChars)), 0);
+    .reduce((sum, line) => {
+      if (!containsMathExpression(line)) {
+        return sum + Math.max(1, Math.ceil(line.length / safeChars));
+      }
+      const segs = splitTextIntoMathSegments(line);
+      let visualChars = 0;
+      let extraLines = 0;
+      for (const seg of segs) {
+        if (seg.type === 'text') {
+          visualChars += seg.text.length;
+        } else {
+          const latex = seg.latex ?? seg.raw ?? '';
+          const hasTallConstruct = /\\(?:frac|dfrac|cfrac|sum|int|prod|lim|binom|begin\{)/.test(latex);
+          if (seg.displayMode) {
+            extraLines += hasTallConstruct ? 2.4 : 1.6;
+          } else {
+            visualChars += Math.min(28, Math.max(6, Math.round(latex.length * 0.55)));
+            if (hasTallConstruct) extraLines += 0.6;
+          }
+        }
+      }
+      const wrappedTextLines = visualChars > 0 ? Math.max(1, Math.ceil(visualChars / safeChars)) : 0;
+      return sum + Math.max(1, Math.ceil(wrappedTextLines + extraLines));
+    }, 0);
 }
 
 export function estimateCalloutHeightMm(

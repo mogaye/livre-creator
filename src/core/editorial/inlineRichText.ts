@@ -1,5 +1,6 @@
 import type { TextRun } from '../model/types';
 import { compactRuns } from '../import/richTextParser';
+import { containsMathExpression, renderKatexHtml, splitTextIntoMathSegments } from './mathEngine';
 
 interface InlineFormat {
   bold?: boolean;
@@ -28,13 +29,39 @@ function escapeAttr(val: string): string {
   return val.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function renderTextSegmentWithMath(seg: string): string {
+  if (!containsMathExpression(seg)) {
+    return escapeHtml(seg);
+  }
+  const mathSegs = splitTextIntoMathSegments(seg);
+  return mathSegs
+    .map((m) => {
+      if (m.type === 'text') return escapeHtml(m.text);
+      const raw = m.raw ?? m.text;
+      const katexHtml = renderKatexHtml(m.latex ?? raw, Boolean(m.displayMode));
+      const cls = m.displayMode ? 'bs-math-atom bs-math-block' : 'bs-math-atom bs-math-inline';
+      return `<span contenteditable="false" data-bs-math="${escapeAttr(raw)}" data-bs-math-display="${m.displayMode ? '1' : '0'}" title="Cliquer pour modifier l’équation" class="${cls}">${katexHtml}</span>`;
+    })
+    .join('');
+}
+
+export function plainTextToEditableMathHtml(text: string): string | null {
+  if (!containsMathExpression(text)) return null;
+  const lines = text.split('\n');
+  let html = lines.map((seg) => renderTextSegmentWithMath(seg)).join('<br>');
+  if (text.endsWith('\n')) {
+    html += '<br data-sentinel="1">';
+  }
+  return html;
+}
+
 export function runsToEditableHtml(runs: TextRun[], zoom = 1): string {
   if (!runs || runs.length === 0) return '';
   let html = runs
     .map((run) => {
       if (!run.text) return '';
       const lines = run.text.split('\n');
-      const inner = lines.map((seg) => escapeHtml(seg)).join('<br>');
+      const inner = lines.map((seg) => renderTextSegmentWithMath(seg)).join('<br>');
 
       const cssParts: string[] = [];
       const dataAttrs: string[] = [];
@@ -188,6 +215,14 @@ export function domToTextRuns(rootEl: HTMLElement, zoom = 1): TextRun[] {
       const el = child as Element;
       const tag = el.tagName.toLowerCase();
 
+      if (el.hasAttribute('data-bs-math')) {
+        const rawMath = el.getAttribute('data-bs-math') ?? '';
+        if (rawMath) {
+          rawRuns.push(buildRunFromFormat(rawMath, parentFmt));
+        }
+        continue;
+      }
+
       if (tag === 'br') {
         if (el.hasAttribute('data-sentinel')) {
           continue;
@@ -226,6 +261,17 @@ export function domToTextRuns(rootEl: HTMLElement, zoom = 1): TextRun[] {
   walk(rootEl, {});
   const compacted = compactRuns(rawRuns);
   return compacted.length > 0 ? compacted : [{ text: '' }];
+}
+
+export function domToMathPlainText(rootEl: HTMLElement, multiline = false): string {
+  const hasMath = Boolean(rootEl.querySelector('[data-bs-math]'));
+  if (!hasMath) {
+    const raw = rootEl.textContent ?? '';
+    return multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
+  }
+  const runs = domToTextRuns(rootEl, 1);
+  const raw = runs.map((r) => r.text).join('');
+  return multiline ? raw.replace(/\r/g, '') : raw.replace(/\r?\n/g, ' ');
 }
 
 export function splitRunsAtOffset(runs: TextRun[], offset: number): { before: TextRun[]; after: TextRun[] } {
@@ -271,7 +317,12 @@ function getNodeCharOffset(rootEl: HTMLElement, targetNode: Node, targetOffset: 
       return;
     }
     if (node.nodeType === 1) {
-      const tag = (node as Element).tagName.toLowerCase();
+      const el = node as Element;
+      if (el.hasAttribute('data-bs-math')) {
+        offset += (el.getAttribute('data-bs-math') ?? '').length;
+        return;
+      }
+      const tag = el.tagName.toLowerCase();
       if (tag === 'br') {
         offset += 1;
         return;
@@ -303,7 +354,18 @@ function getNodeCharOffset(rootEl: HTMLElement, targetNode: Node, targetOffset: 
       return;
     }
     if (node.nodeType === 1) {
-      const tag = (node as Element).tagName.toLowerCase();
+      const el = node as Element;
+      if (el.hasAttribute('data-bs-math')) {
+        const mathLen = (el.getAttribute('data-bs-math') ?? '').length;
+        if (el.contains(targetNode)) {
+          offset += mathLen;
+          found = true;
+          return;
+        }
+        offset += mathLen;
+        return;
+      }
+      const tag = el.tagName.toLowerCase();
       if (tag === 'br') {
         offset += 1;
         return;
@@ -359,6 +421,19 @@ function resolveDomPosition(rootEl: HTMLElement, targetOffset: number): { contai
     }
     if (node.nodeType === 1) {
       const el = node as Element;
+      if (el.hasAttribute('data-bs-math')) {
+        const mathLen = (el.getAttribute('data-bs-math') ?? '').length;
+        if (remaining <= mathLen) {
+          const parent = el.parentNode;
+          if (parent) {
+            const idx = Array.from(parent.childNodes).indexOf(el);
+            resolved = { container: parent, offset: remaining === 0 ? idx : idx + 1 };
+            return;
+          }
+        }
+        remaining -= mathLen;
+        return;
+      }
       const tag = el.tagName.toLowerCase();
       if (tag === 'br') {
         if (remaining <= 1) {

@@ -12,6 +12,7 @@ import {
   estimateCalloutHeightMm,
   shouldRenderCalloutPrimaryBody,
 } from '../editorial/editorialZones';
+import { estimateEquationHeightMm } from '../editorial/mathEngine';
 
 export interface FlowLineSlice {
   text: string;
@@ -343,7 +344,7 @@ function estimateBlockMetrics(
       lineHeightMm,
       spaceBeforeMm: spaceBeforeMm + 2,
       spaceAfterMm: spaceAfterMm + 2,
-      fixedHeightMm: 16,
+      fixedHeightMm: estimateEquationHeightMm(block.equation?.latex ?? ''),
     };
   }
 

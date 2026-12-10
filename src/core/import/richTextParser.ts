@@ -1,17 +1,29 @@
 import type { Chapter, FlowBlock, TextRun } from '../model/types';
 import { createId } from '../model/defaults';
+import {
+  containsMathExpression,
+  extractMathFromDomElement,
+  parseStandaloneEquationLine,
+  renderKatexHtml,
+  splitTextIntoMathSegments,
+} from '../editorial/mathEngine';
 
 export interface ParsedNovelContent {
   chapters: Chapter[];
   blocks: FlowBlock[];
   paragraphCount: number;
   wordCount: number;
+  equationCount: number;
+  headingCount: number;
+  listCount: number;
 }
 
 export interface ParseNovelOptions {
   sectionId: string;
   detectChapters?: boolean;
   chapterColor?: string;
+  extractEquations?: boolean;
+  reorganize?: boolean;
 }
 
 interface InlineFormatState {
@@ -177,6 +189,14 @@ function serializeCleanInlineNodes(node: Node, parentFmt: InlineFormatState): st
   if (node.nodeType !== 1) return '';
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
+
+  // Extract equations from KaTeX / MathJax / MathML / data-bs-math BEFORE stripping script or duplicating DOM
+  const mathFound = extractMathFromDomElement(el);
+  if (mathFound) {
+    const token = mathFound.displayMode ? `$$${mathFound.latex}$$` : `$${mathFound.latex}$`;
+    return escapeHtml(token);
+  }
+
   if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' || tag === 'xml') {
     return '';
   }
@@ -233,6 +253,20 @@ function collectRunsFromNode(node: Node, parentFmt: InlineFormatState, out: Text
   if (node.nodeType !== 1) return;
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
+
+  const mathFound = extractMathFromDomElement(el);
+  if (mathFound) {
+    const rawAttr = el.getAttribute('data-bs-math');
+    const token = rawAttr || (mathFound.displayMode ? `$$${mathFound.latex}$$` : `$${mathFound.latex}$`);
+    out.push({
+      text: token,
+      ...(parentFmt.bold ? { bold: true } : {}),
+      ...(parentFmt.italic ? { italic: true } : {}),
+      ...(parentFmt.underline ? { underline: true } : {}),
+    });
+    return;
+  }
+
   if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'xml') return;
   if (tag === 'br') {
     out.push({
@@ -260,6 +294,65 @@ function isLikelyNovelChapterHeading(plain: string): boolean {
     return true;
   }
   return false;
+}
+
+function detectReorganizedHeadingLevel(plain: string): 2 | 3 | null {
+  const t = plain.trim();
+  if (!t || t.length > 74 || t.includes('\n')) return null;
+  if (/[.!?]$/.test(t)) return null;
+  // Éviter de confondre une équation ou une ligne de prose "Ligne 1 : ..." avec un titre
+  if (parseStandaloneEquationLine(t)) return null;
+  if (/^ligne\s+\d+\s*:/i.test(t)) return null;
+  if (/^(?:introduction|conclusion|résumé|resume|méthode|methode|définition|definition|théorème|theoreme|propriété|propriete|exemple|exercice|corrigé|corrige|remarque|sommaire|bibliographie|annexe)\s*:?$/i.test(t)) {
+    return 2;
+  }
+  if (/^\d+\.\d+(?:\.\d+)*\.?\s+[A-ZÀ-Ÿ][^.!?]{2,64}$/.test(t) && !t.includes('=')) {
+    return 3;
+  }
+  if (/^\d+\s*[.)]\s+[A-ZÀ-Ÿ][^.!?]{2,60}$/.test(t) && !t.includes('=')) {
+    return 2;
+  }
+  if (/^(?:section|sous-partie|grand\s+[IVX]+)\s+\S/i.test(t)) {
+    return 2;
+  }
+  return null;
+}
+
+function normalizeRunsWhitespace(runs: TextRun[]): TextRun[] {
+  return compactRuns(
+    runs.map((r) => ({
+      ...r,
+      text: r.text
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/[ \t]{2,}/g, ' '),
+    }))
+  );
+}
+
+function splitRunsByNewlineLines(runs: TextRun[]): TextRun[][] {
+  const lines: TextRun[][] = [[]];
+  for (const run of runs) {
+    const parts = run.text.split('\n');
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i]) {
+        lines[lines.length - 1].push({ ...run, text: parts[i] });
+      }
+      if (i < parts.length - 1) {
+        lines.push([]);
+      }
+    }
+  }
+  return lines.map((line) => compactRuns(line));
+}
+
+function joinRunLinesWithNewline(lines: TextRun[][]): TextRun[] {
+  const out: TextRun[] = [];
+  lines.forEach((lineRuns, idx) => {
+    if (idx > 0) out.push({ text: '\n' });
+    out.push(...lineRuns);
+  });
+  return compactRuns(out);
 }
 
 function stripTrailingBreaks(runs: TextRun[]): TextRun[] {
@@ -327,13 +420,37 @@ export function parseRichContentToNovelBlocks(
   plainFallback: string,
   options: ParseNovelOptions
 ): ParsedNovelContent {
-  const { sectionId, detectChapters = true, chapterColor = '#1E3A5F' } = options;
+  const {
+    sectionId,
+    detectChapters = true,
+    chapterColor = '#1E3A5F',
+    extractEquations = true,
+    reorganize = true,
+  } = options;
   const chapters: Chapter[] = [];
   const blocks: FlowBlock[] = [];
   let currentChapterId: string | undefined;
 
+  const pushEquationBlock = (latex: string) => {
+    const clean = latex.trim();
+    if (!clean) return;
+    blocks.push({
+      id: createId('blk'),
+      sectionId,
+      chapterId: currentChapterId,
+      type: 'equation',
+      styleId: 'body',
+      runs: [],
+      equation: {
+        latex: clean,
+        displayMode: true,
+      },
+    });
+  };
+
   const pushHeading = (runs: TextRun[], level: 1 | 2 | 3 | 4) => {
-    const plain = runs.map((r) => r.text).join('').trim();
+    const normalized = reorganize ? normalizeRunsWhitespace(runs) : runs;
+    const plain = normalized.map((r) => r.text).join('').trim();
     if (!plain) return;
     const blkId = createId('blk');
     if (level === 1) {
@@ -355,18 +472,103 @@ export function parseRichContentToNovelBlocks(
       type: 'heading',
       level,
       styleId: `heading-${level}`,
-      runs,
+      runs: normalized,
     });
   };
 
   const pushParagraph = (runs: TextRun[], styleId: string = 'body') => {
-    const cleaned = stripTrailingBreaks(runs);
+    let cleaned = stripTrailingBreaks(runs);
+    if (reorganize) {
+      cleaned = normalizeRunsWhitespace(cleaned);
+    }
     const plain = cleaned.map((r) => r.text).join('');
     if (!plain.trim()) return;
 
     if (detectChapters && styleId === 'body' && isLikelyNovelChapterHeading(plain)) {
       pushHeading(cleaned, 1);
       return;
+    }
+
+    // Détecter bloc multi-lignes d'équation explicite ($$...$$ ou \[...\] ou \begin{...})
+    if (extractEquations) {
+      const trimmedWhole = plain.trim();
+      const wholeStandalone = parseStandaloneEquationLine(trimmedWhole);
+      if (wholeStandalone) {
+        pushEquationBlock(wholeStandalone.latex);
+        return;
+      }
+
+      // Découper autour des lignes d'équations autonomes à l'intérieur d'un paragraphe multi-lignes (<br> / \n)
+      if (plain.includes('\n')) {
+        const lineRunsList = splitRunsByNewlineLines(cleaned);
+        const hasAnyEquationLine = lineRunsList.some((lr) =>
+          Boolean(parseStandaloneEquationLine(lr.map((r) => r.text).join('').trim()))
+        );
+        if (hasAnyEquationLine) {
+          let pendingTextLines: TextRun[][] = [];
+          const flushPendingText = () => {
+            if (pendingTextLines.length === 0) return;
+            const joined = joinRunLinesWithNewline(pendingTextLines);
+            const joinedPlain = joined.map((r) => r.text).join('');
+            if (joinedPlain.trim()) {
+              blocks.push({
+                id: createId('blk'),
+                sectionId,
+                chapterId: currentChapterId,
+                type: 'paragraph',
+                styleId,
+                runs: joined,
+              });
+            }
+            pendingTextLines = [];
+          };
+          for (const lr of lineRunsList) {
+            const lineTxt = lr.map((r) => r.text).join('').trim();
+            const eq = parseStandaloneEquationLine(lineTxt);
+            if (eq) {
+              flushPendingText();
+              pushEquationBlock(eq.latex);
+            } else {
+              pendingTextLines.push(lr);
+            }
+          }
+          flushPendingText();
+          return;
+        }
+      }
+    }
+
+    if (reorganize && styleId === 'body') {
+      const subLevel = detectReorganizedHeadingLevel(plain);
+      if (subLevel) {
+        pushHeading(cleaned, subLevel);
+        return;
+      }
+      const trimmed = plain.trim();
+      if (/^[-*•▪]\s+/.test(trimmed) && !trimmed.includes('\n')) {
+        const stripped = trimmed.replace(/^[-*•▪]\s+/, '');
+        blocks.push({
+          id: createId('blk'),
+          sectionId,
+          chapterId: currentChapterId,
+          type: 'list-item',
+          listType: 'bullet',
+          styleId: 'body',
+          runs: [{ text: stripped }],
+        });
+        return;
+      }
+      if (/^>\s+/.test(trimmed) && !trimmed.includes('\n')) {
+        blocks.push({
+          id: createId('blk'),
+          sectionId,
+          chapterId: currentChapterId,
+          type: 'paragraph',
+          styleId: 'quote',
+          runs: [{ text: trimmed.replace(/^>\s+/, '') }],
+        });
+        return;
+      }
     }
 
     blocks.push({
@@ -421,6 +623,20 @@ export function parseRichContentToNovelBlocks(
         if (child.nodeType !== 1) continue;
         const el = child as Element;
         const tag = el.tagName.toLowerCase();
+
+        const directMath = extractMathFromDomElement(el);
+        if (directMath) {
+          const rawAttr = el.getAttribute('data-bs-math');
+          const token = rawAttr || (directMath.displayMode ? `$$${directMath.latex}$$` : `$${directMath.latex}$`);
+          if (directMath.displayMode && inlineAcc.length === 0 && extractEquations) {
+            pushEquationBlock(directMath.latex);
+            lastWasSpacer = false;
+          } else {
+            inlineAcc.push({ text: token, ...parentFmt });
+          }
+          continue;
+        }
+
         if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'xml') continue;
 
         if (tag === 'ul' || tag === 'ol') {
@@ -430,7 +646,7 @@ export function parseRichContentToNovelBlocks(
             if (li.tagName.toLowerCase() !== 'li') continue;
             const liRuns: TextRun[] = [];
             collectRunsFromNode(li, parentFmt, liRuns);
-            const cleaned = stripTrailingBreaks(liRuns);
+            const cleaned = stripTrailingBreaks(reorganize ? normalizeRunsWhitespace(liRuns) : liRuns);
             if (cleaned.some((r) => r.text.trim())) {
               blocks.push({
                 id: createId('blk'),
@@ -459,7 +675,12 @@ export function parseRichContentToNovelBlocks(
 
         if (BLOCK_TAGS.has(tag)) {
           flushInlineAcc();
-          const nestedBlocks = Array.from(el.children).some((c) => BLOCK_TAGS.has(c.tagName.toLowerCase()) || c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol');
+          const nestedBlocks = Array.from(el.children).some(
+            (c) =>
+              BLOCK_TAGS.has(c.tagName.toLowerCase()) ||
+              c.tagName.toLowerCase() === 'ul' ||
+              c.tagName.toLowerCase() === 'ol'
+          );
           const fmt = deriveElementFormat(el, parentFmt);
           if (nestedBlocks) {
             walkBlockNodes(el, fmt);
@@ -490,14 +711,72 @@ export function parseRichContentToNovelBlocks(
     walkBlockNodes(dom.body, {});
     flushInlineAcc();
     // Retirer d'éventuels espaces vides en fin de collage
-    while (blocks.length > 0 && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+    while (blocks.length > 0 && blocks[blocks.length - 1].type !== 'equation' && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
       blocks.pop();
     }
   } else {
-    const lines = (plainFallback || htmlInput).replace(/\r\n?/g, '\n').split('\n');
+    const rawText = (plainFallback || htmlInput).replace(/\r\n?/g, '\n');
+    const lines = rawText.split('\n');
     let consecutiveBlanks = 0;
-    for (const rawLine of lines) {
+
+    // Pré-regrouper d'éventuels blocs multi-lignes $$...$$ ou \[...\] ou \begin{...}...\end{...}
+    let idx = 0;
+    while (idx < lines.length) {
+      const rawLine = lines[idx];
       const trimmed = rawLine.trim();
+
+      if (extractEquations) {
+        if (trimmed.startsWith('$$') && !trimmed.slice(2).includes('$$')) {
+          const acc: string[] = [rawLine];
+          let j = idx + 1;
+          while (j < lines.length) {
+            acc.push(lines[j]);
+            if (lines[j].includes('$$')) break;
+            j += 1;
+          }
+          const eq = parseStandaloneEquationLine(acc.join('\n'));
+          if (eq) {
+            pushEquationBlock(eq.latex);
+            consecutiveBlanks = 0;
+            idx = j + 1;
+            continue;
+          }
+        }
+        if (trimmed.startsWith('\\[') && !trimmed.includes('\\]')) {
+          const acc: string[] = [rawLine];
+          let j = idx + 1;
+          while (j < lines.length) {
+            acc.push(lines[j]);
+            if (lines[j].includes('\\]')) break;
+            j += 1;
+          }
+          const eq = parseStandaloneEquationLine(acc.join('\n'));
+          if (eq) {
+            pushEquationBlock(eq.latex);
+            consecutiveBlanks = 0;
+            idx = j + 1;
+            continue;
+          }
+        }
+        const beginMatch = trimmed.match(/^\\begin\{(equation\*?|align\*?|aligned|gather\*?|gathered|cases|pmatrix|bmatrix|vmatrix|matrix|split|array)\}/);
+        if (beginMatch && !trimmed.includes(`\\end{${beginMatch[1]}}`)) {
+          const acc: string[] = [rawLine];
+          let j = idx + 1;
+          while (j < lines.length) {
+            acc.push(lines[j]);
+            if (lines[j].includes(`\\end{${beginMatch[1]}}`)) break;
+            j += 1;
+          }
+          const eq = parseStandaloneEquationLine(acc.join('\n'));
+          if (eq) {
+            pushEquationBlock(eq.latex);
+            consecutiveBlanks = 0;
+            idx = j + 1;
+            continue;
+          }
+        }
+      }
+
       if (!trimmed) {
         consecutiveBlanks += 1;
         if (consecutiveBlanks >= 2 && blocks.length > 0) {
@@ -511,6 +790,7 @@ export function parseRichContentToNovelBlocks(
           });
           consecutiveBlanks = 0;
         }
+        idx += 1;
         continue;
       }
       consecutiveBlanks = 0;
@@ -519,10 +799,11 @@ export function parseRichContentToNovelBlocks(
       if (hMatch) {
         const level = hMatch[1].length as 1 | 2 | 3 | 4;
         pushHeading(parsePlainTextWithInlineFormatting(hMatch[2].trim()), level);
+        idx += 1;
         continue;
       }
 
-      if (/^[-*•]\s+/.test(trimmed)) {
+      if (/^[-*•▪]\s+/.test(trimmed)) {
         blocks.push({
           id: createId('blk'),
           sectionId,
@@ -530,20 +811,52 @@ export function parseRichContentToNovelBlocks(
           type: 'list-item',
           listType: 'bullet',
           styleId: 'body',
-          runs: parsePlainTextWithInlineFormatting(trimmed.replace(/^[-*•]\s+/, '')),
+          runs: parsePlainTextWithInlineFormatting(trimmed.replace(/^[-*•▪]\s+/, '')),
         });
+        idx += 1;
+        continue;
+      }
+
+      if (reorganize && /^\d+[.)]\s+\S/.test(trimmed) && !detectReorganizedHeadingLevel(trimmed)) {
+        blocks.push({
+          id: createId('blk'),
+          sectionId,
+          chapterId: currentChapterId,
+          type: 'list-item',
+          listType: 'decimal',
+          styleId: 'body',
+          runs: parsePlainTextWithInlineFormatting(trimmed.replace(/^\d+[.)]\s+/, '')),
+        });
+        idx += 1;
+        continue;
+      }
+
+      if (reorganize && /^>\s+/.test(trimmed)) {
+        pushParagraph(parsePlainTextWithInlineFormatting(trimmed.replace(/^>\s+/, '')), 'quote');
+        idx += 1;
         continue;
       }
 
       pushParagraph(parsePlainTextWithInlineFormatting(rawLine.trimEnd()), 'body');
+      idx += 1;
     }
-    while (blocks.length > 0 && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
+
+    while (blocks.length > 0 && blocks[blocks.length - 1].type !== 'equation' && !blocks[blocks.length - 1].runs.map((r) => r.text).join('').trim()) {
       blocks.pop();
     }
   }
 
   let wordCount = 0;
+  let equationCount = 0;
+  let headingCount = 0;
+  let listCount = 0;
   for (const b of blocks) {
+    if (b.type === 'equation') {
+      equationCount += 1;
+      continue;
+    }
+    if (b.type === 'heading') headingCount += 1;
+    if (b.type === 'list-item') listCount += 1;
     const t = b.runs.map((r) => r.text).join('').trim();
     if (t) wordCount += t.split(/\s+/).filter(Boolean).length;
   }
@@ -553,5 +866,138 @@ export function parseRichContentToNovelBlocks(
     blocks,
     paragraphCount: blocks.length,
     wordCount,
+    equationCount,
+    headingCount,
+    listCount,
   };
 }
+
+function escapeAttrVal(val: string): string {
+  return val.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function runsToCleanHtml(runs: TextRun[], renderMathWidgets: boolean): string {
+  return runs
+    .map((r) => {
+      if (!r.text) return '';
+      const segHtml = r.text
+        .split('\n')
+        .map((line) => {
+          if (!renderMathWidgets || !containsMathExpression(line)) {
+            return escapeHtml(line);
+          }
+          return splitTextIntoMathSegments(line)
+            .map((m) => {
+              if (m.type === 'text') return escapeHtml(m.text);
+              const raw = m.raw ?? m.text;
+              const katexHtml = renderKatexHtml(m.latex ?? raw, Boolean(m.displayMode));
+              const cls = m.displayMode ? 'bs-math-atom bs-math-block' : 'bs-math-atom bs-math-inline';
+              return `<span contenteditable="false" data-bs-math="${escapeAttrVal(raw)}" data-bs-math-display="${m.displayMode ? '1' : '0'}" class="${cls}">${katexHtml}</span>`;
+            })
+            .join('');
+        })
+        .join('<br>');
+
+      let out = segHtml;
+      if (r.sub) out = `<sub>${out}</sub>`;
+      if (r.sup) out = `<sup>${out}</sup>`;
+      if (r.strike) out = `<s>${out}</s>`;
+      if (r.underline) out = `<u>${out}</u>`;
+      if (r.italic) out = `<em>${out}</em>`;
+      if (r.bold) out = `<strong>${out}</strong>`;
+      return out;
+    })
+    .join('');
+}
+
+export function blocksToOrganizedHtml(
+  blocks: FlowBlock[],
+  renderMathWidgets = true
+): string {
+  const parts: string[] = [];
+  let listOpen: 'ul' | 'ol' | null = null;
+
+  const closeList = () => {
+    if (listOpen) {
+      parts.push(`</${listOpen}>`);
+      listOpen = null;
+    }
+  };
+
+  for (const blk of blocks) {
+    if (blk.type === 'list-item') {
+      const targetTag = blk.listType === 'decimal' ? 'ol' : 'ul';
+      if (listOpen !== targetTag) {
+        closeList();
+        parts.push(`<${targetTag}>`);
+        listOpen = targetTag;
+      }
+      parts.push(`<li>${runsToCleanHtml(blk.runs, renderMathWidgets)}</li>`);
+      continue;
+    }
+
+    closeList();
+
+    if (blk.type === 'equation' && blk.equation) {
+      const rawToken = `$$${blk.equation.latex}$$`;
+      if (renderMathWidgets) {
+        const katexHtml = renderKatexHtml(blk.equation.latex, true);
+        parts.push(
+          `<p><span contenteditable="false" data-bs-math="${escapeAttrVal(rawToken)}" data-bs-math-display="1" class="bs-math-atom bs-math-block">${katexHtml}</span></p>`
+        );
+      } else {
+        parts.push(`<p>${escapeHtml(rawToken)}</p>`);
+      }
+      continue;
+    }
+
+    if (blk.type === 'heading') {
+      const lvl = Math.min(4, Math.max(1, blk.level ?? 2));
+      parts.push(`<h${lvl}>${runsToCleanHtml(blk.runs, renderMathWidgets)}</h${lvl}>`);
+      continue;
+    }
+
+    const inner = runsToCleanHtml(blk.runs, renderMathWidgets);
+    if (!inner.trim()) {
+      parts.push('<p><br></p>');
+    } else if (blk.styleId === 'quote') {
+      parts.push(`<blockquote>${inner}</blockquote>`);
+    } else {
+      parts.push(`<p>${inner}</p>`);
+    }
+  }
+
+  closeList();
+  return parts.join('');
+}
+
+export function reorganizePastedContentToCleanHtml(
+  htmlInput: string,
+  plainInput: string,
+  options?: { detectChapters?: boolean; renderMathWidgets?: boolean }
+): string {
+  const cleanSourceHtml = htmlInput.trim()
+    ? sanitizePastedHtml(htmlInput)
+    : plainTextToCleanHtml(plainInput);
+  const parsed = parseRichContentToNovelBlocks(cleanSourceHtml, plainInput, {
+    sectionId: 'sec_reorg',
+    detectChapters: options?.detectChapters ?? true,
+    extractEquations: true,
+    reorganize: true,
+  });
+  if (parsed.blocks.length === 0) return cleanSourceHtml;
+  return blocksToOrganizedHtml(parsed.blocks, options?.renderMathWidgets ?? true);
+}
+
+export function unwrapMathWidgetsFromHtml(html: string): string {
+  if (!html || !html.includes('data-bs-math')) return html;
+  if (typeof DOMParser === 'undefined') return html;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  for (const el of Array.from(doc.body.querySelectorAll('[data-bs-math]'))) {
+    const raw = el.getAttribute('data-bs-math') ?? '';
+    el.replaceWith(doc.createTextNode(raw));
+  }
+  return doc.body.innerHTML;
+}
+
