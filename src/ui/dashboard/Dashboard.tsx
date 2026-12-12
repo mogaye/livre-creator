@@ -105,7 +105,7 @@ import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
 import { AiBookCreatorSection } from '../../features/ai-book-creator/pages/AiBookCreatorSection';
-import momoBackdropImg from '../../assets/images/momo_liquid_glass_bg_1797098507550.jpg';
+const MOMO_BACKDROP_SRC = '/assets/aistudio/momo_liquid_glass_bg.jpg';
 
 const BOOK_TYPE_ICON_MAP: Record<BookTypeIconKey, LucideIcon> = {
   Activity,
@@ -499,10 +499,13 @@ export const Dashboard: React.FC = () => {
       {showAiCreator && (
         <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
           <img
-            src={momoBackdropImg}
+            src={MOMO_BACKDROP_SRC}
             alt=""
             referrerPolicy="no-referrer"
             data-testid="momo-backdrop-image"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
             className="w-full h-full object-cover object-center scale-[1.02]"
           />
           <div className="absolute inset-0 bs-momo-scrim" />
