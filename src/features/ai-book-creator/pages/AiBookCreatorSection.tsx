@@ -139,9 +139,15 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
   const serverlessRunningJobRef = useRef<string | null>(null);
 
   const refreshStatusAndJobs = useCallback(async () => {
-    try {
-      const [statusRes, jobs] = await Promise.all([fetchAiBookStatus(), listAiBookJobs()]);
-      setServerStatus(statusRes);
+    const [statusResult, jobsResult] = await Promise.allSettled([
+      fetchAiBookStatus(),
+      listAiBookJobs(),
+    ]);
+    if (statusResult.status === 'fulfilled') {
+      setServerStatus(statusResult.value);
+    }
+    if (jobsResult.status === 'fulfilled') {
+      const jobs = jobsResult.value;
       setJobsList(jobs);
       const savedId = getSavedActiveJobId();
       if (savedId) {
@@ -151,8 +157,6 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
           setConfig(match.config);
         }
       }
-    } catch {
-      // Laisser l'interface utilisable même hors serveur
     }
   }, []);
 

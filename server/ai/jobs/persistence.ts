@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,9 @@ export const JOBS_DIR = process.env.BOOKSTUDIO_JOBS_DIR
     ? path.join(os.tmpdir(), 'bookstudio-jobs')
     : path.resolve(process.cwd(), '.bookstudio-jobs');
 const USAGE_LEDGER_FILE = path.join(JOBS_DIR, 'usage-ledger.json');
+
+const memoryJobsFallback = new Map<string, GenerationJobState>();
+const memoryUsageFallback: Record<string, ClientUsageLedgerEntry> = {};
 
 export interface ClientUsageLedgerEntry {
   clientId: string;
@@ -37,74 +41,100 @@ function resolveJobPath(jobId: string): string {
   return resolved;
 }
 
-export async function ensureJobsDir(): Promise<void> {
-  await fs.mkdir(JOBS_DIR, { recursive: true });
+export async function ensureJobsDir(): Promise<boolean> {
+  try {
+    await fs.mkdir(JOBS_DIR, { recursive: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function saveJobToDisk(job: GenerationJobState): Promise<void> {
-  await ensureJobsDir();
   const filePath = resolveJobPath(job.id);
-  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  const serialized = JSON.stringify(job, null, 2);
-  await fs.writeFile(tmpPath, serialized, 'utf8');
-  await fs.rename(tmpPath, filePath);
+  memoryJobsFallback.set(job.id, job);
+  try {
+    const dirReady = await ensureJobsDir();
+    if (!dirReady) return;
+    const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+    const serialized = JSON.stringify(job, null, 2);
+    await fs.writeFile(tmpPath, serialized, 'utf8');
+    await fs.rename(tmpPath, filePath);
+  } catch {
+    // Fallback en mémoire déjà mis à jour pour ne pas bloquer l'exécution serverless
+  }
 }
 
 export async function loadJobFromDisk(jobId: string): Promise<GenerationJobState | null> {
+  const filePath = resolveJobPath(jobId);
   try {
-    const filePath = resolveJobPath(jobId);
     const raw = await fs.readFile(filePath, 'utf8');
-    return JSON.parse(raw) as GenerationJobState;
+    const parsed = JSON.parse(raw) as GenerationJobState;
+    memoryJobsFallback.set(jobId, parsed);
+    return parsed;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
-    if (code === 'ENOENT') return null;
-    throw err;
+    if (code === 'ENOENT') {
+      return memoryJobsFallback.get(jobId) ?? null;
+    }
+    return memoryJobsFallback.get(jobId) ?? null;
   }
 }
 
 export async function listAllJobsFromDisk(): Promise<GenerationJobState[]> {
-  await ensureJobsDir();
-  const entries = await fs.readdir(JOBS_DIR, { withFileTypes: true });
-  const jobs: GenerationJobState[] = [];
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.json') || entry.name === 'usage-ledger.json') {
-      continue;
-    }
-    try {
-      const fullPath = path.resolve(JOBS_DIR, entry.name);
-      if (!fullPath.startsWith(JOBS_DIR + path.sep)) continue;
-      const raw = await fs.readFile(fullPath, 'utf8');
-      const parsed = JSON.parse(raw) as GenerationJobState;
-      if (parsed && typeof parsed.id === 'string') {
-        jobs.push(parsed);
+  const byId = new Map<string, GenerationJobState>(memoryJobsFallback);
+  try {
+    const dirReady = await ensureJobsDir();
+    if (dirReady) {
+      const entries = await fs.readdir(JOBS_DIR, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json') || entry.name === 'usage-ledger.json') {
+          continue;
+        }
+        try {
+          const fullPath = path.resolve(JOBS_DIR, entry.name);
+          if (!fullPath.startsWith(JOBS_DIR + path.sep)) continue;
+          const raw = await fs.readFile(fullPath, 'utf8');
+          const parsed = JSON.parse(raw) as GenerationJobState;
+          if (parsed && typeof parsed.id === 'string') {
+            byId.set(parsed.id, parsed);
+          }
+        } catch {
+          // Ignorer un fichier partiellement corrompu sans bloquer la liste
+        }
       }
-    } catch {
-      // Ignorer un fichier partiellement corrompu sans bloquer la liste
     }
+  } catch {
+    // Utiliser les tâches conservées en mémoire si la lecture disque échoue
   }
-  jobs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const jobs = Array.from(byId.values());
+  jobs.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   return jobs;
 }
 
 export async function deleteJobFromDisk(jobId: string): Promise<boolean> {
+  const filePath = resolveJobPath(jobId);
+  const hadMem = memoryJobsFallback.delete(jobId);
   try {
-    const filePath = resolveJobPath(jobId);
     await fs.unlink(filePath);
     return true;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
-    if (code === 'ENOENT') return false;
-    throw err;
+    if (code === 'ENOENT') return hadMem;
+    return hadMem;
   }
 }
 
 export async function readUsageLedger(): Promise<Record<string, ClientUsageLedgerEntry>> {
-  await ensureJobsDir();
   try {
+    const dirReady = await ensureJobsDir();
+    if (!dirReady) return { ...memoryUsageFallback };
     const raw = await fs.readFile(USAGE_LEDGER_FILE, 'utf8');
-    return JSON.parse(raw) as Record<string, ClientUsageLedgerEntry>;
+    const parsed = JSON.parse(raw) as Record<string, ClientUsageLedgerEntry>;
+    Object.assign(memoryUsageFallback, parsed);
+    return parsed;
   } catch {
-    return {};
+    return { ...memoryUsageFallback };
   }
 }
 
@@ -129,9 +159,18 @@ export async function recordClientUsageInLedger(params: {
   };
 
   ledger[params.clientId] = updated;
-  const tmpPath = `${USAGE_LEDGER_FILE}.tmp-${process.pid}-${Date.now()}`;
-  await fs.writeFile(tmpPath, JSON.stringify(ledger, null, 2), 'utf8');
-  await fs.rename(tmpPath, USAGE_LEDGER_FILE);
+  memoryUsageFallback[params.clientId] = updated;
+
+  try {
+    const dirReady = await ensureJobsDir();
+    if (dirReady) {
+      const tmpPath = `${USAGE_LEDGER_FILE}.tmp-${process.pid}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+      await fs.writeFile(tmpPath, JSON.stringify(ledger, null, 2), 'utf8');
+      await fs.rename(tmpPath, USAGE_LEDGER_FILE);
+    }
+  } catch {
+    // Fallback en mémoire déjà mis à jour
+  }
   return updated;
 }
 
@@ -152,3 +191,4 @@ export async function getClientDailyUsage(clientId: string): Promise<ClientUsage
     totalCostUsdAllTime: existing?.totalCostUsdAllTime ?? 0,
   };
 }
+

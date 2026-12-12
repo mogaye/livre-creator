@@ -113,7 +113,22 @@ export async function createApiApp(): Promise<Express> {
 
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '4mb' }));
+  const jsonParser = express.json({ limit: '4mb' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.body !== undefined) {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      serverless: Boolean(process.env.VERCEL),
+      geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+    });
+  });
 
   const api = express.Router();
 

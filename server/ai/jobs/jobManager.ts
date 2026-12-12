@@ -120,22 +120,27 @@ async function appendUsage(
 }
 
 export async function recoverInterruptedJobsOnBoot(): Promise<void> {
-  const all = await listAllJobsFromDisk();
-  for (const job of all) {
-    if (job.status === 'running' || job.status === 'planning' || job.status === 'designing') {
-      const paused: GenerationJobState = {
-        ...job,
-        status: job.outline && job.design ? 'paused' : 'draft',
-        currentChapterId: null,
-        chapters: job.chapters.map((ch) =>
-          ch.status === 'generating'
-            ? { ...ch, status: 'pending', updatedAt: new Date().toISOString() }
-            : ch
-        ),
-        updatedAt: new Date().toISOString(),
-      };
-      await saveJobToDisk(paused);
+  if (process.env.VERCEL) return;
+  try {
+    const all = await listAllJobsFromDisk();
+    for (const job of all) {
+      if (job.status === 'running' || job.status === 'planning' || job.status === 'designing') {
+        const paused: GenerationJobState = {
+          ...job,
+          status: job.outline && job.design ? 'paused' : 'draft',
+          currentChapterId: null,
+          chapters: job.chapters.map((ch) =>
+            ch.status === 'generating'
+              ? { ...ch, status: 'pending', updatedAt: new Date().toISOString() }
+              : ch
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+        await saveJobToDisk(paused);
+      }
     }
+  } catch (err) {
+    console.warn('recoverInterruptedJobsOnBoot warning:', err);
   }
 }
 

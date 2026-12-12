@@ -27,6 +27,7 @@ import {
 import { deleteJobFromDisk, loadJobFromDisk, saveJobToDisk } from '../../../server/ai/jobs/persistence';
 import { restoreJobSnapshot, runNextChapterStep } from '../../../server/ai/jobs/jobManager';
 import { createApiApp } from '../../../server/app';
+import vercelHandler from '../../../api/index';
 
 function makeSampleConfig(overrides?: Partial<BookRequestConfig>): BookRequestConfig {
   return {
@@ -1018,7 +1019,79 @@ describe('AI Book Creator — Schemas, SVG Figures, Cost Estimator & BookStudio 
     expect(svgW).toBeLessThanOrEqual(600);
     expect(figSvg).toContain('font-size="14.5"');
   });
+
+  it('Vercel serverless handler awaits Express response completion and returns valid JSON routes', async () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    const http = await import('node:http');
+
+    let handlerResolvedAfterEnd = false;
+    let lastStatusCode = 0;
+
+    const server = http.createServer(async (req, res) => {
+      await vercelHandler(req, res);
+      handlerResolvedAfterEnd = res.writableEnded;
+      lastStatusCode = res.statusCode;
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+
+    let createdJobId: string | null = null;
+    try {
+      const addr = server.address() as import('node:net').AddressInfo;
+      const base = `http://127.0.0.1:${addr.port}`;
+
+      const healthRes = await fetch(`${base}/api/health`);
+      expect(healthRes.status).toBe(200);
+      const healthJson = (await healthRes.json()) as { ok: boolean; serverless: boolean };
+      expect(healthJson.ok).toBe(true);
+      expect(healthJson.serverless).toBe(true);
+      expect(handlerResolvedAfterEnd).toBe(true);
+      expect(lastStatusCode).toBe(200);
+
+      const statusRes = await fetch(`${base}/api/ai-book/status`, {
+        headers: { 'x-bs-client-id': 'cli_vercel_handler_test' },
+      });
+      expect(statusRes.status).toBe(200);
+      const statusJson = (await statusRes.json()) as {
+        serverless: boolean;
+        provider: { configured: boolean };
+      };
+      expect(statusJson.serverless).toBe(true);
+      expect(handlerResolvedAfterEnd).toBe(true);
+
+      const createRes = await fetch(`${base}/api/ai-book/jobs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-bs-client-id': 'cli_vercel_handler_test',
+        },
+        body: JSON.stringify({ config: makeSampleConfig() }),
+      });
+      expect(createRes.status).toBe(201);
+      const createdJson = (await createRes.json()) as { job: { id: string } };
+      createdJobId = createdJson.job.id;
+      expect(createdJobId).toMatch(/^job_/);
+      expect(handlerResolvedAfterEnd).toBe(true);
+
+      const missingRes = await fetch(`${base}/api/unknown-route`);
+      expect(missingRes.status).toBe(404);
+      const missingJson = (await missingRes.json()) as { code: string };
+      expect(missingJson.code).toBe('NOT_FOUND');
+      expect(handlerResolvedAfterEnd).toBe(true);
+    } finally {
+      server.close();
+      if (createdJobId) {
+        await deleteJobFromDisk(createdJobId);
+      }
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  });
 });
+
 
 
 

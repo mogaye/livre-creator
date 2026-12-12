@@ -103,7 +103,7 @@ export class GeminiAIProvider implements AIProvider {
     const key = (process.env.GEMINI_API_KEY || '').trim();
     if (!key) {
       throw new AIProviderError(
-        'Clé serveur GEMINI_API_KEY non configurée. Ajoutez GEMINI_API_KEY dans les secrets serveur (Settings > Secrets).',
+        'Clé serveur GEMINI_API_KEY non configurée. Ajoutez GEMINI_API_KEY dans les variables d’environnement du serveur (Vercel : Settings > Environment Variables, puis Redeploy).',
         {
           statusCode: 503,
           code: 'GEMINI_KEY_MISSING',
@@ -123,7 +123,7 @@ export class GeminiAIProvider implements AIProvider {
       defaultStandardModel: SERVER_MODELS.standard.id,
       message: configured
         ? 'Fournisseur Google Gemini connecté côté serveur.'
-        : 'Clé serveur GEMINI_API_KEY absente. Configurez-la dans les secrets serveur pour lancer les générations.',
+        : 'Clé serveur GEMINI_API_KEY absente. Ajoutez GEMINI_API_KEY dans les variables d’environnement du serveur (Vercel : Settings > Environment Variables) pour lancer les générations.',
     };
   }
 
