@@ -1,0 +1,8 @@
+{
+  "name": "BookStudio",
+  "description": "Éditeur professionnel de livres, manuels scolaires et documents multipages avec générateur éditorial IA",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

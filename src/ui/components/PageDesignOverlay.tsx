@@ -12,10 +12,28 @@ interface PageDesignOverlayProps {
   isEven: boolean;
   resolvedHeaderText: string;
   pageNumberText: string;
+  pageBgColor?: string;
   hideHeader?: boolean;
   hideFooter?: boolean;
   interactive?: boolean;
   onChangeHeaderText?: (nextTemplate: string) => void;
+}
+
+function parseHexLuminance(hex?: string): number {
+  const raw = (hex || '#000000').replace('#', '').trim();
+  const norm =
+    raw.length === 3
+      ? raw
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : raw.padEnd(6, '0').slice(0, 6);
+  const num = Number.parseInt(norm, 16);
+  if (Number.isNaN(num)) return 0.2;
+  const r = ((num >> 16) & 255) / 255;
+  const g = ((num >> 8) & 255) / 255;
+  const b = (num & 255) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 function renderRuleLines(
@@ -25,7 +43,8 @@ function renderRuleLines(
   x2: number,
   primary: string,
   secondary: string,
-  accentStart: 'left' | 'right' = 'right'
+  accentStart: 'left' | 'right' = 'right',
+  gapWidthMm?: number
 ) {
   if (style === 'none' || x2 <= x1 + 6) return null;
   const span = x2 - x1;
@@ -175,7 +194,7 @@ function renderRuleLines(
   }
 
   // split-center
-  const gap = Math.min(44, span * 0.34);
+  const gap = Math.max(24, Math.min(span - 8, gapWidthMm ?? Math.min(44, span * 0.34)));
   const cx = (x1 + x2) / 2;
   return (
     <g>
@@ -895,6 +914,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
   isEven,
   resolvedHeaderText,
   pageNumberText,
+  pageBgColor = '#FFFFFF',
   hideHeader = false,
   hideFooter = false,
   interactive = false,
@@ -909,6 +929,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
   if (!design.enabled) return null;
 
+  const maskBg = pageBgColor || '#FFFFFF';
   const topY = 7.5;
   const botY = heightMm - 7.5;
   const marginH = 11.5;
@@ -918,7 +939,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
   const fontSizePt = Math.max(6.5, Math.min(13, design.headerFontSizePt ?? 8.5));
   const fontSizeMm = fontSizePt * 0.3527;
   const fontFamily = design.headerFontFamily || 'Plus Jakarta Sans';
-  const displayHeader = resolvedHeaderText.trim() || 'Sans titre';
+  const rawHeader = resolvedHeaderText.trim() || 'Sans titre';
 
   const commitHeaderEdit = () => {
     setEditingHeader(false);
@@ -928,14 +949,36 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
     }
   };
 
-  // Calcul des coordonnées horizontales pour le bloc titre du haut
-  const pillW = Math.min(widthMm - 44, Math.max(34, displayHeader.length * (fontSizeMm * 0.62) + 14));
+  // Calcul sûr de la largeur maximale et troncature élégante si le titre dépasse la zone utile
+  const maxBadgeW = Math.max(46, widthMm - 38);
+  const approxCharMm = fontSizeMm * 0.56 + 0.16;
+  const maxHeaderChars = Math.max(12, Math.floor((maxBadgeW - 14) / approxCharMm));
+  const displayHeader =
+    rawHeader.length <= maxHeaderChars
+      ? rawHeader
+      : `${rawHeader.slice(0, Math.max(8, maxHeaderChars - 1)).trimEnd()}…`;
+  const pillW = Math.min(maxBadgeW, Math.max(32, displayHeader.length * approxCharMm + 14));
   const pillH = 6.6;
   const headerAnchorX =
     align === 'left' ? 18 + pillW / 2 : align === 'right' ? widthMm - 18 - pillW / 2 : widthMm / 2;
 
   const showTopBadge = !hideHeader;
   const showBottomNumber = !hideFooter && design.showPageNumber !== false;
+
+  const isFilledDarkBadge =
+    design.headerBadgeStyle === 'pill-solid' ||
+    design.headerBadgeStyle === 'banner-ribbon' ||
+    design.headerBadgeStyle === 'tag-tab' ||
+    design.headerBadgeStyle === 'hexagon-crest';
+  const primaryLum = parseHexLuminance(design.primaryColor);
+  const badgeTextLum = parseHexLuminance(design.textColor);
+  const resolvedHeaderTextColor = isFilledDarkBadge
+    ? Math.abs(primaryLum - badgeTextLum) >= 0.25
+      ? design.textColor
+      : primaryLum < 0.5
+        ? '#FFFFFF'
+        : '#0F172A'
+    : design.primaryColor;
 
   // Position horizontale du numéro de page en bas
   const outerIsLeft = design.evenOddMirror ? isEven : false;
@@ -989,7 +1032,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
             ruleX2,
             design.primaryColor,
             design.secondaryColor,
-            isEven && design.evenOddMirror ? 'left' : 'right'
+            isEven && design.evenOddMirror ? 'left' : 'right',
+            pillW + 4
           )}
         {!hideFooter &&
           renderRuleLines(
@@ -999,7 +1043,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
             ruleX2,
             design.primaryColor,
             design.secondaryColor,
-            isEven && design.evenOddMirror ? 'left' : 'right'
+            isEven && design.evenOddMirror ? 'left' : 'right',
+            22
           )}
 
         {/* 4. Motif discret */}
@@ -1051,7 +1096,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                 width={pillW}
                 height={pillH}
                 rx={pillH / 2}
-                fill="#FFFFFF"
+                fill={maskBg}
                 stroke={design.primaryColor}
                 strokeWidth={0.55}
               />
@@ -1085,8 +1130,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                   y={topY - 2.6}
                   width={pillW}
                   height={5.2}
-                  fill="#FFFFFF"
-                  opacity={0.94}
+                  fill={maskBg}
+                  opacity={1}
                 />
                 <line
                   x1={headerAnchorX - pillW / 2 + 3}
@@ -1105,8 +1150,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                   y={topY - 2.8}
                   width={pillW}
                   height={5.6}
-                  fill="#FFFFFF"
-                  opacity={0.96}
+                  fill={maskBg}
+                  opacity={1}
                 />
                 <line
                   x1={headerAnchorX - pillW / 2 + 2}
@@ -1132,8 +1177,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                 y={topY - 2.5}
                 width={pillW}
                 height={5}
-                fill="#FFFFFF"
-                opacity={0.94}
+                fill={maskBg}
+                opacity={1}
               />
             )}
             {design.headerBadgeStyle === 'clean-caps' && (
@@ -1142,8 +1187,8 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                 y={topY - 2.5}
                 width={pillW}
                 height={5}
-                fill="#FFFFFF"
-                opacity={0.92}
+                fill={maskBg}
+                opacity={1}
               />
             )}
             {design.headerBadgeStyle === 'hexagon-crest' && (
@@ -1169,7 +1214,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                   y={topY - pillH / 2}
                   width={pillW}
                   height={pillH}
-                  fill="#FFFFFF"
+                  fill={maskBg}
                   stroke={design.primaryColor}
                   strokeWidth={0.65}
                 />
@@ -1201,7 +1246,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                   width={pillW}
                   height={pillH}
                   rx={1.2}
-                  fill="#FFFFFF"
+                  fill={maskBg}
                   stroke={design.primaryColor}
                   strokeWidth={0.55}
                 />
@@ -1237,16 +1282,9 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             <text
               x={headerAnchorX}
-              y={design.headerBadgeStyle === 'tag-tab' ? 6.1 : topY + 0.95}
+              y={design.headerBadgeStyle === 'tag-tab' ? 5.8 : topY + 0.95}
               textAnchor="middle"
-              fill={
-                design.headerBadgeStyle === 'pill-solid' ||
-                design.headerBadgeStyle === 'banner-ribbon' ||
-                design.headerBadgeStyle === 'tag-tab' ||
-                design.headerBadgeStyle === 'hexagon-crest'
-                  ? design.textColor
-                  : design.primaryColor
-              }
+              fill={resolvedHeaderTextColor}
               fontSize={fontSizeMm}
               fontFamily={fontFamily}
               fontWeight={600}
@@ -1344,6 +1382,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'underline-accent' && (
               <g>
+                <rect x={folioX - 5} y={botY - 2.3} width={10} height={4.8} fill={maskBg} opacity={1} />
                 <text
                   x={folioX}
                   y={botY + 0.3}
@@ -1369,7 +1408,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'corner-folio' && (
               <g>
-                <rect x={folioX - 4.5} y={botY - 2.3} width={9} height={4.6} fill="#FFFFFF" opacity={0.94} />
+                <rect x={folioX - 4.5} y={botY - 2.3} width={9} height={4.6} fill={maskBg} opacity={1} />
                 <text
                   x={folioX}
                   y={botY + 1.05}
@@ -1386,7 +1425,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'bracket-folio' && (
               <g>
-                <rect x={folioX - 7} y={botY - 2.2} width={14} height={4.4} fill="#FFFFFF" opacity={0.96} />
+                <rect x={folioX - 7} y={botY - 2.2} width={14} height={4.4} fill={maskBg} opacity={1} />
                 <text
                   x={folioX}
                   y={botY + 1.05}
@@ -1403,7 +1442,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'dot-folio' && (
               <g>
-                <rect x={folioX - 7.5} y={botY - 2.2} width={15} height={4.4} fill="#FFFFFF" opacity={0.96} />
+                <rect x={folioX - 7.5} y={botY - 2.2} width={15} height={4.4} fill={maskBg} opacity={1} />
                 <circle cx={folioX - 4.2} cy={botY} r={0.75} fill={design.secondaryColor} />
                 <text
                   x={folioX}
@@ -1422,7 +1461,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'minimal-rule' && (
               <g>
-                <rect x={folioX - 5} y={botY - 2.2} width={10} height={4.4} fill="#FFFFFF" opacity={0.96} />
+                <rect x={folioX - 5} y={botY - 2.2} width={10} height={4.4} fill={maskBg} opacity={1} />
                 <text
                   x={folioX}
                   y={botY + 1.05}
@@ -1489,7 +1528,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
 
             {design.footerNumberStyle === 'ring-double' && (
               <g>
-                <circle cx={folioX} cy={botY} r={3.9} fill="#FFFFFF" stroke={design.secondaryColor} strokeWidth={0.5} />
+                <circle cx={folioX} cy={botY} r={3.9} fill={maskBg} stroke={design.secondaryColor} strokeWidth={0.5} />
                 <circle cx={folioX} cy={botY} r={3.0} fill="none" stroke={design.primaryColor} strokeWidth={0.45} />
                 <text
                   x={folioX}
@@ -1512,7 +1551,7 @@ export const PageDesignOverlay: React.FC<PageDesignOverlayProps> = ({
                   y={botY - 2.7}
                   width={10.4}
                   height={5.4}
-                  fill="#FFFFFF"
+                  fill={maskBg}
                   stroke={design.primaryColor}
                   strokeWidth={0.55}
                 />

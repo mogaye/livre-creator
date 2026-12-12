@@ -3410,7 +3410,57 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     container.remove();
   }, 20000);
+
+  it('opens the white-and-green AI Book Creator section from the small Dashboard button without leaving homepage', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await flush();
+
+    const aiBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Créer un livre avec l’IA"]');
+    expect(aiBtn).not.toBeNull();
+    expect(aiBtn!.className).toContain('bg-emerald-600');
+
+    await act(async () => {
+      aiBtn!.click();
+    });
+    await flush();
+
+    // Aucune modale/popup : la section s'affiche directement dans la page d'accueil en thème blanc et vert
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('.bs-ai-green-theme')).not.toBeNull();
+    const section = container.querySelector('[data-testid="ai-book-creator-section"]');
+    expect(section).not.toBeNull();
+    expect(section!.textContent).toContain('Studio IA de Création Éditoriale');
+    expect(section!.textContent).toContain('Coller vos consignes ou votre cahier des charges');
+
+    const pasteBox = section!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Coller vos consignes pour le livre"]');
+    expect(pasteBox).not.toBeNull();
+
+    // Retour à l'accueil bleu classique
+    const backBtn = Array.from(section!.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Accueil')
+    );
+    expect(backBtn).toBeDefined();
+    await act(async () => {
+      backBtn!.click();
+    });
+    await flush();
+
+    expect(container.querySelector('.bs-ai-green-theme')).toBeNull();
+    expect(container.querySelector('[data-testid="ai-book-creator-section"]')).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+
 
 
 

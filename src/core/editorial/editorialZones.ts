@@ -334,7 +334,7 @@ export function estimateCalloutHeightMm(
   const widthMm = options?.widthMm ?? 145;
   const fontSizePt = options?.fontSizePt ?? 10;
   const lineHeight = options?.lineHeight ?? 1.4;
-  const charsPerLine = Math.max(18, Math.round(((widthMm - 14) / 131) * 62 * (10 / Math.max(7, fontSizePt))));
+  const charsPerLine = Math.max(18, Math.round(((widthMm - 16) / 131) * 58 * (10 / Math.max(7, fontSizePt))));
   const lineStepMm = (fontSizePt * 0.3528) * lineHeight;
 
   const showPrimaryBody = shouldRenderCalloutPrimaryBody(layout, zones);
@@ -342,8 +342,8 @@ export function estimateCalloutHeightMm(
     showPrimaryBody && bodyText.trim()
       ? Math.max(1, countWrappedLines(bodyText, charsPerLine))
       : 0;
-  const headerAndPaddingMm = 14;
-  const bodyMm = bodyLines > 0 ? bodyLines * lineStepMm + 2 : 0;
+  const headerAndPaddingMm = 15;
+  const bodyMm = bodyLines > 0 ? bodyLines * lineStepMm + 2.5 : 0;
 
   let zonesMm = 0;
   if (zones.length > 0) {

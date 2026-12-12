@@ -211,7 +211,7 @@ export const PageSurface: React.FC<{
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
-    const minGapPx = Math.max(4, Math.round(6 * zoom));
+    const minGapPx = Math.max(2, Math.round(2.5 * zoom));
 
     const adjustColumnOverlaps = () => {
       const nodes = Array.from(sheet.querySelectorAll<HTMLElement>('[data-flow-slice-col]'));
@@ -996,6 +996,7 @@ export const PageSurface: React.FC<{
             isEven={page.isEven}
             resolvedHeaderText={resolveHeaderFooterText(effectivePageDesign.headerText || '{chapterTitle}', hfVars)}
             pageNumberText={page.displayNumber || String(page.pageNumber)}
+            pageBgColor={typeof bgPatternCss.backgroundColor === 'string' ? bgPatternCss.backgroundColor : '#FFFFFF'}
             hideHeader={Boolean(page.meta?.hideHeader)}
             hideFooter={Boolean(page.meta?.hideFooter)}
             interactive={interactive}
@@ -2088,7 +2089,12 @@ const FlowSliceNode: React.FC<{
         }}
         className={`absolute flex flex-col items-center ${isSelected && interactive ? 'ring-2 ring-blue-500 rounded z-30' : ''}`}
       >
-        <img src={block.image.src} alt={block.image.alt} style={{ width: wPx }} className={`max-h-60 ${inlineFrameCls}`} />
+        <img
+          src={block.image.src}
+          alt={block.image.alt}
+          style={{ width: wPx, maxHeight: mmToPx(145, zoom) }}
+          className={inlineFrameCls}
+        />
         {block.image.caption && (
           <div style={{ fontSize: `${9 * zoom}pt` }} className="italic text-slate-500 mt-1">
             {block.image.caption}

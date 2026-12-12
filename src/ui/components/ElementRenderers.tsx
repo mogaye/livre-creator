@@ -1054,7 +1054,7 @@ const EditableZoneText: React.FC<{
           whiteSpace: multiline ? 'pre-wrap' : undefined,
           ...style,
         }}
-        className={`inline-block min-w-[2em] outline-none bg-transparent cursor-text ${className}`}
+        className={`${/\b(block|inline-block|inline|flex|grid)\b/.test(className) ? '' : 'inline-block'} ${/\binline\b/.test(className) ? '' : 'min-w-[2em]'} outline-none bg-transparent cursor-text ${className}`.trim()}
       />
       <InlineMathPopover
         target={mathEditTarget}
@@ -1316,7 +1316,7 @@ export const CalloutCardRenderer: React.FC<{
   const hasBodyText = getPlainTextFromRuns(runs).length > 0;
   const canEditInline = Boolean(editable && onRunsChange);
   const canEditZonesInline = Boolean(editable && onZonesChange);
-  const canManageZones = Boolean((editable || showZoneControls) && onZonesChange);
+  const canManageZones = Boolean(showZoneControls && onZonesChange);
   const focusTarget = autoFocusTarget ?? (autoFocusBody ? 'body' : null);
   const IconComp = ov.iconName ? getLucideIconComponent(ov.iconName) : null;
   const effectiveTextColor = ov.textColor || '#1E293B';
@@ -1626,13 +1626,13 @@ export const CalloutCardRenderer: React.FC<{
                     ✓
                   </span>
                   <div className="min-w-0 flex-1">
-                    {(cleanLbl || canEditZonesInline) && (
+                    {(cleanLbl || (canEditZonesInline && showZoneControls)) && (
                       <>
                         {renderZoneLabelNode(
                           z,
                           idx,
                           `Critère ${idx + 1}`,
-                          'font-semibold leading-snug',
+                          'inline font-semibold leading-snug',
                           { color: accent, fontSize: `${Math.max(7.5, effectiveFontSize * 0.92)}pt` },
                           (raw) => raw.replace(/\s*:+\s*$/, '').trim()
                         )}
@@ -1843,13 +1843,13 @@ export const CalloutCardRenderer: React.FC<{
                   style={z.role === 'formula' ? { borderLeft: `2px solid ${accent}`, borderRight: `2px solid ${accent}` } : undefined}
                 >
                   <div className="flex-1 min-w-0">
-                    {(cleanLbl || canEditZonesInline) && (
+                    {(cleanLbl || (canEditZonesInline && showZoneControls)) && (
                       <>
                         {renderZoneLabelNode(
                           z,
                           idx,
                           'Formule',
-                          'text-[7pt] font-bold uppercase',
+                          'inline text-[7pt] font-bold uppercase',
                           { color: accent },
                           (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
                         )}
@@ -1985,13 +1985,13 @@ export const CalloutCardRenderer: React.FC<{
                   {idx + 1}
                 </span>
                 <div className="min-w-0 flex-1 leading-snug" style={{ fontSize: stepFontSize }}>
-                  {(cleanLbl || canEditZonesInline) && (
+                  {(cleanLbl || (canEditZonesInline && showZoneControls)) && (
                     <>
                       {renderZoneLabelNode(
                         z,
                         idx,
                         `Point ${idx + 1}`,
-                        'font-bold leading-snug',
+                        'inline font-bold leading-snug',
                         { color: accent, fontSize: stepFontSize },
                         (raw) => raw.replace(/^\s*(?:\d+[.)\-:]|[IVXLC]+\.)\s*/i, '').replace(/\s*:+\s*$/, '').trim()
                       )}

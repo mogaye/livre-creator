@@ -16,3 +16,9 @@ tsconfig.tsbuildinfo
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Tâches IA persistantes serveur & secrets locaux
+.bookstudio-jobs/
+.env
+.env.*
+!.env.example

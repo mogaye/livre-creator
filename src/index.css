@@ -1023,3 +1023,93 @@ select,
     page-break-after: always;
   }
 }
+
+/* =====================================================================
+   ESPACE CRÉATEUR IA DE LIVRES — THÈME BLANC & VERT ÉMERAUDE
+   Transforme l'interface bleue de l'accueil en studio blanc et vert
+   ===================================================================== */
+.bs-ai-green-theme {
+  --bs-bg: #ffffff;
+  --bs-surface: #ffffff;
+  --bs-surface-alt: #f3faf6;
+  --bs-border: #d7ebe0;
+  --bs-border-strong: #a7d7bc;
+  --bs-text: #13251b;
+  --bs-muted: #4b6958;
+  --bs-accent: #15803d;
+  --bs-accent-hover: #166534;
+  background: linear-gradient(180deg, #ffffff 0%, #f6fbf8 100%) !important;
+  color: var(--bs-text);
+}
+
+.dark .bs-ai-green-theme {
+  --bs-bg: #0f1713;
+  --bs-surface: #14211a;
+  --bs-surface-alt: #18281f;
+  --bs-border: rgba(52, 211, 153, 0.16);
+  --bs-border-strong: rgba(52, 211, 153, 0.34);
+  --bs-text: #ecfdf5;
+  --bs-muted: #93b8a3;
+  --bs-accent: #22c55e;
+  --bs-accent-hover: #16a34a;
+  background: linear-gradient(180deg, #0e1612 0%, #111c16 100%) !important;
+}
+
+.bs-ai-green-theme .bs-home-header {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid #d7ebe0;
+  box-shadow: 0 4px 16px -6px rgba(21, 128, 61, 0.12);
+}
+
+.dark .bs-ai-green-theme .bs-home-header {
+  background: rgba(16, 26, 20, 0.92);
+  border-bottom: 1px solid rgba(52, 211, 153, 0.18);
+  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.5);
+}
+
+.bs-ai-green-theme .bs-home-primary,
+.bs-ai-green-primary {
+  background: linear-gradient(145deg, #16a34a 0%, #15803d 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow:
+    0 6px 16px -4px rgba(21, 128, 61, 0.34),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.28) !important;
+}
+
+.bs-ai-green-theme .bs-home-primary:hover,
+.bs-ai-green-primary:hover {
+  filter: brightness(1.06);
+}
+
+.bs-ai-green-card {
+  background: #ffffff;
+  border: 1px solid #d7ebe0;
+  box-shadow: 0 4px 14px -4px rgba(16, 65, 38, 0.08);
+}
+
+.dark .bs-ai-green-card {
+  background: #14211a;
+  border: 1px solid rgba(52, 211, 153, 0.16);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.45);
+}
+
+.bs-ai-green-input {
+  background: #f7fbf8;
+  border: 1px solid #cce3d6;
+  color: var(--bs-text);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.dark .bs-ai-green-input {
+  background: #101b15;
+  border: 1px solid rgba(52, 211, 153, 0.2);
+}
+
+.bs-ai-green-input:focus {
+  background: var(--bs-surface);
+  border-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+

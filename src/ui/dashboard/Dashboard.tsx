@@ -104,6 +104,7 @@ import { PROJECT_CATEGORIES, PROJECT_TEMPLATES, TEXTBOOK_MODEL_SPECS } from '../
 import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
+import { AiBookCreatorSection } from '../../features/ai-book-creator/pages/AiBookCreatorSection';
 
 const BOOK_TYPE_ICON_MAP: Record<BookTypeIconKey, LucideIcon> = {
   Activity,
@@ -222,6 +223,7 @@ export const Dashboard: React.FC = () => {
 
   const [showNewModal, setShowNewModal] = useState(false);
   const [showModels, setShowModels] = useState(false);
+  const [showAiCreator, setShowAiCreator] = useState(false);
   const [initialCategory, setInitialCategory] = useState<ProjectCategory | 'all'>('all');
   const [filterTab, setFilterTab] = useState<'all' | 'unfinished' | 'recent' | 'favorites' | 'shared' | 'archived'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -492,7 +494,7 @@ export const Dashboard: React.FC = () => {
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col bs-home-canvas">
+    <div className={`min-h-screen flex flex-col bs-home-canvas ${showAiCreator ? 'bs-ai-green-theme' : ''}`}>
       <input
         ref={fileInputRef}
         type="file"
@@ -596,6 +598,10 @@ export const Dashboard: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-5 sm:px-8 py-7 space-y-8">
+        {showAiCreator ? (
+          <AiBookCreatorSection onBack={() => setShowAiCreator(false)} />
+        ) : (
+          <>
         {/* Recherche mobile */}
         {!isFullscreen && (
           <div className="md:hidden relative">
@@ -737,6 +743,18 @@ export const Dashboard: React.FC = () => {
                     className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-slate-900/95 dark:bg-white"
                   />
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowModels(false);
+                  setShowAiCreator(true);
+                }}
+                aria-label="Créer un livre avec l’IA"
+                className="h-10 px-3 rounded-[12px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 shadow-sm transition"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Livre IA</span>
               </button>
             </div>
           </div>
@@ -1341,9 +1359,12 @@ export const Dashboard: React.FC = () => {
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
 
       {/* Bande défilante collée tout en bas de l'accueil sans aucun encadrement */}
+      {!showAiCreator && (
       <div
         aria-label="Liste défilante horizontale des types de livres"
         className="sticky bottom-0 z-20 w-full py-2.5 overflow-hidden bs-marquee-mask pointer-events-none select-none"
@@ -1378,6 +1399,7 @@ export const Dashboard: React.FC = () => {
           ))}
         </div>
       </div>
+      )}
 
       {showNewModal && (
         <NewProjectModal

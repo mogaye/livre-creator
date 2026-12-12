@@ -149,6 +149,14 @@ async function tryEmbedImage(pdfDoc: PDFDocument, src: string) {
 
 function rasterizeImageToPngBytes(src: string): Promise<Uint8Array | null> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (bytes: Uint8Array | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(bytes);
+    };
+    const timer = setTimeout(() => finish(null), 1500);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -158,18 +166,18 @@ function rasterizeImageToPngBytes(src: string): Promise<Uint8Array | null> {
         canvas.height = Math.max(150, img.naturalHeight || 400);
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(null);
+          finish(null);
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/png');
         const base64 = dataUrl.split(',')[1];
-        resolve(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+        finish(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
       } catch {
-        resolve(null);
+        finish(null);
       }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => finish(null);
     img.src = src;
   });
 }

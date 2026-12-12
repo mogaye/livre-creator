@@ -190,7 +190,7 @@ export function wrapTextToLines(
       let pos = 0;
       while (pos < seg.length) {
         const isVeryFirstLine = p === 0 && pos === 0;
-        const lineAvailMm = (isVeryFirstLine ? Math.max(12, safeWidth - firstLineIndentMm) : safeWidth) * 0.975;
+        const lineAvailMm = (isVeryFirstLine ? Math.max(12, safeWidth - firstLineIndentMm) : safeWidth) * 0.94;
 
         if (!useCanvas) {
           const maxCharsPerLine = Math.max(6, Math.floor(lineAvailMm / Math.max(0.8, avgCharMm)));
@@ -247,6 +247,47 @@ export function wrapTextToLines(
   return lines.length > 0 ? lines : [{ text: '', charStart: 0, charEnd: 0 }];
 }
 
+function extractSvgAspectRatio(src?: string): number | null {
+  if (!src || typeof src !== 'string' || !src.startsWith('data:image/svg+xml')) {
+    return null;
+  }
+  const commaIdx = src.indexOf(',');
+  if (commaIdx < 0) return null;
+  const header = src.slice(0, commaIdx);
+  const rawPayload = src.slice(commaIdx + 1);
+  let svgText = rawPayload;
+  if (header.includes(';base64')) {
+    try {
+      svgText =
+        typeof atob === 'function'
+          ? atob(rawPayload)
+          : Buffer.from(rawPayload, 'base64').toString('utf8');
+    } catch {
+      svgText = rawPayload;
+    }
+  } else {
+    try {
+      svgText = decodeURIComponent(rawPayload);
+    } catch {
+      svgText = rawPayload;
+    }
+  }
+  const vbMatch = svgText.match(/viewBox\s*=\s*["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+  if (vbMatch) {
+    const w = Number(vbMatch[1]);
+    const h = Number(vbMatch[2]);
+    if (w > 0 && h > 0) return h / w;
+  }
+  const wMatch = svgText.match(/\bwidth\s*=\s*["']([\d.]+)(?:px)?["']/i);
+  const hMatch = svgText.match(/\bheight\s*=\s*["']([\d.]+)(?:px)?["']/i);
+  if (wMatch && hMatch) {
+    const w = Number(wMatch[1]);
+    const h = Number(hMatch[1]);
+    if (w > 0 && h > 0) return h / w;
+  }
+  return null;
+}
+
 function resolveStyle(doc: BookDocument, block: FlowBlock): StyleDefinition {
   const fallback = doc.styles.body ?? Object.values(doc.styles)[0];
   return doc.styles[block.styleId] ?? fallback;
@@ -291,8 +332,9 @@ function estimateBlockMetrics(
     const zones = block.callout?.zones ?? [];
     const showBody = shouldRenderCalloutPrimaryBody(block.callout?.layoutVariant, zones);
     const bodyText = getPlainTextFromRuns(block.runs);
+    const calloutFontPt = block.callout?.fontSizePt ?? Math.max(9.5, fontSizePt - 0.5);
     const bodyLines = showBody
-      ? wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), Math.max(9.5, fontSizePt - 0.5), false, {
+      ? wrapTextToLines(bodyText, Math.max(20, effectiveWidth - 10), calloutFontPt, false, {
           fontFamily: block.callout?.fontFamily ?? fontFamily,
         })
       : [];
@@ -311,7 +353,7 @@ function estimateBlockMetrics(
         fontSizePt: block.callout?.fontSizePt ?? fontSizePt,
         lineHeight: block.callout?.lineHeight ?? style.lineHeight ?? 1.4,
         allowShrink: true,
-        showControls: zones.length > 0,
+        showControls: false,
         hasFooterNote: Boolean(block.callout?.referenceText || block.callout?.footerNote),
       }
     );
@@ -331,10 +373,11 @@ function estimateBlockMetrics(
       let maxCellLines = 1;
       for (const cell of row) {
         const spanWidth = colWidth * Math.max(1, cell.colSpan ?? 1);
-        const cellLines = wrapTextToLines(getPlainTextFromRuns(cell.runs), spanWidth - 4, 9.5);
+        const cellAvailWidth = Math.max(10, spanWidth - (block.table.cellPaddingMm * 2 + 2));
+        const cellLines = wrapTextToLines(getPlainTextFromRuns(cell.runs), cellAvailWidth, 9.5);
         maxCellLines = Math.max(maxCellLines, cellLines.length);
       }
-      totalRowMm += maxCellLines * 4.8 + block.table.cellPaddingMm * 2 + 1.5;
+      totalRowMm += maxCellLines * 5.2 + block.table.cellPaddingMm * 2 + 1.8;
     }
     return {
       lines: [],
@@ -361,7 +404,8 @@ function estimateBlockMetrics(
   if (block.type === 'image-inline') {
     const pct = (block.image?.widthPct ?? 70) / 100;
     const estWidth = effectiveWidth * pct;
-    const estHeight = Math.min(130, Math.max(30, estWidth * 0.62)) + (block.image?.caption ? 7 : 0);
+    const aspectRatio = extractSvgAspectRatio(block.image?.src) ?? 0.62;
+    const estHeight = Math.min(145, Math.max(30, estWidth * aspectRatio)) + (block.image?.caption ? 7 : 0);
     return {
       lines: [],
       lineHeightMm,
@@ -462,8 +506,10 @@ function getColumnRect(
       : section.margins.outer;
 
   const designActive = Boolean(section.pageDesign?.enabled);
-  const headerOffset = section.header.enabled || designActive ? 11 : 0;
-  const footerOffset = section.footer.enabled || (designActive && section.pageDesign?.showPageNumber !== false) ? 11 : 0;
+  const hasHeaderBand = section.header.enabled || designActive;
+  const hasFooterBand = section.footer.enabled || (designActive && section.pageDesign?.showPageNumber !== false);
+  const headerOffset = hasHeaderBand ? 11 : 0;
+  const footerOffset = hasFooterBand ? 11 : 0;
   const topMarginMm = section.margins.top;
   const bottomMarginMm = section.margins.bottom;
 
@@ -472,8 +518,9 @@ function getColumnRect(
   const totalGap = (cols - 1) * section.columnGapMm;
   const colWidthMm = Math.max(20, (contentWidth - totalGap) / cols);
   const colXMm = leftMarginMm + columnIndex * (colWidthMm + section.columnGapMm);
-  const bodyTopMm = topMarginMm + headerOffset;
-  const bodyHeightMm = Math.max(35, heightMm - bodyTopMm - bottomMarginMm - footerOffset);
+  const bodyTopMm = Math.max(topMarginMm + headerOffset, hasHeaderBand ? 16 : topMarginMm);
+  const bottomReserve = Math.max(bottomMarginMm + footerOffset, hasFooterBand ? 16 : bottomMarginMm);
+  const bodyHeightMm = Math.max(35, heightMm - bodyTopMm - bottomReserve);
 
   return {
     leftMarginMm,
