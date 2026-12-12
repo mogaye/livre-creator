@@ -512,65 +512,90 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
   return (
     <section
       data-testid="ai-book-creator-section"
-      aria-label="Créateur IA de livres"
-      className="max-w-[1280px] mx-auto space-y-6 pb-12"
+      aria-label="Momo — Rédacteur éditorial IA"
+      className="max-w-[1280px] mx-auto space-y-6 pb-14"
     >
-      {/* Barre de navigation de l'espace vert */}
-      <div className="bs-ai-green-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="h-9 px-3 rounded-xl border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 inline-flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Accueil
-          </button>
-          <div className="w-9 h-9 rounded-xl bs-ai-green-primary flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4" />
+      {/* Barre supérieure Liquid Glass Momo */}
+      <div className="bs-momo-glass-glow rounded-[26px] p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4 min-w-0">
+          <div className="flex items-center justify-between gap-3 sm:contents">
+            <button
+              type="button"
+              onClick={onBack}
+              className="h-9 px-4 rounded-full bs-momo-btn text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Accueil
+            </button>
+            {serverStatus && (
+              <div className="sm:hidden text-xs text-[var(--bs-muted)] font-editorial-mono flex items-center gap-1.5 whitespace-nowrap">
+                <span className="font-semibold text-[var(--bs-text)]">
+                  {serverStatus.provider.configured ? 'Gemini prêt' : 'Clé à configurer'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {serverStatus.quota.requestsToday}/{serverStatus.quota.dailyRequestLimit} req/j
+                </span>
+              </div>
+            )}
           </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-bold tracking-tight">
-              Studio IA de Création Éditoriale
-            </h1>
-            <p className="text-xs text-[var(--bs-muted)]">
-              Concevez un livre complet (couverture typographique, sommaire, chapitres, tableaux, graphiques et figures) entièrement modifiable dans BookStudio.
-            </p>
+
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div
+              aria-hidden="true"
+              className="w-11 h-11 rounded-full bs-momo-orb flex items-center justify-center shrink-0"
+            >
+              <Sparkles className="w-5 h-5 text-indigo-600 dark:text-cyan-300" />
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <h1
+                  style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-xl sm:text-2xl font-bold tracking-tight text-balance"
+                >
+                  Momo
+                </h1>
+                <span className="text-xs font-medium text-[var(--bs-muted)] whitespace-nowrap">
+                  Rédacteur éditorial IA
+                </span>
+              </div>
+              <p className="text-xs text-[var(--bs-muted)] mt-0.5 max-w-2xl leading-relaxed">
+                Concevez un livre complet (couverture typographique, sommaire, chapitres, tableaux, graphiques et figures) entièrement modifiable dans BookStudio.
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {activeJob && (
-            <button
-              type="button"
-              onClick={handleStartFresh}
-              className="h-9 px-3 rounded-xl border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
-            >
-              Nouveau projet IA
-            </button>
-          )}
-          {serverStatus && (
-            <div className="h-9 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-2 text-[11px] font-editorial-mono text-emerald-800 dark:text-emerald-300">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  serverStatus.provider.configured ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
-              <span>
-                {serverStatus.provider.configured ? 'Gemini serveur prêt' : 'Clé serveur à configurer'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {serverStatus.quota.requestsToday}/{serverStatus.quota.dailyRequestLimit} req/j
-              </span>
-            </div>
-          )}
-        </div>
+        {(serverStatus || activeJob) && (
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {serverStatus && (
+              <div className="hidden sm:flex text-xs text-[var(--bs-muted)] font-editorial-mono items-center gap-2 whitespace-nowrap">
+                <span className="font-semibold text-[var(--bs-text)]">
+                  {serverStatus.provider.configured ? 'Gemini prêt' : 'Clé à configurer'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {serverStatus.quota.requestsToday}/{serverStatus.quota.dailyRequestLimit} req/j
+                </span>
+              </div>
+            )}
+            {activeJob && (
+              <button
+                type="button"
+                onClick={handleStartFresh}
+                className="h-9 px-4 rounded-full bs-momo-secondary text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                Nouveau projet IA
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {serverStatus && !serverStatus.provider.configured && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-4 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
-          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+        <div className="bs-momo-glass rounded-2xl border-amber-300/80 dark:border-amber-500/40 p-4 flex items-start gap-3 text-xs text-amber-950 dark:text-amber-200">
+          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
             <span className="font-bold">Configuration serveur requise : </span>
             {serverStatus.provider.message} Vous pouvez déjà préparer votre brief, votre sommaire manuel ou vos estimations de coût ; la clé reste exclusivement côté serveur.
@@ -579,19 +604,22 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
       )}
 
       {errorMsg && (
-        <div className="rounded-2xl border border-rose-300 bg-rose-50 dark:bg-rose-950/30 dark:border-rose-700 p-4 flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
+        <div className="bs-momo-glass rounded-2xl border-rose-300/80 dark:border-rose-500/40 p-4 flex items-center justify-between gap-3 text-xs text-rose-900 dark:text-rose-200">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             <span>{errorMsg}</span>
           </div>
-          <button type="button" onClick={() => setErrorMsg(null)} className="font-bold underline">
+          <button type="button" onClick={() => setErrorMsg(null)} className="font-bold underline whitespace-nowrap shrink-0">
             Fermer
           </button>
         </div>
       )}
 
-      {/* Navigation des 5 étapes */}
-      <nav aria-label="Étapes de création du livre IA" className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      {/* Navigation des 5 étapes — barre segmentée Liquid Glass */}
+      <nav
+        aria-label="Étapes de création du livre IA"
+        className="bs-momo-glass rounded-[22px] p-1.5 flex overflow-x-auto bs-no-scrollbar sm:grid sm:grid-cols-5 gap-1.5"
+      >
         {STEP_ITEMS.map((item) => {
           const isCurrent = step === item.id;
           const disabled =
@@ -605,10 +633,10 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
               type="button"
               disabled={disabled}
               onClick={() => setStep(item.id)}
-              className={`h-10 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 disabled:opacity-45 ${
+              className={`h-10 px-3.5 sm:px-3 rounded-2xl text-xs font-semibold transition flex items-center justify-center whitespace-nowrap shrink-0 sm:shrink sm:min-w-0 disabled:opacity-45 ${
                 isCurrent
-                  ? 'bs-ai-green-primary'
-                  : 'bs-ai-green-card text-[var(--bs-text)] hover:border-emerald-400'
+                  ? 'bs-momo-primary'
+                  : 'text-[var(--bs-text)] hover:bg-white/55 dark:hover:bg-white/10'
               }`}
             >
               <span>{item.label}</span>
@@ -619,374 +647,392 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
 
       {/* ÉTAPE 1 : BRIEF & CONFIGURATION */}
       {step === 'config' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 space-y-5">
-            {/* Zone de collage rapide */}
-            <div className="bs-ai-green-card rounded-2xl p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold">Coller vos consignes ou votre cahier des charges</h2>
-                  <p className="text-xs text-[var(--bs-muted)]">
-                    Collez un texte libre, un brief éditorial ou des notes brutes pour pré-remplir la demande.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!pastedRaw.trim()}
-                  onClick={applyPastedBrief}
-                  className="h-8 px-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-800 dark:text-emerald-300 disabled:opacity-45"
+        <div className="space-y-6">
+          {/* Zone de collage rapide — pleine largeur alignée */}
+          <div className="bs-momo-glass-glow rounded-[24px] p-5 sm:p-6 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2
+                  style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-base font-bold tracking-tight"
                 >
-                  Appliquer au formulaire
-                </button>
+                  Coller vos consignes ou votre cahier des charges
+                </h2>
+                <p className="text-xs text-[var(--bs-muted)] mt-0.5">
+                  Collez un texte libre, un brief éditorial ou des notes brutes pour pré-remplir la demande.
+                </p>
               </div>
-              <textarea
-                rows={4}
-                aria-label="Coller vos consignes pour le livre"
-                value={pastedRaw}
-                onChange={(e) => setPastedRaw(e.target.value)}
-                placeholder="Ex: Rédige un manuel pratique de 80 pages sur la comptabilité des petites entreprises en Afrique de l'Ouest, niveau débutant à intermédiaire, avec études de cas, tableaux comparatifs et exercices corrigés…"
-                className="w-full p-3 rounded-xl bs-ai-green-input text-xs leading-relaxed"
-              />
+              <button
+                type="button"
+                disabled={!pastedRaw.trim()}
+                onClick={applyPastedBrief}
+                className="h-9 px-4 rounded-full bs-momo-secondary text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                Appliquer au formulaire
+              </button>
             </div>
-
-            {/* Informations générales */}
-            <div className="bs-ai-green-card rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">
-                1. Informations générales &amp; sujet
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                    Titre du livre *
-                  </label>
-                  <input
-                    type="text"
-                    aria-label="Titre du livre"
-                    value={config.title}
-                    onChange={(e) => updateField('title', e.target.value)}
-                    placeholder="Ex: Maîtriser la gestion de projet agile"
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                    Sous-titre
-                  </label>
-                  <input
-                    type="text"
-                    value={config.subtitle || ''}
-                    onChange={(e) => updateField('subtitle', e.target.value)}
-                    placeholder="Méthodes, outils et retours d'expérience"
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                    Auteur(s)
-                  </label>
-                  <input
-                    type="text"
-                    value={config.author || ''}
-                    onChange={(e) => updateField('author', e.target.value)}
-                    placeholder="Nom de l'auteur"
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                    Type d’ouvrage *
-                  </label>
-                  <select
-                    aria-label="Type d'ouvrage"
-                    value={config.bookType}
-                    onChange={(e) => {
-                      const cat = e.target.value as ProjectCategory;
-                      const label = PROJECT_CATEGORIES.find((c) => c.id === cat)?.label;
-                      setConfig((prev) => ({ ...prev, bookType: cat, bookTypeLabel: label }));
-                    }}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    {PROJECT_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                    Sujet principal *
-                  </label>
-                  <input
-                    type="text"
-                    aria-label="Sujet principal"
-                    value={config.subject}
-                    onChange={(e) => updateField('subject', e.target.value)}
-                    placeholder="Sujet précis traité"
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Langue</label>
-                    <input
-                      type="text"
-                      value={config.language}
-                      onChange={(e) => updateField('language', e.target.value)}
-                      className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Contexte</label>
-                    <input
-                      type="text"
-                      value={config.culturalContext || ''}
-                      onChange={(e) => updateField('culturalContext', e.target.value)}
-                      placeholder="Ex: Francophone, OHADA…"
-                      className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                  Description détaillée &amp; consignes éditoriales *
-                </label>
-                <textarea
-                  rows={3}
-                  aria-label="Description détaillée"
-                  value={config.description}
-                  onChange={(e) => updateField('description', e.target.value)}
-                  placeholder="Décrivez précisément le contenu, les thèmes incontournables, l'approche souhaitée…"
-                  className="w-full p-3 rounded-xl bs-ai-green-input text-xs leading-relaxed"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
-                  Objectif du livre *
-                </label>
-                <input
-                  type="text"
-                  value={config.objective}
-                  onChange={(e) => updateField('objective', e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                />
-              </div>
-            </div>
-
-            {/* Public, Volume, Format & Style */}
-            <div className="bs-ai-green-card rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">
-                2. Public, volume, format &amp; style d’écriture
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Public cible</label>
-                  <input
-                    type="text"
-                    value={config.targetAudience}
-                    onChange={(e) => updateField('targetAudience', e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Niveau du lecteur</label>
-                  <input
-                    type="text"
-                    value={config.readerLevel}
-                    onChange={(e) => updateField('readerLevel', e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Format de page</label>
-                  <select
-                    value={config.format}
-                    onChange={(e) => updateField('format', e.target.value as BookRequestConfig['format'])}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="A4">A4 (210 × 297 mm)</option>
-                    <option value="A5">A5 (148 × 210 mm)</option>
-                    <option value="ROMAN">Roman (140 × 216 mm)</option>
-                    <option value="POCHE">Poche (110 × 178 mm)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Pages cibles</label>
-                  <input
-                    type="number"
-                    min={4}
-                    max={600}
-                    value={config.targetPages}
-                    onChange={(e) => {
-                      const p = Math.max(4, Math.min(600, Number(e.target.value) || 40));
-                      setConfig((prev) => ({ ...prev, targetPages: p, targetWords: p * 210 }));
-                    }}
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs font-editorial-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Mots cibles</label>
-                  <input
-                    type="number"
-                    min={400}
-                    max={180000}
-                    step={500}
-                    value={config.targetWords}
-                    onChange={(e) => updateField('targetWords', Math.max(400, Number(e.target.value) || 4000))}
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs font-editorial-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Style rédactionnel</label>
-                  <select
-                    value={config.writingStyle}
-                    onChange={(e) => updateField('writingStyle', e.target.value as WritingStyleKind)}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="pedagogique">Pédagogique</option>
-                    <option value="academique">Académique</option>
-                    <option value="narratif">Narratif</option>
-                    <option value="professionnel">Professionnel</option>
-                    <option value="litteraire">Littéraire</option>
-                    <option value="vulgarise">Vulgarisé</option>
-                    <option value="pratique">Pratique</option>
-                    <option value="scientifique">Scientifique</option>
-                    <option value="personnalise">Personnalisé</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Ton</label>
-                  <input
-                    type="text"
-                    value={config.tone}
-                    onChange={(e) => updateField('tone', e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Marges</label>
-                  <select
-                    value={config.marginsPreset}
-                    onChange={(e) => updateField('marginsPreset', e.target.value as BookRequestConfig['marginsPreset'])}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="serre">Serrées</option>
-                    <option value="normal">Normales</option>
-                    <option value="large">Larges (aérées)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">Densité de lecture</label>
-                  <select
-                    value={config.density}
-                    onChange={(e) => updateField('density', e.target.value as BookRequestConfig['density'])}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="aeree">Aérée</option>
-                    <option value="normale">Normale</option>
-                    <option value="dense">Dense</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.includeExamples}
-                    onChange={(e) => updateField('includeExamples', e.target.checked)}
-                    className="accent-emerald-600"
-                  />
-                  <span>Exemples concrets</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.includeExercises}
-                    onChange={(e) => updateField('includeExercises', e.target.checked)}
-                    className="accent-emerald-600"
-                  />
-                  <span>Exercices &amp; QCM</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.includeBibliography}
-                    onChange={(e) => updateField('includeBibliography', e.target.checked)}
-                    className="accent-emerald-600"
-                  />
-                  <span>Bibliographie &amp; glossaire</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Mode de plan & Représentations visuelles */}
-            <div className="bs-ai-green-card rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">
-                3. Sommaire &amp; représentations visuelles (sans image raster)
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)]">Mode de plan</label>
-                  <select
-                    value={config.outlineMode}
-                    onChange={(e) => updateField('outlineMode', e.target.value as BookRequestConfig['outlineMode'])}
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="auto">Automatique (l’IA propose le plan)</option>
-                    <option value="manual">Manuel (je saisis mon propre plan)</option>
-                    <option value="imported">Importé / notes structurées</option>
-                  </select>
-                  {config.outlineMode !== 'auto' && (
-                    <textarea
-                      rows={4}
-                      value={config.manualOutlineText || ''}
-                      onChange={(e) => updateField('manualOutlineText', e.target.value)}
-                      placeholder="Collez ou écrivez votre plan (Parties, Chapitres, Sous-sections)…"
-                      className="w-full p-2.5 rounded-xl bs-ai-green-input text-xs"
-                    />
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)]">
-                    Représentations, graphiques &amp; figures
-                  </label>
-                  <select
-                    aria-label="Mode de représentations visuelles"
-                    value={config.visualMode}
-                    onChange={(e) =>
-                      updateField('visualMode', e.target.value as BookRequestConfig['visualMode'])
-                    }
-                    className="w-full h-9 px-2.5 rounded-xl bs-ai-green-input text-xs"
-                  >
-                    <option value="text-only">Texte éditorial uniquement</option>
-                    <option value="smart-representations">Recommandé par l’IA selon le sujet (encadrés, tableaux, graphiques, figures SVG)</option>
-                    <option value="rich-visual">Riche (tableaux, schémas vectoriels, encadrés et graphiques réguliers)</option>
-                  </select>
-                  <p className="text-[11px] text-[var(--bs-muted)] leading-relaxed">
-                    Aucune image raster n’est générée. Les couvertures sont purement typographiques et les figures, graphiques et encadrés restent des objets BookStudio modifiables.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <textarea
+              rows={3}
+              aria-label="Coller vos consignes pour le livre"
+              value={pastedRaw}
+              onChange={(e) => setPastedRaw(e.target.value)}
+              placeholder="Ex: Rédige un manuel pratique de 80 pages sur la comptabilité des petites entreprises en Afrique de l'Ouest, niveau débutant à intermédiaire, avec études de cas, tableaux comparatifs et exercices corrigés…"
+              className="w-full p-3.5 rounded-2xl bs-momo-input text-xs leading-relaxed"
+            />
           </div>
 
-          {/* Colonne droite : Modèle, Budget, Estimation, Historique */}
-          <div className="lg:col-span-4 space-y-5">
-            <div className="bs-ai-green-card rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">
+              {/* Informations générales */}
+              <div className="bs-momo-glass rounded-[24px] p-5 sm:p-6 space-y-4">
+                <h2
+                  style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-base font-bold tracking-tight text-indigo-700 dark:text-cyan-300"
+                >
+                  1. Informations générales &amp; sujet
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                      Titre du livre *
+                    </label>
+                    <input
+                      type="text"
+                      aria-label="Titre du livre"
+                      value={config.title}
+                      onChange={(e) => updateField('title', e.target.value)}
+                      placeholder="Ex: Maîtriser la gestion de projet agile"
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                      Sous-titre
+                    </label>
+                    <input
+                      type="text"
+                      value={config.subtitle || ''}
+                      onChange={(e) => updateField('subtitle', e.target.value)}
+                      placeholder="Méthodes, outils et retours d'expérience"
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                      Auteur(s)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.author || ''}
+                      onChange={(e) => updateField('author', e.target.value)}
+                      placeholder="Nom de l'auteur"
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                      Type d’ouvrage *
+                    </label>
+                    <select
+                      aria-label="Type d'ouvrage"
+                      value={config.bookType}
+                      onChange={(e) => {
+                        const cat = e.target.value as ProjectCategory;
+                        const label = PROJECT_CATEGORIES.find((c) => c.id === cat)?.label;
+                        setConfig((prev) => ({ ...prev, bookType: cat, bookTypeLabel: label }));
+                      }}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      {PROJECT_CATEGORIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                      Sujet principal *
+                    </label>
+                    <input
+                      type="text"
+                      aria-label="Sujet principal"
+                      value={config.subject}
+                      onChange={(e) => updateField('subject', e.target.value)}
+                      placeholder="Sujet précis traité"
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Langue</label>
+                      <input
+                        type="text"
+                        value={config.language}
+                        onChange={(e) => updateField('language', e.target.value)}
+                        className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Contexte</label>
+                      <input
+                        type="text"
+                        value={config.culturalContext || ''}
+                        onChange={(e) => updateField('culturalContext', e.target.value)}
+                        placeholder="Ex: Francophone, OHADA…"
+                        className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                    Description détaillée &amp; consignes éditoriales *
+                  </label>
+                  <textarea
+                    rows={3}
+                    aria-label="Description détaillée"
+                    value={config.description}
+                    onChange={(e) => updateField('description', e.target.value)}
+                    placeholder="Décrivez précisément le contenu, les thèmes incontournables, l'approche souhaitée…"
+                    className="w-full p-3.5 rounded-2xl bs-momo-input text-xs leading-relaxed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
+                    Objectif du livre *
+                  </label>
+                  <input
+                    type="text"
+                    value={config.objective}
+                    onChange={(e) => updateField('objective', e.target.value)}
+                    className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Public, Volume, Format & Style */}
+              <div className="bs-momo-glass rounded-[24px] p-5 sm:p-6 space-y-4">
+                <h2
+                  style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-base font-bold tracking-tight text-indigo-700 dark:text-cyan-300"
+                >
+                  2. Public, volume, format &amp; style d’écriture
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Public cible</label>
+                    <input
+                      type="text"
+                      value={config.targetAudience}
+                      onChange={(e) => updateField('targetAudience', e.target.value)}
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Niveau du lecteur</label>
+                    <input
+                      type="text"
+                      value={config.readerLevel}
+                      onChange={(e) => updateField('readerLevel', e.target.value)}
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Format de page</label>
+                    <select
+                      value={config.format}
+                      onChange={(e) => updateField('format', e.target.value as BookRequestConfig['format'])}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="A4">A4 (210 × 297 mm)</option>
+                      <option value="A5">A5 (148 × 210 mm)</option>
+                      <option value="ROMAN">Roman (140 × 216 mm)</option>
+                      <option value="POCHE">Poche (110 × 178 mm)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Pages cibles</label>
+                    <input
+                      type="number"
+                      min={4}
+                      max={600}
+                      value={config.targetPages}
+                      onChange={(e) => {
+                        const p = Math.max(4, Math.min(600, Number(e.target.value) || 40));
+                        setConfig((prev) => ({ ...prev, targetPages: p, targetWords: p * 210 }));
+                      }}
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs font-editorial-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Mots cibles</label>
+                    <input
+                      type="number"
+                      min={400}
+                      max={180000}
+                      step={500}
+                      value={config.targetWords}
+                      onChange={(e) => updateField('targetWords', Math.max(400, Number(e.target.value) || 4000))}
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs font-editorial-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Style rédactionnel</label>
+                    <select
+                      value={config.writingStyle}
+                      onChange={(e) => updateField('writingStyle', e.target.value as WritingStyleKind)}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="pedagogique">Pédagogique</option>
+                      <option value="academique">Académique</option>
+                      <option value="narratif">Narratif</option>
+                      <option value="professionnel">Professionnel</option>
+                      <option value="litteraire">Littéraire</option>
+                      <option value="vulgarise">Vulgarisé</option>
+                      <option value="pratique">Pratique</option>
+                      <option value="scientifique">Scientifique</option>
+                      <option value="personnalise">Personnalisé</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Ton</label>
+                    <input
+                      type="text"
+                      value={config.tone}
+                      onChange={(e) => updateField('tone', e.target.value)}
+                      className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Marges</label>
+                    <select
+                      value={config.marginsPreset}
+                      onChange={(e) => updateField('marginsPreset', e.target.value as BookRequestConfig['marginsPreset'])}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="serre">Serrées</option>
+                      <option value="normal">Normales</option>
+                      <option value="large">Larges (aérées)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">Densité de lecture</label>
+                    <select
+                      value={config.density}
+                      onChange={(e) => updateField('density', e.target.value as BookRequestConfig['density'])}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="aeree">Aérée</option>
+                      <option value="normale">Normale</option>
+                      <option value="dense">Dense</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-6 pt-1 text-xs">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={config.includeExamples}
+                      onChange={(e) => updateField('includeExamples', e.target.checked)}
+                      className="accent-indigo-600 w-4 h-4 rounded"
+                    />
+                    <span>Exemples concrets</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={config.includeExercises}
+                      onChange={(e) => updateField('includeExercises', e.target.checked)}
+                      className="accent-indigo-600 w-4 h-4 rounded"
+                    />
+                    <span>Exercices &amp; QCM</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={config.includeBibliography}
+                      onChange={(e) => updateField('includeBibliography', e.target.checked)}
+                      className="accent-indigo-600 w-4 h-4 rounded"
+                    />
+                    <span>Bibliographie &amp; glossaire</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Colonne droite équilibrée : Sommaire/visuels, Modèle, Budget, Estimation, Historique */}
+            <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-20">
+              {/* Mode de plan & Représentations visuelles */}
+              <div className="bs-momo-glass rounded-[24px] p-5 sm:p-6 space-y-3.5">
+                <h2
+                  style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-base font-bold tracking-tight text-indigo-700 dark:text-cyan-300"
+                >
+                  3. Sommaire &amp; représentations visuelles
+                </h2>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)]">Mode de plan</label>
+                    <select
+                      value={config.outlineMode}
+                      onChange={(e) => updateField('outlineMode', e.target.value as BookRequestConfig['outlineMode'])}
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="auto">Automatique (Momo propose le plan)</option>
+                      <option value="manual">Manuel (je saisis mon propre plan)</option>
+                      <option value="imported">Importé / notes structurées</option>
+                    </select>
+                    {config.outlineMode !== 'auto' && (
+                      <textarea
+                        rows={4}
+                        value={config.manualOutlineText || ''}
+                        onChange={(e) => updateField('manualOutlineText', e.target.value)}
+                        placeholder="Collez ou écrivez votre plan (Parties, Chapitres, Sous-sections)…"
+                        className="w-full p-3 rounded-2xl bs-momo-input text-xs"
+                      />
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-[var(--bs-muted)]">
+                      Représentations, graphiques &amp; figures
+                    </label>
+                    <select
+                      aria-label="Mode de représentations visuelles"
+                      value={config.visualMode}
+                      onChange={(e) =>
+                        updateField('visualMode', e.target.value as BookRequestConfig['visualMode'])
+                      }
+                      className="w-full h-10 px-3 rounded-xl bs-momo-input text-xs"
+                    >
+                      <option value="text-only">Texte éditorial uniquement</option>
+                      <option value="smart-representations">Recommandé par Momo selon le sujet (encadrés, tableaux, graphiques, figures SVG)</option>
+                      <option value="rich-visual">Riche (tableaux, schémas vectoriels, encadrés et graphiques réguliers)</option>
+                    </select>
+                    <p className="text-[11px] text-[var(--bs-muted)] leading-relaxed">
+                      Couvertures purement typographiques et schémas/graphiques vectoriels modifiables dans BookStudio.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bs-momo-glass-glow rounded-[24px] p-5 sm:p-6 space-y-4">
+              <h2
+                style={{ fontFamily: '"Outfit", "Plus Jakarta Sans", sans-serif' }}
+                className="text-base font-bold tracking-tight text-indigo-700 dark:text-cyan-300"
+              >
                 Qualité IA &amp; maîtrise du coût
               </h2>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <label className="block text-[11px] font-semibold text-[var(--bs-muted)]">Palier de modèle</label>
                 {(
                   [
@@ -1006,23 +1052,25 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                     key={opt.id}
                     type="button"
                     onClick={() => updateField('modelTier', opt.id)}
-                    className={`w-full text-left p-3 rounded-xl border transition ${
+                    className={`w-full text-left p-3.5 rounded-2xl transition ${
                       config.modelTier === opt.id
-                        ? 'border-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/50'
-                        : 'border-emerald-200/70 dark:border-emerald-900/40 hover:border-emerald-400'
+                        ? 'bs-momo-secondary ring-2 ring-indigo-500/45 dark:ring-cyan-300/45'
+                        : 'bs-momo-btn'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span>{opt.title}</span>
-                      {config.modelTier === opt.id && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                      {config.modelTier === opt.id && (
+                        <Check className="w-4 h-4 text-indigo-700 dark:text-cyan-200" />
+                      )}
                     </div>
-                    <p className="text-[11px] text-[var(--bs-muted)] mt-0.5">{opt.desc}</p>
+                    <p className="text-[11px] opacity-80 mt-0.5 leading-snug">{opt.desc}</p>
                   </button>
                 ))}
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1">
+                <label className="block text-[11px] font-semibold text-[var(--bs-muted)] mb-1.5">
                   Plafond budgétaire avant confirmation (USD)
                 </label>
                 <input
@@ -1032,12 +1080,12 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                   step={0.25}
                   value={config.maxBudgetUsd}
                   onChange={(e) => updateField('maxBudgetUsd', Math.max(0.05, Number(e.target.value) || 1))}
-                  className="w-full h-9 px-3 rounded-xl bs-ai-green-input text-xs font-editorial-mono"
+                  className="w-full h-10 px-3.5 rounded-xl bs-momo-input text-xs font-editorial-mono"
                 />
               </div>
 
               {activeEstimate && (
-                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 p-3.5 space-y-1.5 text-xs">
+                <div className="pt-3 border-t border-black/8 dark:border-white/12 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--bs-muted)]">Chapitres prévus</span>
                     <span className="font-editorial-mono font-bold">{activeEstimate.chapterCount}</span>
@@ -1048,13 +1096,13 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                       {(activeEstimate.estimatedInputTokens + activeEstimate.estimatedOutputTokens).toLocaleString('fr-FR')}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-1 border-t border-emerald-200/70 dark:border-emerald-800/50">
+                  <div className="flex items-center justify-between pt-2 border-t border-black/8 dark:border-white/12">
                     <span className="font-bold">Coût estimé total</span>
-                    <span className="font-editorial-mono font-bold text-emerald-700 dark:text-emerald-400">
+                    <span className="font-editorial-mono font-bold text-indigo-700 dark:text-cyan-300">
                       ~{activeEstimate.totalEstimatedCostUsd.toFixed(4)} $
                     </span>
                   </div>
-                  <p className="text-[10.5px] text-[var(--bs-muted)] leading-snug pt-1">
+                  <p className="text-[10.5px] text-[var(--bs-muted)] leading-snug pt-0.5">
                     {activeEstimate.pricingNote}
                   </p>
                 </div>
@@ -1064,7 +1112,7 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                 type="button"
                 disabled={busy}
                 onClick={handleGenerateOutline}
-                className="w-full h-11 rounded-xl bs-ai-green-primary text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full h-11 rounded-full bs-momo-primary text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
               >
                 <BookOpen className="w-4 h-4" />
                 {busy ? 'Préparation du sommaire…' : 'Générer le sommaire du livre'}
@@ -1072,21 +1120,21 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
             </div>
 
             {jobsList.length > 0 && (
-              <div className="bs-ai-green-card rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-400">
+              <div className="bs-momo-glass rounded-[24px] p-5 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-cyan-300">
                   <Clock className="w-3.5 h-3.5" />
                   Générations sauvegardées ({jobsList.length})
                 </div>
-                <div className="space-y-2 max-h-64 overflow-y-auto">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                   {jobsList
                     .filter((j) => Boolean(j?.id))
                     .map((j) => (
                     <div
                       key={j.id}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                      className={`p-3 rounded-2xl flex items-center justify-between gap-2 transition ${
                         activeJob?.id === j.id
-                          ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
-                          : 'border-emerald-200/70 dark:border-emerald-900/40'
+                          ? 'bs-momo-secondary'
+                          : 'bg-white/45 dark:bg-white/5 border border-white/60 dark:border-white/10'
                       }`}
                     >
                       <button
@@ -1097,7 +1145,7 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                         <div className="text-xs font-bold truncate">
                           {j.outline?.title || j.config.title || 'Projet sans titre'}
                         </div>
-                        <div className="text-[10.5px] text-[var(--bs-muted)] font-editorial-mono">
+                        <div className="text-[10.5px] text-[var(--bs-muted)] font-editorial-mono mt-0.5">
                           {j.status} · {j.chapters.filter((c) => c.status === 'completed').length}/{j.chapters.length} ch. · {j.totalCostUsd.toFixed(4)} $
                         </div>
                       </button>
@@ -1110,7 +1158,7 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                             if (activeJob?.id === j.id) setActiveJob(null);
                           });
                         }}
-                        className="w-7 h-7 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0"
+                        className="w-7 h-7 rounded-full text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1119,6 +1167,7 @@ export const AiBookCreatorSection: React.FC<Props> = ({ onBack }) => {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

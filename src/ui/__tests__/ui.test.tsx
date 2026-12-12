@@ -3423,19 +3423,22 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
 
     const aiBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Créer un livre avec l’IA"]');
     expect(aiBtn).not.toBeNull();
-    expect(aiBtn!.className).toContain('bg-emerald-600');
+    expect(aiBtn!.className).toContain('bs-momo-launch-btn');
+    expect(aiBtn!.textContent).toContain('Momo');
 
     await act(async () => {
       aiBtn!.click();
     });
     await flush();
 
-    // Aucune modale/popup : la section s'affiche directement dans la page d'accueil en thème blanc et vert
+    // Aucune modale/popup : la section Momo s'affiche directement avec fond d'image et effet Liquid Glass
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector('.bs-ai-green-theme')).not.toBeNull();
+    expect(container.querySelector('.bs-momo-theme')).not.toBeNull();
+    expect(container.querySelector('[data-testid="momo-backdrop-image"]')).not.toBeNull();
     const section = container.querySelector('[data-testid="ai-book-creator-section"]');
     expect(section).not.toBeNull();
-    expect(section!.textContent).toContain('Studio IA de Création Éditoriale');
+    expect(section!.textContent).toContain('Momo');
+    expect(section!.textContent).toContain('Rédacteur éditorial IA');
     expect(section!.textContent).toContain('Coller vos consignes ou votre cahier des charges');
 
     const pasteBox = section!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Coller vos consignes pour le livre"]');
@@ -3451,7 +3454,8 @@ describe('BookStudio UI End-to-End Smoke Tests', () => {
     });
     await flush();
 
-    expect(container.querySelector('.bs-ai-green-theme')).toBeNull();
+    expect(container.querySelector('.bs-momo-theme')).toBeNull();
+    expect(container.querySelector('[data-testid="momo-backdrop-image"]')).toBeNull();
     expect(container.querySelector('[data-testid="ai-book-creator-section"]')).toBeNull();
 
     await act(async () => {

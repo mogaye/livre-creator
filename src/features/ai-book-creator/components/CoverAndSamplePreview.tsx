@@ -45,19 +45,19 @@ export const CoverAndSamplePreview: React.FC<Props> = ({ config, outline, design
   return (
     <div className="space-y-5">
       <div>
-        <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-3">
+        <h4 className="text-xs font-bold tracking-tight text-indigo-700 dark:text-cyan-300 mb-3">
           Couvertures typographiques natives (sans image raster)
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-medium text-[var(--bs-muted)]">1re de couverture</div>
-            <div className="aspect-[1/1.42] w-full max-w-[240px] mx-auto rounded-lg overflow-hidden shadow-md border border-emerald-200 dark:border-emerald-900/50">
+            <div className="aspect-[1/1.42] w-full max-w-[240px] mx-auto rounded-xl overflow-hidden shadow-lg border border-white/75 dark:border-white/15">
               <FrontCoverPreview cover={coverModel} className="w-full h-full" />
             </div>
           </div>
           <div className="space-y-1.5">
             <div className="text-[11px] font-medium text-[var(--bs-muted)]">4e de couverture</div>
-            <div className="aspect-[1/1.42] w-full max-w-[240px] mx-auto rounded-lg overflow-hidden shadow-md border border-emerald-200 dark:border-emerald-900/50">
+            <div className="aspect-[1/1.42] w-full max-w-[240px] mx-auto rounded-xl overflow-hidden shadow-lg border border-white/75 dark:border-white/15">
               <BackCoverPreview cover={coverModel} className="w-full h-full" />
             </div>
           </div>
@@ -65,7 +65,7 @@ export const CoverAndSamplePreview: React.FC<Props> = ({ config, outline, design
       </div>
 
       <div>
-        <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-3">
+        <h4 className="text-xs font-bold tracking-tight text-indigo-700 dark:text-cyan-300 mb-3">
           Aperçu de 3 pages intérieures types
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

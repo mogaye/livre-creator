@@ -1025,91 +1025,340 @@ select,
 }
 
 /* =====================================================================
-   ESPACE CRÉATEUR IA DE LIVRES — THÈME BLANC & VERT ÉMERAUDE
-   Transforme l'interface bleue de l'accueil en studio blanc et vert
+   MOMO — RÉDACTEUR IA ÉDITORIAL (LIQUID GLASS & EFFET GLOW IRISÉ)
+   Verre dépoli translucide, reflets spéculaires et halo cyan / indigo
    ===================================================================== */
-.bs-ai-green-theme {
-  --bs-bg: #ffffff;
-  --bs-surface: #ffffff;
-  --bs-surface-alt: #f3faf6;
-  --bs-border: #d7ebe0;
-  --bs-border-strong: #a7d7bc;
-  --bs-text: #13251b;
-  --bs-muted: #4b6958;
-  --bs-accent: #15803d;
-  --bs-accent-hover: #166534;
-  background: linear-gradient(180deg, #ffffff 0%, #f6fbf8 100%) !important;
+.bs-momo-theme {
+  --bs-bg: #e9edf7;
+  --bs-surface: rgba(255, 255, 255, 0.72);
+  --bs-surface-alt: rgba(244, 248, 255, 0.62);
+  --bs-border: rgba(255, 255, 255, 0.78);
+  --bs-border-strong: rgba(165, 180, 252, 0.55);
+  --bs-text: #111827;
+  --bs-muted: #475569;
+  --bs-accent: #5b54f5;
+  --bs-accent-hover: #4741d7;
+  background-color: #dce3f2 !important;
   color: var(--bs-text);
+  position: relative;
 }
 
-.dark .bs-ai-green-theme {
-  --bs-bg: #0f1713;
-  --bs-surface: #14211a;
-  --bs-surface-alt: #18281f;
-  --bs-border: rgba(52, 211, 153, 0.16);
-  --bs-border-strong: rgba(52, 211, 153, 0.34);
-  --bs-text: #ecfdf5;
-  --bs-muted: #93b8a3;
-  --bs-accent: #22c55e;
-  --bs-accent-hover: #16a34a;
-  background: linear-gradient(180deg, #0e1612 0%, #111c16 100%) !important;
+.dark .bs-momo-theme {
+  --bs-bg: #090d1a;
+  --bs-surface: rgba(19, 25, 43, 0.72);
+  --bs-surface-alt: rgba(26, 34, 58, 0.62);
+  --bs-border: rgba(255, 255, 255, 0.16);
+  --bs-border-strong: rgba(129, 140, 248, 0.38);
+  --bs-text: #f8fafc;
+  --bs-muted: #cbd5e1;
+  --bs-accent: #818cf8;
+  --bs-accent-hover: #6366f1;
+  background-color: #080c18 !important;
 }
 
-.bs-ai-green-theme .bs-home-header {
-  background: rgba(255, 255, 255, 0.94);
-  border-bottom: 1px solid #d7ebe0;
-  box-shadow: 0 4px 16px -6px rgba(21, 128, 61, 0.12);
+.bs-momo-scrim {
+  background:
+    radial-gradient(ellipse 68% 55% at 14% 12%, rgba(165, 243, 252, 0.32) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 58% at 86% 18%, rgba(129, 140, 248, 0.24) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 60% at 72% 88%, rgba(196, 181, 253, 0.22) 0%, transparent 64%),
+    linear-gradient(145deg, rgba(247, 249, 255, 0.44) 0%, rgba(235, 241, 252, 0.36) 50%, rgba(220, 229, 246, 0.50) 100%);
 }
 
-.dark .bs-ai-green-theme .bs-home-header {
-  background: rgba(16, 26, 20, 0.92);
-  border-bottom: 1px solid rgba(52, 211, 153, 0.18);
-  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.5);
+.dark .bs-momo-scrim {
+  background:
+    radial-gradient(ellipse 65% 55% at 14% 12%, rgba(45, 212, 191, 0.14) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 58% at 86% 18%, rgba(99, 102, 241, 0.20) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 60% at 72% 88%, rgba(139, 92, 246, 0.16) 0%, transparent 64%),
+    linear-gradient(145deg, rgba(9, 13, 25, 0.72) 0%, rgba(12, 17, 33, 0.66) 52%, rgba(7, 10, 20, 0.80) 100%);
 }
 
-.bs-ai-green-theme .bs-home-primary,
-.bs-ai-green-primary {
-  background: linear-gradient(145deg, #16a34a 0%, #15803d 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+.bs-momo-theme .bs-home-header {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow:
-    0 6px 16px -4px rgba(21, 128, 61, 0.34),
-    inset 1px 1px 2px rgba(255, 255, 255, 0.28) !important;
+    0 8px 30px -8px rgba(30, 41, 82, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-.bs-ai-green-theme .bs-home-primary:hover,
-.bs-ai-green-primary:hover {
+.dark .bs-momo-theme .bs-home-header {
+  background: rgba(14, 19, 34, 0.66);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 10px 32px -8px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+/* Panneau verre dépoli + halo irisé subtil */
+.bs-momo-glass {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(246, 249, 255, 0.62) 55%,
+    rgba(236, 245, 255, 0.68) 100%
+  );
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 18px 42px -14px rgba(30, 41, 82, 0.22),
+    0 0 26px -8px rgba(99, 102, 241, 0.16),
+    0 4px 18px -6px rgba(45, 212, 191, 0.16),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -1.5px 3px rgba(103, 232, 249, 0.16);
+}
+
+.dark .bs-momo-glass {
+  background: linear-gradient(
+    155deg,
+    rgba(22, 29, 48, 0.76) 0%,
+    rgba(15, 20, 35, 0.68) 60%,
+    rgba(20, 27, 46, 0.74) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 20px 46px -12px rgba(0, 0, 0, 0.66),
+    0 0 32px -10px rgba(99, 102, 241, 0.24),
+    0 0 22px -8px rgba(45, 212, 191, 0.14),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.14),
+    inset 0 -1.5px 3px rgba(56, 189, 248, 0.10);
+}
+
+/* Panneau vitré mis en avant avec glow irisé plus prononcé */
+.bs-momo-glass-glow {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(242, 246, 255, 0.68) 50%,
+    rgba(224, 245, 254, 0.74) 100%
+  );
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow:
+    0 20px 52px -12px rgba(68, 76, 172, 0.28),
+    0 0 42px -4px rgba(108, 99, 255, 0.36),
+    0 0 32px -4px rgba(45, 212, 191, 0.32),
+    inset 0 2px 3px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 6px rgba(99, 102, 241, 0.16);
+}
+
+.dark .bs-momo-glass-glow {
+  background: linear-gradient(
+    145deg,
+    rgba(28, 36, 62, 0.82) 0%,
+    rgba(17, 23, 42, 0.74) 55%,
+    rgba(20, 34, 52, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow:
+    0 24px 54px -12px rgba(0, 0, 0, 0.72),
+    0 0 42px -4px rgba(110, 108, 255, 0.42),
+    0 0 30px -4px rgba(45, 212, 191, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.20),
+    inset 0 -2px 5px rgba(56, 189, 248, 0.16);
+}
+
+/* Bouton primaire Liquid Glass indigo-violet + halo lumineux */
+.bs-momo-primary,
+.bs-momo-launch-btn {
+  background: linear-gradient(135deg, #7476ff 0%, #5b54f5 52%, #4842db 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.44) !important;
+  box-shadow:
+    0 10px 26px -5px rgba(91, 84, 245, 0.56),
+    0 4px 16px -3px rgba(56, 189, 248, 0.34),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.56),
+    inset 0 -2px 4px rgba(36, 30, 130, 0.36) !important;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, filter 160ms ease;
+}
+
+.bs-momo-primary:hover,
+.bs-momo-launch-btn:hover {
+  transform: translateY(-1px);
   filter: brightness(1.06);
+  box-shadow:
+    0 14px 32px -4px rgba(91, 84, 245, 0.66),
+    0 6px 22px -2px rgba(94, 234, 212, 0.46),
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 4px rgba(36, 30, 130, 0.36) !important;
 }
 
-.bs-ai-green-card {
-  background: #ffffff;
-  border: 1px solid #d7ebe0;
-  box-shadow: 0 4px 14px -4px rgba(16, 65, 38, 0.08);
+.bs-momo-primary:active,
+.bs-momo-launch-btn:active {
+  transform: translateY(0.5px);
+  filter: brightness(0.98);
 }
 
-.dark .bs-ai-green-card {
-  background: #14211a;
-  border: 1px solid rgba(52, 211, 153, 0.16);
-  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.45);
+/* Bouton secondaire Liquid Glass cyan / menthe glacée */
+.bs-momo-secondary {
+  background: linear-gradient(135deg, rgba(167, 243, 235, 0.86) 0%, rgba(110, 231, 235, 0.68) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #092c34;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 8px 22px -4px rgba(45, 212, 191, 0.38),
+    0 2px 10px -2px rgba(165, 243, 252, 0.52),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.90),
+    inset 0 -1.5px 3px rgba(13, 148, 136, 0.16);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, filter 160ms ease;
 }
 
-.bs-ai-green-input {
-  background: #f7fbf8;
-  border: 1px solid #cce3d6;
+.dark .bs-momo-secondary {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.28) 0%, rgba(56, 189, 248, 0.22) 100%);
+  color: #ecfeff;
+  border: 1px solid rgba(153, 246, 228, 0.38);
+  box-shadow:
+    0 8px 24px -4px rgba(45, 212, 191, 0.32),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.22);
+}
+
+.bs-momo-secondary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 28px -4px rgba(45, 212, 191, 0.48),
+    0 4px 16px -2px rgba(103, 232, 249, 0.55),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.92);
+}
+
+.bs-momo-secondary:disabled {
+  opacity: 0.72;
+  color: #0e3f49;
+  box-shadow:
+    0 4px 14px -6px rgba(45, 212, 191, 0.24),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.dark .bs-momo-secondary:disabled {
+  opacity: 0.68;
+  color: #cbd5e1;
+}
+
+/* Bouton verre neutre */
+.bs-momo-btn {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(238, 243, 253, 0.64) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: var(--bs-text);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 6px 18px -6px rgba(30, 41, 82, 0.18),
+    0 0 14px -4px rgba(103, 232, 249, 0.20),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.92);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.dark .bs-momo-btn {
+  background: linear-gradient(145deg, rgba(35, 44, 72, 0.72) 0%, rgba(22, 29, 49, 0.64) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 8px 20px -6px rgba(0, 0, 0, 0.52),
+    0 0 16px -4px rgba(110, 108, 255, 0.20),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.14);
+}
+
+.bs-momo-btn:hover {
+  transform: translateY(-0.5px);
+  border-color: rgba(129, 140, 248, 0.55);
+  box-shadow:
+    0 10px 24px -6px rgba(91, 84, 245, 0.28),
+    0 0 18px -4px rgba(94, 234, 212, 0.28),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95);
+}
+
+/* Champs de saisie Liquid Glass */
+.bs-momo-input {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  color: var(--bs-text);
+  box-shadow:
+    0 4px 14px -6px rgba(30, 41, 82, 0.14),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 2px rgba(148, 163, 184, 0.14);
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-.dark .bs-ai-green-input {
-  background: #101b15;
-  border: 1px solid rgba(52, 211, 153, 0.2);
+.dark .bs-momo-input {
+  background: rgba(13, 18, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 4px 16px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(255, 255, 255, 0.08);
 }
 
-.bs-ai-green-input:focus {
-  background: var(--bs-surface);
-  border-color: #16a34a;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+.bs-momo-input:focus {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(99, 102, 241, 0.78);
+  box-shadow:
+    0 0 0 3px rgba(99, 102, 241, 0.20),
+    0 0 22px -4px rgba(45, 212, 191, 0.34),
+    inset 0 1px 2px rgba(255, 255, 255, 0.96);
 }
 
+.dark .bs-momo-input:focus {
+  background: rgba(19, 26, 46, 0.90);
+  border-color: rgba(129, 140, 248, 0.78);
+  box-shadow:
+    0 0 0 3px rgba(129, 140, 248, 0.26),
+    0 0 24px -4px rgba(45, 212, 191, 0.28);
+}
+
+/* Orbe / pastille anneau prismatique (inspirée du bouton circulaire Liquid Glass) */
+.bs-momo-orb {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(219, 234, 254, 0.65) 50%, rgba(233, 213, 255, 0.72) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 0 22px -2px rgba(110, 108, 255, 0.50),
+    0 0 16px -2px rgba(94, 234, 212, 0.45),
+    inset 0 2px 4px rgba(255, 255, 255, 0.95),
+    inset 0 -2px 4px rgba(129, 140, 248, 0.28);
+}
+
+.dark .bs-momo-orb {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.45) 0%, rgba(45, 212, 191, 0.28) 55%, rgba(168, 85, 247, 0.35) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  box-shadow:
+    0 0 24px -2px rgba(110, 108, 255, 0.60),
+    0 0 18px -2px rgba(45, 212, 191, 0.42),
+    inset 0 1.5px 3px rgba(255, 255, 255, 0.35);
+}
+
+/* Barre de progression irisée */
+.bs-momo-progress-track {
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.dark .bs-momo-progress-track {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.bs-momo-progress-fill {
+  background: linear-gradient(90deg, #6366f1 0%, #38bdf8 55%, #5eead4 100%);
+  box-shadow:
+    0 0 14px rgba(99, 102, 241, 0.55),
+    0 0 10px rgba(94, 234, 212, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-momo-primary,
+  .bs-momo-launch-btn,
+  .bs-momo-secondary,
+  .bs-momo-btn {
+    transition: none;
+  }
+  .bs-momo-primary:hover,
+  .bs-momo-launch-btn:hover,
+  .bs-momo-secondary:hover,
+  .bs-momo-btn:hover {
+    transform: none;
+  }
+}

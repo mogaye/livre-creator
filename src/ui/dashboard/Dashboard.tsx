@@ -105,6 +105,7 @@ import { useBookStudio } from '../../state/useBookStudio';
 import { useFullscreen } from '../components/useFullscreen';
 import { NewProjectModal } from '../modals/NewProjectModal';
 import { AiBookCreatorSection } from '../../features/ai-book-creator/pages/AiBookCreatorSection';
+import momoBackdropImg from '../../assets/images/momo_liquid_glass_bg_1797098507550.jpg';
 
 const BOOK_TYPE_ICON_MAP: Record<BookTypeIconKey, LucideIcon> = {
   Activity,
@@ -494,7 +495,19 @@ export const Dashboard: React.FC = () => {
   ]);
 
   return (
-    <div className={`min-h-screen flex flex-col bs-home-canvas ${showAiCreator ? 'bs-ai-green-theme' : ''}`}>
+    <div className={`min-h-screen flex flex-col bs-home-canvas ${showAiCreator ? 'bs-momo-theme' : ''}`}>
+      {showAiCreator && (
+        <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          <img
+            src={momoBackdropImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            data-testid="momo-backdrop-image"
+            className="w-full h-full object-cover object-center scale-[1.02]"
+          />
+          <div className="absolute inset-0 bs-momo-scrim" />
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -506,13 +519,13 @@ export const Dashboard: React.FC = () => {
 
       {/* En-tête accueil sobre & professionnel */}
       <header className="sticky top-0 z-30 h-16 bs-home-header">
-        <div className="max-w-[1360px] h-full mx-auto px-5 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="w-9 h-9 rounded-[11px] bs-home-primary bs-home-tile flex items-center justify-center font-bold text-base">
+        <div className="max-w-[1360px] h-full mx-auto px-3.5 sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-[11px] bs-home-primary bs-home-tile flex items-center justify-center font-bold text-sm sm:text-base">
               B
             </span>
             <div className="leading-tight">
-              <div className="font-bold text-base tracking-tight whitespace-nowrap">BookStudio</div>
+              <div className="font-bold text-sm sm:text-base tracking-tight whitespace-nowrap">BookStudio</div>
               <div className="text-[11px] text-[var(--bs-muted)] whitespace-nowrap hidden sm:block">
                 Studio d’édition &amp; PAO professionnel
               </div>
@@ -533,12 +546,12 @@ export const Dashboard: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
               aria-label={isFullscreen ? 'Quitter plein écran' : 'Plein écran'}
-              className={`group relative w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
+              className={`group relative w-8 h-8 sm:w-9 sm:h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
                 isFullscreen ? 'bs-home-primary' : 'bs-home-btn text-[var(--bs-text)]'
               }`}
             >
@@ -563,7 +576,7 @@ export const Dashboard: React.FC = () => {
               type="button"
               onClick={() => updatePreferences({ uiTheme: preferences.uiTheme === 'dark' ? 'light' : 'dark' })}
               aria-label={preferences.uiTheme === 'dark' ? 'Mode clair' : 'Mode sombre'}
-              className="group relative w-9 h-9 rounded-[11px] bs-home-btn text-[var(--bs-text)] flex items-center justify-center shrink-0"
+              className="group relative w-8 h-8 sm:w-9 sm:h-9 rounded-[11px] bs-home-btn text-[var(--bs-text)] flex items-center justify-center shrink-0"
             >
               {preferences.uiTheme === 'dark' ? (
                 <Sun className="w-4 h-4 transition-transform duration-150 group-hover:scale-110" />
@@ -588,16 +601,16 @@ export const Dashboard: React.FC = () => {
                 setInitialCategory('all');
                 setShowNewModal(true);
               }}
-              className="h-9 px-4 rounded-[11px] bs-home-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="h-8 sm:h-9 px-3 sm:px-4 rounded-[11px] bs-home-primary text-[11.5px] sm:text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               Nouveau projet
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-5 sm:px-8 py-7 space-y-8">
+      <main className="relative z-10 flex-1 max-w-[1360px] w-full mx-auto px-3.5 sm:px-8 py-6 sm:py-7 space-y-8">
         {showAiCreator ? (
           <AiBookCreatorSection onBack={() => setShowAiCreator(false)} />
         ) : (
@@ -751,10 +764,10 @@ export const Dashboard: React.FC = () => {
                   setShowAiCreator(true);
                 }}
                 aria-label="Créer un livre avec l’IA"
-                className="h-10 px-3 rounded-[12px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 shadow-sm transition"
+                className="h-10 px-4 rounded-full bs-momo-launch-btn text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Livre IA</span>
+                <span>Momo</span>
               </button>
             </div>
           </div>
