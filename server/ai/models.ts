@@ -12,6 +12,7 @@ export interface ModelSpec {
   inputUsdPerMillion: number;
   outputUsdPerMillion: number;
   supportsThinkingBudget: boolean;
+  supportsThinkingLevel: boolean;
   supportsSamplingTuning: boolean;
 }
 
@@ -29,6 +30,7 @@ export const SERVER_MODELS: Record<AIModelTier, ModelSpec> = {
     inputUsdPerMillion: 0.1,
     outputUsdPerMillion: 0.4,
     supportsThinkingBudget: false,
+    supportsThinkingLevel: false,
     supportsSamplingTuning: true,
   },
   standard: {
@@ -36,10 +38,11 @@ export const SERVER_MODELS: Record<AIModelTier, ModelSpec> = {
     tier: 'standard',
     label: 'Gemini Éditorial Avancé (gemini-4-hydrogen)',
     provider: 'gemini',
-    description: 'Rédaction longue cohérente, richesse éditoriale et direction artistique approfondie.',
+    description: 'Raisonnement approfondi, rédaction longue cohérente et direction artistique éditoriale avancée.',
     inputUsdPerMillion: 0.5,
     outputUsdPerMillion: 3.0,
     supportsThinkingBudget: false,
+    supportsThinkingLevel: true,
     supportsSamplingTuning: false,
   },
 };

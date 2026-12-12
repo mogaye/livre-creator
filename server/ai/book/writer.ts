@@ -51,24 +51,27 @@ export async function writeChapterStep(params: {
 
   const visualRules =
     config.visualMode === 'text-only'
-      ? `Mode TEXTE UNIQUEMENT : n'ajoute aucun bloc "table", "chart", "figure" ni "callout" décoratif. Concentre-toi sur une rédaction fluide en "heading", "paragraph", "list", "quote".`
+      ? `Mode TEXTE UNIQUEMENT : n'ajoute aucun bloc "table", "chart", "figure" ni "callout" décoratif. Concentre-toi sur une rédaction fluide en "heading", "paragraph", "list", "quote". N'émets JAMAIS de bloc "pageBreak".`
       : `Mode REPRÉSENTATIONS ÉDITORIALES (${config.visualMode}) :
 - NE JAMAIS générer d'image raster ni d'URL d'image externe.
-- Tu peux insérer intelligemment là où le sujet le mérite :
-  * "callout" (variantes valides : ${VALID_CALLOUT_TYPES.join(', ')} ; layoutVariant optionnel : standard, two-columns, timeline, qcm, comparison, checklist, numbered-steps, pull-quote)
-  * "table" (données comparatives, synthèses, barèmes, chronologies)
-  * "chart" (chartType: column | bar | line | pie | donut | area | radar — uniquement avec des données réalistes et cohérentes avec le texte)
-  * "figure" (schéma vectoriel natif BookStudio : process | cycle | hierarchy | comparison | timeline | concept-map | geometric, 2 à 6 nœuds ; label bref de 2 à 5 mots, detail clair ≤ 12 mots)
-  * "equation" (LaTeX pur si le sujet scientifique/mathématique le justifie)
+- NE JAMAIS émettre de bloc "pageBreak" : la pagination et les sauts de chapitre sont gérés automatiquement.
+- Rythme visuel et cohérence éditoriale :
+  * Alterne prose narrative, citations ("quote"), listes claires, encadrés structurés ("callout"), tableaux ("table"), graphiques ("chart") et figures schématiques ("figure").
+  * N'empile JAMAIS deux encadrés, graphiques ou figures consécutifs sans au moins un paragraphe d'introduction ou d'analyse entre eux : chaque élément visuel doit être introduit et commenté à sa juste place dans le texte.
+  * Pour les "callout" (variantes valides : ${VALID_CALLOUT_TYPES.join(', ')}), varie les "layoutVariant" avec "zones" (ex: numbered-steps, two-columns, checklist, comparison, timeline, pull-quote, qcm) pour créer une mise en page de revue/manuel soignée (styles de l'ouvrage : callout "${design.components.calloutStyle}", tableaux "${design.components.tableStyle}", citations "${design.components.quoteStyle}").
+  * Pour chaque "figure" (process | cycle | hierarchy | comparison | timeline | concept-map | geometric), privilégie 3 à 5 nœuds (max 6) avec un label court et percutant (2 à 5 mots) et un détail synthétique (5 à 12 mots) afin que le schéma reste grand, aéré et parfaitement lisible sur la page.
+  * Pour chaque "chart" (column | bar | line | pie | donut | area | radar), assure-toi que les données sont réalistes et directement analysées dans le paragraphe voisin.
+  * Pour "equation", utilise du LaTeX pur uniquement si le sujet le justifie.
 Plan suggéré pour ce chapitre : encadrés [${chapter.suggestedElements.callouts.join(', ')}], tableaux ~${chapter.suggestedElements.tables}, graphiques ~${chapter.suggestedElements.charts}, figures ~${chapter.suggestedElements.figures}, exercices ~${chapter.suggestedElements.exercises}, équations ~${chapter.suggestedElements.equations}.`;
 
-  const systemInstruction = `Tu es un auteur éditorial chevronné et concepteur pédagogique.
+  const systemInstruction = `Tu es un auteur éditorial chevronné et maquettiste de contenu.
 Tu rédiges un seul chapitre complet d'un livre structuré en JSON strict pour BookStudio.
 Règles impératives :
 1. Respecte fidèlement le style (${config.writingStyle}), le ton (${config.tone}), le niveau de détail (${config.detailLevel}), le vocabulaire (${config.vocabularyLevel}), la langue (${config.language}) et la cohérence avec les chapitres précédents.
-2. Vise sérieusement la longueur demandée (~${chapter.targetWords} mots) avec un contenu dense, précis, nuancé et jamais creux ni répétitif.
-3. N'invente pas de statistiques précises non sourcées : si un chiffre ou une référence historique mérite vérification humaine, mentionne-le dans "factCheckNotes".
-4. Réponds uniquement en JSON valide.`;
+2. Vise sérieusement la longueur demandée (~${chapter.targetWords} mots) avec un contenu dense, vivant, incarné et sans remplissage creux ni paragraphes vides.
+3. N'émets jamais de bloc "pageBreak" ni de titre de chapitre redondant en début de liste (commence directement par un paragraphe d'accroche ou la première section H2).
+4. N'invente pas de statistiques précises non sourcées : si un chiffre ou une référence historique mérite vérification humaine, mentionne-le dans "factCheckNotes".
+5. Réponds uniquement en JSON valide.`;
 
   const prompt = `Rédige le chapitre ${chapter.number} : « ${chapter.title} » du livre « ${outline.title} ».
 
@@ -122,10 +125,14 @@ Format JSON attendu :
 }`;
 
   const tier = config.modelTier;
-  const maxOutputTokens = Math.min(16384, Math.max(4096, Math.round(chapter.targetWords * 2.2) + 2000));
+  const maxOutputTokens =
+    tier === 'standard'
+      ? Math.min(24576, Math.max(8192, Math.round(chapter.targetWords * 2.5) + 4096))
+      : Math.min(16384, Math.max(4096, Math.round(chapter.targetWords * 2.2) + 2000));
 
   const res = await provider.generateStructuredJson<RawChapterResponse>({
     tier,
+    thinkingLevel: tier === 'standard' ? 'LOW' : undefined,
     systemInstruction,
     prompt,
     maxOutputTokens,

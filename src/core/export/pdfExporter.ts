@@ -1713,8 +1713,10 @@ export async function exportDocumentToPdfBytes(
         if (blk.type === 'image-inline' && blk.image?.src) {
           const img = await tryEmbedImage(pdfDoc, blk.image.src);
           if (img) {
-            const wMm = slice.widthMm * ((blk.image.widthPct || 70) / 100);
+            const rawWMm = slice.widthMm * ((blk.image.widthPct || 70) / 100);
             const hMm = slice.heightMm - (blk.image.caption ? 7 : 0);
+            const imgAspect = img.height && img.width ? img.height / img.width : hMm / Math.max(1, rawWMm);
+            const wMm = Math.min(rawWMm, hMm / Math.max(0.1, imgAspect));
             const xStart = slice.xMm + (slice.widthMm - wMm) / 2;
             pdfPage.drawImage(img, {
               x: toPdfX(xStart),

@@ -8,11 +8,14 @@ export interface AIUsageMetrics {
   searchCalls: number;
 }
 
+export type AIThinkingLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH';
+
 export interface AIStructuredRequest {
   tier: AIModelTier;
   systemInstruction: string;
   prompt: string;
   maxOutputTokens?: number;
+  thinkingLevel?: AIThinkingLevel;
   responseJsonSchema?: Record<string, unknown>;
 }
 

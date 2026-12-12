@@ -1,3 +1,5 @@
+import { PAGE_DESIGN_PRESETS } from '../../../src/core/editorial/pageDesigns.ts';
+
 export const VALID_THEME_CATALOG: { id: string; name: string; vibe: string; defaultBodyFont: string; defaultHeadingFont: string }[] = [
   { id: 'academique', name: 'Académique classique', vibe: 'Manuel universitaire structuré, sobre et rigoureux', defaultBodyFont: 'Source Serif 4', defaultHeadingFont: 'Libre Baskerville' },
   { id: 'academique-moderne', name: 'Académique moderne', vibe: 'Savoir contemporain, bleu-ardoise et titres nets', defaultBodyFont: 'Inter', defaultHeadingFont: 'Plus Jakarta Sans' },
@@ -21,24 +23,19 @@ export const VALID_THEME_CATALOG: { id: string; name: string; vibe: string; defa
   { id: 'artistique', name: 'Créatif & design', vibe: 'Asymétrie maîtrisée, accents expressifs et modernité', defaultBodyFont: 'DM Sans', defaultHeadingFont: 'Syne' },
 ];
 
-export const VALID_PAGE_DESIGN_CATALOG: { id: string; name: string; category: string }[] = [
-  { id: 'none', name: 'Aucun ornement de page (épuré)', category: 'minimaliste' },
-  { id: 'azur-plume', name: 'Azur & Plume', category: 'minimaliste' },
-  { id: 'emeraude-plume', name: 'Émeraude & Plume', category: 'minimaliste' },
-  { id: 'roseraie-botanique', name: 'Roseraie Botanique', category: 'botanique' },
-  { id: 'chapitre-capsule-emeraude', name: 'Capsule Chapitre & Pastille', category: 'educatif' },
-  { id: 'chapitre-flottant-or', name: 'En-tête Flottant & Folio Or', category: 'minimaliste' },
-  { id: 'double-biseau-vert-or', name: 'Double Biseau Vert & Or', category: 'geometrique' },
-  { id: 'epure-bicolore', name: 'Épure Bicolore', category: 'minimaliste' },
-  { id: 'trio-points-emeraude', name: 'Trio de Points & Filets', category: 'moderne' },
-  { id: 'angles-stratifies', name: 'Angles Stratifiés', category: 'geometrique' },
-  { id: 'carres-croises', name: 'Carrés Géométriques', category: 'geometrique' },
-  { id: 'cahier-courbe-biseaux', name: 'Cahier Courbe & Biseaux', category: 'carnet' },
-  { id: 'ondes-et-perles', name: 'Ondes & Perles d’Or', category: 'moderne' },
-  { id: 'feuillage-lisere', name: 'Feuillage & Liseré', category: 'botanique' },
-  { id: 'quarts-concentriques', name: 'Quarts Concentriques', category: 'geometrique' },
-  { id: 'carnet-elance-or', name: 'Carnet Élancé Or & Vert', category: 'carnet' },
-  { id: 'arabesques-angles', name: 'Arabesques d’Angle', category: 'carnet' },
+export const VALID_PAGE_DESIGN_CATALOG: { id: string; name: string; category: string; description: string }[] = [
+  {
+    id: 'none',
+    name: 'Aucun ornement de page (épuré)',
+    category: 'minimaliste',
+    description: 'Page blanche pure sans bandeau ni ornement périphérique, idéale pour romans sobres.',
+  },
+  ...PAGE_DESIGN_PRESETS.map((p) => ({
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    description: p.description,
+  })),
 ];
 
 export const VALID_FONT_LIST = [

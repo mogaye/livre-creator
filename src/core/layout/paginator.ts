@@ -298,7 +298,8 @@ function estimateBlockMetrics(
   block: FlowBlock,
   style: StyleDefinition,
   widthMm: number,
-  tocCount: number
+  tocCount: number,
+  maxBodyHeightMm = 200
 ): {
   lines: FlowLineSlice[];
   lineHeightMm: number;
@@ -405,7 +406,9 @@ function estimateBlockMetrics(
     const pct = (block.image?.widthPct ?? 70) / 100;
     const estWidth = effectiveWidth * pct;
     const aspectRatio = extractSvgAspectRatio(block.image?.src) ?? 0.62;
-    const estHeight = Math.min(145, Math.max(30, estWidth * aspectRatio)) + (block.image?.caption ? 7 : 0);
+    const captionMm = block.image?.caption ? 7 : 0;
+    const maxImgHeightMm = Math.min(145, Math.max(30, maxBodyHeightMm - captionMm - 4));
+    const estHeight = Math.min(maxImgHeightMm, Math.max(30, estWidth * aspectRatio)) + captionMm;
     return {
       lines: [],
       lineHeightMm,
@@ -764,25 +767,41 @@ function runPaginationPass(doc: BookDocument, tocCount: number): DocumentLayoutR
 
     if (block.type === 'page-break') {
       blockPageMap[block.id] = activePage.pageIndex;
-      advanceColumnOrPage(true);
+      if (activePage.flowSlices.length > 0 || activePage.elements.length > 0) {
+        advanceColumnOrPage(true);
+      }
       continue;
     }
 
     if (block.type === 'column-break') {
       blockPageMap[block.id] = activePage.pageIndex;
-      advanceColumnOrPage(false);
+      if (activePage.flowSlices.length > 0 || activePage.elements.length > 0) {
+        advanceColumnOrPage(false);
+      }
       continue;
     }
 
     if (block.type === 'section-break') {
       blockPageMap[block.id] = activePage.pageIndex;
       const targetSec = block.targetSectionId ? sectionsMap.get(block.targetSectionId) : undefined;
-      advanceColumnOrPage(true, targetSec ?? currentSection);
+      if (activePage.flowSlices.length > 0 || activePage.elements.length > 0) {
+        advanceColumnOrPage(true, targetSec ?? currentSection);
+      } else if (targetSec && targetSec.id !== currentSection.id) {
+        currentSection = targetSec;
+        colRect = getColumnRect(
+          currentSection,
+          activePage.pageNumber,
+          columnIndex,
+          activePage.widthMm,
+          activePage.heightMm
+        );
+        cursorY = colRect.bodyTopMm;
+      }
       continue;
     }
 
     const style = resolveStyle(doc, block);
-    const metrics = estimateBlockMetrics(doc, block, style, colRect.colWidthMm, tocCount);
+    const metrics = estimateBlockMetrics(doc, block, style, colRect.colWidthMm, tocCount, colRect.bodyHeightMm);
     const bottomLimit = colRect.bodyTopMm + colRect.bodyHeightMm;
 
     // Éléments non-fractionnables (callout, table, equation, image, heading, toc...)

@@ -2092,7 +2092,10 @@ const FlowSliceNode: React.FC<{
         <img
           src={block.image.src}
           alt={block.image.alt}
-          style={{ width: wPx, maxHeight: mmToPx(145, zoom) }}
+          style={{
+            width: wPx,
+            maxHeight: mmToPx(Math.max(30, slice.heightMm - (block.image.caption ? 7 : 0)), zoom),
+          }}
           className={inlineFrameCls}
         />
         {block.image.caption && (

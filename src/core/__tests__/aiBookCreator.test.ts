@@ -12,7 +12,12 @@ import { exportDocumentToPdfBytes } from '../export/pdfExporter';
 import { exportDocumentToPptxBlob } from '../export/pptxExporter';
 import { calculateActualCostUsd, estimateBookGenerationCost } from '../../../server/ai/book/costEstimator';
 import { generateBookOutline } from '../../../server/ai/book/planner';
-import type { AIProvider } from '../../../server/ai/providers/AIProvider';
+import { generateBookArtDirection } from '../../../server/ai/book/artDirector';
+import { VALID_PAGE_DESIGN_CATALOG } from '../../../server/ai/book/catalog';
+import { reviewChapterOutput, sanitizeAndValidateBlocks } from '../../../server/ai/book/reviewer';
+import { writeChapterStep } from '../../../server/ai/book/writer';
+import { BookDesignSchema as ServerBookDesignSchema } from '../../../server/ai/schemas';
+import type { AIProvider, AIStructuredRequest } from '../../../server/ai/providers/AIProvider';
 import {
   createAiBookJob,
   generateJobOutline,
@@ -793,6 +798,227 @@ describe('AI Book Creator — Schemas, SVG Figures, Cost Estimator & BookStudio 
       globalThis.fetch = prevFetch;
     }
   });
+
+  it('exposes all 100 page design presets in server catalog and enables standard thinkingLevel for art direction and writing', async () => {
+    expect(VALID_PAGE_DESIGN_CATALOG.length).toBeGreaterThanOrEqual(PAGE_DESIGN_PRESETS.length + 1);
+    const lastPreset = PAGE_DESIGN_PRESETS[PAGE_DESIGN_PRESETS.length - 1];
+    const sampleDesign = {
+      ...makeSampleDesign(),
+      pageDesignPresetId: lastPreset.id,
+    };
+    expect(() => ServerBookDesignSchema.parse(sampleDesign)).not.toThrow();
+
+    const capturedRequests: AIStructuredRequest[] = [];
+    const mockProvider: AIProvider = {
+      name: 'mock',
+      getStatus: () => ({
+        provider: 'mock',
+        configured: true,
+        defaultEconomicalModel: 'gemini-3.5-flash-lite',
+        defaultStandardModel: 'gemini-4-hydrogen',
+        message: 'ok',
+      }),
+      generateStructuredJson: async (req) => {
+        capturedRequests.push(req);
+        if (req.prompt.includes('BookDesign JSON')) {
+          return {
+            provider: 'mock',
+            modelId: 'gemini-4-hydrogen',
+            rawText: '{}',
+            usage: { inputTokens: 200, outputTokens: 400, totalTokens: 600, imageCalls: 0, searchCalls: 0 },
+            data: {
+              ...sampleDesign,
+              components: {
+                ...sampleDesign.components,
+                chapterOpening: 'modern',
+                quoteStyle: 'pull-quote',
+                separatorStyle: 'ornament',
+              },
+            } as never,
+          };
+        }
+        return {
+          provider: 'mock',
+          modelId: 'gemini-4-hydrogen',
+          rawText: '{}',
+          usage: { inputTokens: 200, outputTokens: 400, totalTokens: 600, imageCalls: 0, searchCalls: 0 },
+          data: {
+            blocks: [
+              { type: 'pageBreak' },
+              { type: 'paragraph', content: '   ' },
+              { type: 'heading', level: 2, content: 'Introduction claire' },
+              { type: 'paragraph', content: 'Un paragraphe dense et bien construit pour le lecteur.' },
+            ],
+            summaryForContinuity: 'Bases posées.',
+            factCheckNotes: [],
+            bibliography: [],
+            glossary: [],
+          } as never,
+        };
+      },
+    };
+
+    const config = makeSampleConfig({ modelTier: 'standard', maxBudgetUsd: 1.5 });
+    const outline = makeSampleOutline();
+    const artRes = await generateBookArtDirection({ provider: mockProvider, config, outline });
+    expect(capturedRequests[0].tier).toBe('standard');
+    expect(capturedRequests[0].thinkingLevel).toBe('HIGH');
+    expect(capturedRequests[0].prompt).toContain(lastPreset.id);
+    expect(artRes.design.pageDesignPresetId).toBe(lastPreset.id);
+
+    const chapRes = await writeChapterStep({
+      provider: mockProvider,
+      config,
+      outline,
+      design: artRes.design,
+      chapter: outline.chapters[0],
+      previousSummaries: [],
+    });
+    expect(capturedRequests[1].tier).toBe('standard');
+    expect(capturedRequests[1].thinkingLevel).toBe('LOW');
+    expect(chapRes.blocks.some((b) => b.type === 'pageBreak')).toBe(false);
+    expect(chapRes.blocks).toHaveLength(2);
+  });
+
+  it('prevents blank pages, strips unwanted conditional pages, styles chapter openers, co-locates charts with captions, and renders readable SVG proportions', () => {
+    // 1. Reviewer & Paginator ne produisent aucune page blanche sur sauts consécutifs ou en tête
+    const sanitized = sanitizeAndValidateBlocks([
+      { type: 'pageBreak' },
+      { type: 'paragraph', content: '   ' },
+      { type: 'heading', level: 2, content: 'Section utile' },
+      { type: 'paragraph', content: 'Texte utile.' },
+      { type: 'pageBreak' },
+    ]);
+    expect(sanitized.some((b) => b.type === 'pageBreak')).toBe(false);
+
+    const reviewed = reviewChapterOutput({
+      blocks: [
+        { type: 'pageBreak' },
+        { type: 'heading', level: 2, content: 'Section A' },
+        { type: 'heading', level: 2, content: 'Section A' },
+        { type: 'paragraph', content: 'Contenu concret.' },
+      ],
+      targetWords: 50,
+      factCheckNotes: [],
+      bibliography: [],
+      glossary: [],
+    });
+    expect(reviewed.blocks.filter((b) => b.type === 'heading')).toHaveLength(1);
+
+    const blankBreakDoc = createBlankDocument('Test Sans Pages Blanches');
+    blankBreakDoc.flow = [
+      { id: 'pb-lead', sectionId: blankBreakDoc.sections[0].id, type: 'page-break', styleId: 'body', runs: [{ text: '' }] },
+      { id: 'p-1', sectionId: blankBreakDoc.sections[0].id, type: 'paragraph', styleId: 'body', runs: [{ text: 'Premier bloc.' }] },
+      { id: 'pb-1', sectionId: blankBreakDoc.sections[0].id, type: 'page-break', styleId: 'body', runs: [{ text: '' }] },
+      { id: 'pb-2', sectionId: blankBreakDoc.sections[0].id, type: 'page-break', styleId: 'body', runs: [{ text: '' }] },
+      { id: 'p-2', sectionId: blankBreakDoc.sections[0].id, type: 'paragraph', styleId: 'body', runs: [{ text: 'Second bloc.' }] },
+    ];
+    const noBlankLayout = paginateDocument(blankBreakDoc);
+    expect(noBlankLayout.pages).toHaveLength(2);
+    expect(noBlankLayout.pages.every((p) => p.flowSlices.length > 0)).toBe(true);
+
+    // 2. Conversion conditionnelle (sans bibliographie, sans index factice, sans conclusion vide) + co-localisation graphique/légende
+    const config = makeSampleConfig({
+      bookType: 'litterature',
+      includeBibliography: false,
+      format: 'A5',
+    });
+    const outline: BookOutline = {
+      ...makeSampleOutline(),
+      conclusionDraft: '',
+      chapters: [makeSampleOutline().chapters[0], makeSampleOutline().chapters[1], makeSampleOutline().chapters[2]],
+    };
+    const design: BookDesign = {
+      ...makeSampleDesign(),
+      components: {
+        ...makeSampleDesign().components,
+        chapterOpening: 'editorial',
+        separatorStyle: 'ornament',
+        quoteStyle: 'pull-quote',
+      },
+    };
+
+    const longFillerParagraphs = Array.from({ length: 12 }, (_, i) => ({
+      type: 'paragraph' as const,
+      content: `Paragraphe narratif ${i + 1} : Les transformations écologiques des métropoles reposent sur l'ombre, l'infiltration des eaux pluviales et la continuité des trames vertes à travers chaque quartier dense.`,
+    }));
+
+    const chapters: GeneratedChapterState[] = [
+      {
+        chapterId: 'ch-1',
+        number: '1',
+        partTitle: 'Partie I',
+        title: 'Ouverture littéraire',
+        status: 'completed',
+        wordCount: 300,
+        summaryForContinuity: 'Introduction.',
+        factCheckNotes: [],
+        attempts: 1,
+        updatedAt: new Date().toISOString(),
+        blocks: [
+          ...longFillerParagraphs,
+          { type: 'quote', content: 'La ville vivante respire par ses arbres.', attribution: 'Auteur' },
+          {
+            type: 'chart',
+            chartType: 'bar',
+            title: 'Baisse thermique mesurée',
+            labels: ['Rue minérale', 'Rue plantée'],
+            series: [{ name: '°C', values: [41, 31] }],
+            caption: 'Mesure estivale',
+          },
+          {
+            type: 'figure',
+            figureKind: 'process',
+            title: 'Quatre étapes de transformation',
+            alt: 'Processus en 4 étapes',
+            nodes: [
+              { label: 'Diagnostic', detail: 'Mesurer les points chauds' },
+              { label: 'Conception', detail: 'Choisir les essences locales' },
+              { label: 'Travaux', detail: 'Désimperméabiliser les sols' },
+              { label: 'Suivi', detail: 'Évaluer le rafraîchissement' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const doc = convertGeneratedBookToBookDocument({
+      config,
+      outline,
+      design,
+      chapters,
+      bibliography: [{ key: 'R1', author: 'Test', title: 'Ignoré', year: '2024' }],
+      glossary: [],
+    });
+
+    expect(doc.bibliography).toHaveLength(0);
+    expect(doc.bookStructure?.index.enabled).toBe(false);
+    expect(doc.bookStructure?.howToUse.enabled).toBe(false);
+    expect(doc.flow.some((b) => b.runs.some((r) => r.text.includes('Bibliographie')))).toBe(false);
+    expect(doc.flow.some((b) => b.runs.some((r) => r.text.includes('Conclusion générale')))).toBe(false);
+    expect(doc.flow.some((b) => b.runs.some((r) => r.text.includes('✦')))).toBe(true);
+    expect(doc.flow.some((b) => b.type === 'callout' && b.callout?.layoutVariant === 'pull-quote')).toBe(true);
+
+    // Vérifier que le graphique natif et sa légende sont sur exactement la même page
+    const finalLayout = paginateDocument(doc);
+    const chartEl = doc.elements.find((el) => el.type === 'chart');
+    expect(chartEl).toBeDefined();
+    const captionBlock = doc.flow.find(
+      (b) => b.styleId === 'caption' && b.runs.some((r) => r.text.includes('Baisse thermique mesurée'))
+    );
+    expect(captionBlock).toBeDefined();
+    expect(finalLayout.blockPageMap[captionBlock!.id]).toBe(chartEl!.pageIndex);
+
+    // Vérifier que la figure A5 a une largeur généreuse et un SVG lisible (width <= 600, font-size >= 12)
+    const figBlock = doc.flow.find((b) => b.type === 'image-inline');
+    expect(figBlock?.image?.widthPct).toBeGreaterThanOrEqual(98);
+    const figSvg = decodeURIComponent(figBlock!.image!.src.replace(/^data:image\/svg\+xml;utf8,/, ''));
+    const svgW = Number(figSvg.match(/\bwidth="(\d+)"/)?.[1] ?? 0);
+    expect(svgW).toBeGreaterThan(0);
+    expect(svgW).toBeLessThanOrEqual(600);
+    expect(figSvg).toContain('font-size="14.5"');
+  });
 });
+
 
 

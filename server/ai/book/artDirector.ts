@@ -36,6 +36,11 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
   themeId: string;
   coverLayoutKind: BookDesign['coverLayoutKind'];
   pageDesignPresetId: string;
+  chapterOpening: BookDesign['components']['chapterOpening'];
+  separatorStyle: BookDesign['components']['separatorStyle'];
+  quoteStyle: string;
+  calloutStyle: BookDesign['components']['calloutStyle'];
+  tableStyle: BookDesign['components']['tableStyle'];
 } {
   switch (bookType) {
     case 'litterature':
@@ -46,6 +51,11 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
         themeId: 'elegant',
         coverLayoutKind: 'ivory-classical',
         pageDesignPresetId: 'arabesques-angles',
+        chapterOpening: 'editorial',
+        separatorStyle: 'ornament',
+        quoteStyle: 'minimal-italic',
+        calloutStyle: 'double-frame',
+        tableStyle: 'minimal',
       };
     case 'livres-scolaires':
     case 'manuels-pedagogiques':
@@ -57,6 +67,11 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
         themeId: 'pedagogique',
         coverLayoutKind: 'school-rounded',
         pageDesignPresetId: 'chapitre-capsule-emeraude',
+        chapterOpening: 'illustrated',
+        separatorStyle: 'dots',
+        quoteStyle: 'framed-tint',
+        calloutStyle: 'header-bar',
+        tableStyle: 'pedagogical',
       };
     case 'livres-professionnels':
     case 'rapports-memoires':
@@ -67,6 +82,11 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
         themeId: 'corporate',
         coverLayoutKind: 'swiss-minimal',
         pageDesignPresetId: 'epure-bicolore',
+        chapterOpening: 'modern',
+        separatorStyle: 'line',
+        quoteStyle: 'left-border',
+        calloutStyle: 'accent-left',
+        tableStyle: 'modern',
       };
     case 'magazines':
       return {
@@ -76,6 +96,11 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
         themeId: 'magazine-contemporain',
         coverLayoutKind: 'magazine-pop',
         pageDesignPresetId: 'trio-points-emeraude',
+        chapterOpening: 'colorful',
+        separatorStyle: 'double',
+        quoteStyle: 'pull-quote',
+        calloutStyle: 'split-pill',
+        tableStyle: 'colorful',
       };
     default:
       return {
@@ -85,8 +110,25 @@ function defaultFontsForCategory(bookType: BookRequestConfig['bookType']): {
         themeId: 'editorial',
         coverLayoutKind: 'sage-notched',
         pageDesignPresetId: 'feuillage-lisere',
+        chapterOpening: 'editorial',
+        separatorStyle: 'double',
+        quoteStyle: 'pull-quote',
+        calloutStyle: 'minimal-shadow',
+        tableStyle: 'pedagogical',
       };
   }
+}
+
+function formatGroupedPageDesigns(): string {
+  const byCat = new Map<string, string[]>();
+  for (const p of VALID_PAGE_DESIGN_CATALOG) {
+    const list = byCat.get(p.category) ?? [];
+    list.push(`${p.id} (${p.name})`);
+    byCat.set(p.category, list);
+  }
+  return Array.from(byCat.entries())
+    .map(([cat, items]) => `  - [${cat}] ${items.join(', ')}`)
+    .join('\n');
 }
 
 export function normalizeBookDesign(raw: Record<string, unknown>, config: BookRequestConfig): BookDesign {
@@ -124,24 +166,30 @@ export function normalizeBookDesign(raw: Record<string, unknown>, config: BookRe
   const calloutStyle =
     typeof rawComp.calloutStyle === 'string' && (VALID_CALLOUT_STYLES as readonly string[]).includes(rawComp.calloutStyle)
       ? (rawComp.calloutStyle as BookDesign['components']['calloutStyle'])
-      : 'accent-left';
+      : defaults.calloutStyle;
 
   const tableStyle =
     typeof rawComp.tableStyle === 'string' && (VALID_TABLE_STYLES as readonly string[]).includes(rawComp.tableStyle)
       ? (rawComp.tableStyle as BookDesign['components']['tableStyle'])
-      : 'pedagogical';
+      : defaults.tableStyle;
 
   const chapterOpenings = ['academic', 'modern', 'minimal', 'editorial', 'illustrated', 'colorful'] as const;
   const chapterOpening =
     typeof rawComp.chapterOpening === 'string' && (chapterOpenings as readonly string[]).includes(rawComp.chapterOpening)
       ? (rawComp.chapterOpening as BookDesign['components']['chapterOpening'])
-      : 'editorial';
+      : defaults.chapterOpening;
 
   const sepStyles = ['line', 'double', 'ornament', 'dots'] as const;
   const separatorStyle =
     typeof rawComp.separatorStyle === 'string' && (sepStyles as readonly string[]).includes(rawComp.separatorStyle)
       ? (rawComp.separatorStyle as BookDesign['components']['separatorStyle'])
-      : 'line';
+      : defaults.separatorStyle;
+
+  const allowedQuoteStyles = new Set(['left-border', 'pull-quote', 'framed-tint', 'minimal-italic']);
+  const quoteStyle =
+    typeof rawComp.quoteStyle === 'string' && allowedQuoteStyles.has(rawComp.quoteStyle)
+      ? rawComp.quoteStyle
+      : defaults.quoteStyle;
 
   const candidate: BookDesign = {
     themeId,
@@ -193,7 +241,7 @@ export function normalizeBookDesign(raw: Record<string, unknown>, config: BookRe
     },
     components: {
       chapterOpening,
-      quoteStyle: typeof rawComp.quoteStyle === 'string' ? rawComp.quoteStyle.slice(0, 60) : 'left-border',
+      quoteStyle,
       calloutStyle,
       tableStyle,
       pageNumberStyle: typeof rawComp.pageNumberStyle === 'string' ? rawComp.pageNumberStyle.slice(0, 60) : 'centered-serif',
@@ -215,9 +263,13 @@ export async function generateBookArtDirection(params: {
 }): Promise<{ design: BookDesign; modelId: string; usage: AIUsageMetrics }> {
   const { provider, config, outline } = params;
 
-  const systemInstruction = `Tu es un directeur artistique et chef de fabrication éditoriale expert dans BookStudio.
-Tu dois concevoir une direction artistique complète, cohérente, élégante et imprimable (format JSON strict) sans aucune génération d'image raster : la couverture et les pages utilisent uniquement la typographie, les filets, les motifs vectoriels natifs BookStudio et les couleurs.
-Tu dois impérativement choisir des identifiants exacts parmi les listes fournies.`;
+  const systemInstruction = `Tu es un directeur artistique et architecte du livre primé travaillant dans BookStudio.
+Avant de produire le JSON, réfléchis avec exigence à l'identité visuelle complète de l'ouvrage :
+- Quel univers chromatique et typographique donnera immédiatement envie au lecteur d'ouvrir ce livre, de le feuilleter et d'y revenir ?
+- Comment créer un contraste élégant entre la couverture (profonde, mémorable, équilibrée) et les pages intérieures (fond très clair reposant, titres expressifs, couleur d'accent vive mais maîtrisée pour les encadrés, filets et schémas vectoriels) ?
+- Quel ornement périphérique ("pageDesignPresetId" parmi les 100 modèles) et quelle mise en scène d'ouverture de chapitre ("chapterOpening", "separatorStyle", "quoteStyle", "calloutStyle", "tableStyle") servent le mieux ce sujet et ce public sans jamais gêner la lecture ?
+
+Contraintes techniques : aucune image raster (couverture et pages utilisent uniquement typographie, filets, pastilles, encadrés et ornements vectoriels natifs BookStudio). Choisis impérativement des identifiants exacts parmi les listes fournies.`;
 
   const prompt = `Conçois le BookDesign JSON pour l'ouvrage suivant :
 - Titre : ${outline.title}
@@ -233,15 +285,20 @@ Tu dois impérativement choisir des identifiants exacts parmi les listes fournie
 Contraintes strictes de choix :
 1. "themeId" DOIT être un des identifiants suivants :
 ${VALID_THEME_CATALOG.map((t) => `- ${t.id} (${t.name}: ${t.vibe})`).join('\n')}
-2. "pageDesignPresetId" DOIT être un des identifiants suivants :
-${VALID_PAGE_DESIGN_CATALOG.map((p) => `- ${p.id} (${p.name})`).join('\n')}
+2. "pageDesignPresetId" DOIT être un des 100 identifiants exacts ci-dessous (choisis celui dont l'esthétique correspond le mieux au thème du livre ; évite 'none' sauf roman littéraire très épuré) :
+${formatGroupedPageDesigns()}
 3. "coverLayoutKind" DOIT être un des suivants : ${VALID_COVER_LAYOUTS.join(', ')}
 4. "backCoverLayoutKind" DOIT être un des suivants : ${VALID_BACK_COVER_LAYOUTS.join(', ')}
-5. "coverPalette.fontFamily", "typography.bodyFont", "typography.headingFont" DOIVENT être choisis exactement dans cette liste :
+5. "coverPalette.fontFamily", "typography.bodyFont", "typography.headingFont" DOIVENT être choisis exactement dans cette liste (associe une police de titre expressive et une police de corps très lisible) :
 ${['EB Garamond', 'Libre Baskerville', 'Lora', 'Source Serif 4', 'Newsreader', 'Fraunces', 'Cormorant Garamond', 'Playfair Display', 'Bodoni Moda', 'Inter', 'Plus Jakarta Sans', 'DM Sans', 'Montserrat', 'Poppins', 'Nunito', 'Open Sans', 'Work Sans', 'Manrope', 'Quicksand', 'IBM Plex Mono', 'Space Mono'].join(', ')}
-6. "components.calloutStyle" : ${VALID_CALLOUT_STYLES.join(', ')}
-7. "components.tableStyle" : ${VALID_TABLE_STYLES.join(', ')}
-8. Toutes les couleurs DOIVENT être au format hexadécimal #RRGGBB avec fort contraste texte/fond (pageBackground très clair pour lecture confortable, ex: #FFFFFF ou #FCFBF7).
+6. "components.chapterOpening" : academic | modern | minimal | editorial | illustrated | colorful
+7. "components.separatorStyle" : line | double | ornament | dots
+8. "components.quoteStyle" : left-border | pull-quote | framed-tint | minimal-italic
+9. "components.calloutStyle" : ${VALID_CALLOUT_STYLES.join(', ')}
+10. "components.tableStyle" : ${VALID_TABLE_STYLES.join(', ')}
+11. Couleurs #RRGGBB :
+   - Couverture : bgColor et primaryColor riches et identitaires, accentColor lumineux, textColor parfaitement lisible (contraste >= 7:1).
+   - Intérieur : pageBackground très clair (#FFFFFF ou #FCFBF7 ou #FAF8F3), surfaceTint douce et teintée en harmonie avec primary (ex: #F2F7F4, #F5F3FF, #FEF8EE), primary/secondary/accent distincts et vibrants, heading profond.
 
 Retourne un objet JSON unique conforme à cette structure exacte :
 {
@@ -285,20 +342,23 @@ Retourne un objet JSON unique conforme à cette structure exacte :
   },
   "components": {
     "chapterOpening": "editorial",
-    "quoteStyle": "left-border",
-    "calloutStyle": "accent-left",
+    "quoteStyle": "pull-quote",
+    "calloutStyle": "minimal-shadow",
     "tableStyle": "pedagogical",
     "pageNumberStyle": "centered-serif",
-    "separatorStyle": "line"
+    "separatorStyle": "double"
   },
-  "artDirectionNotes": "Explication claire des choix typographiques, chromatiques et de couverture..."
+  "artDirectionNotes": "Explication claire des choix typographiques, chromatiques, d'ouverture de chapitre et de couverture..."
 }`;
 
+  const tier = config.maxBudgetUsd >= 0.05 ? 'standard' : config.modelTier;
+
   const res = await provider.generateStructuredJson<Record<string, unknown>>({
-    tier: 'economical',
+    tier,
+    thinkingLevel: tier === 'standard' ? 'HIGH' : undefined,
     systemInstruction,
     prompt,
-    maxOutputTokens: 1600,
+    maxOutputTokens: 12288,
   });
 
   const design = normalizeBookDesign(res.data, config);

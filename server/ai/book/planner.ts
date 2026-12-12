@@ -195,9 +195,12 @@ export async function generateBookOutline(params: {
     ? `\nEXTRAIT / NOTES DE RÉFÉRENCE FOURNIES :\n${config.referenceText.trim().slice(0, 8000)}\n`
     : '';
 
-  const systemInstruction = `Tu es un directeur éditorial et architecte d'ouvrages.
-Tu conçois des plans détaillés de livres cohérents, progressifs et proportionnés au volume de pages et de mots demandé.
-Pour les éléments visuels/représentations (pas d'images raster, uniquement encadrés, tableaux, graphiques de données, figures schématiques vectorielles, exercices, équations), recommande-les uniquement s'ils servent réellement la compréhension du lecteur.`;
+  const systemInstruction = `Tu es un directeur éditorial et architecte d'ouvrages exigeant.
+Tu conçois des plans détaillés de livres cohérents, progressifs, captivants et proportionnés au volume de pages et de mots demandé.
+Règles de conception :
+- Chaque chapitre doit avoir un arc narratif ou pédagogique clair, sans sections redondantes ni remplissage.
+- Planifie un rythme visuel varié et intelligent (encadrés structurés, tableaux comparatifs, graphiques de données, schémas vectoriels SVG, exercices, équations) uniquement là où cela éclaire et aère la lecture — jamais de surcharge artificielle.
+- Si une conclusion générale est pertinente pour ce livre, rédige "conclusionDraft" ; sinon laisse-la vide.`;
 
   const prompt = `Génère le sommaire structuré complet (format JSON strict) de l'ouvrage suivant :
 - Titre : ${config.title}
@@ -267,9 +270,11 @@ Réponds en JSON avec exactement cette structure :
 }`;
 
   const maxOutputTokens = Math.min(16384, Math.max(8192, estimatedChapterCount * 850 + 2500));
+  const tier = config.modelTier === 'standard' ? 'standard' : 'economical';
 
   const res = await provider.generateStructuredJson<Record<string, unknown>>({
-    tier: 'economical',
+    tier,
+    thinkingLevel: tier === 'standard' ? 'MEDIUM' : undefined,
     systemInstruction,
     prompt,
     maxOutputTokens,

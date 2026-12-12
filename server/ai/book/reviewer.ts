@@ -61,6 +61,18 @@ export function sanitizeAndValidateBlocks(rawBlocks: unknown[]): EditorialBlock[
     if (!raw || typeof raw !== 'object') continue;
     const obj = { ...(raw as Record<string, unknown>) };
 
+    // Supprimer tout saut de page arbitraire émis par l'IA pour éviter les pages blanches/espaces inutiles
+    if (obj.type === 'pageBreak') {
+      continue;
+    }
+
+    // Supprimer les paragraphes/titres vides ou purement blancs
+    if ((obj.type === 'paragraph' || obj.type === 'heading') && typeof obj.content === 'string') {
+      const trimmed = obj.content.trim();
+      if (!trimmed) continue;
+      obj.content = trimmed;
+    }
+
     // Normalisation sécurisée des graphiques si longueurs séries != labels
     if (obj.type === 'chart' && Array.isArray(obj.labels) && Array.isArray(obj.series)) {
       const labelLen = obj.labels.length;
@@ -115,16 +127,34 @@ export function reviewChapterOutput(params: {
     );
   }
 
-  // Détection basique de répétition de paragraphes
+  // Détection basique de répétition de paragraphes, suppression des sauts de page et titres consécutifs vides
   const seenParagraphs = new Set<string>();
   const deduped: EditorialBlock[] = [];
   for (const b of params.blocks) {
+    if (b.type === 'pageBreak') {
+      continue;
+    }
     if (b.type === 'paragraph') {
-      const sig = b.content.trim().slice(0, 140).toLowerCase();
+      const trimmed = b.content.trim();
+      if (!trimmed) continue;
+      const sig = trimmed.slice(0, 140).toLowerCase();
       if (sig.length > 40 && seenParagraphs.has(sig)) {
         continue;
       }
       seenParagraphs.add(sig);
+    }
+    if (b.type === 'heading') {
+      const trimmed = b.content.trim();
+      if (!trimmed) continue;
+      const prev = deduped[deduped.length - 1];
+      if (
+        prev &&
+        prev.type === 'heading' &&
+        prev.level === b.level &&
+        prev.content.trim().toLowerCase() === trimmed.toLowerCase()
+      ) {
+        continue;
+      }
     }
     deduped.push(b);
   }

@@ -4,6 +4,7 @@ import type {
   CanvasElement,
   Chapter,
   CoverDesign,
+  EditorialStyleOverrides,
   FlowBlock,
   GlossaryEntry,
   Section,
@@ -72,10 +73,16 @@ function buildCustomThemeFromDesign(design: BookDesign): ThemeDefinition {
 
 function buildStyledDefinitions(theme: ThemeDefinition, design: BookDesign): Record<string, StyleDefinition> {
   const styles = buildStylesForTheme(theme);
+  const isCenteredHeading =
+    design.components.chapterOpening === 'academic' ||
+    design.components.chapterOpening === 'editorial' ||
+    design.components.chapterOpening === 'illustrated';
+
   styles['heading-1'] = {
     ...styles['heading-1'],
     fontSizePt: design.typography.heading1SizePt,
-    color: design.palette.heading,
+    color: design.components.chapterOpening === 'colorful' ? design.palette.primary : design.palette.heading,
+    align: isCenteredHeading ? 'center' : 'left',
   };
   styles['heading-2'] = {
     ...styles['heading-2'],
@@ -87,12 +94,21 @@ function buildStyledDefinitions(theme: ThemeDefinition, design: BookDesign): Rec
     lineHeight: design.typography.lineHeight,
     color: design.palette.text,
   };
-  styles.quote = {
-    ...styles.quote,
-    borderLeftColor: design.palette.accent,
-    bgColor: design.palette.surfaceTint,
-    color: design.palette.mutedText,
-  };
+  styles.quote =
+    design.components.quoteStyle === 'minimal-italic'
+      ? {
+          ...styles.quote,
+          borderLeftColor: undefined,
+          bgColor: 'transparent',
+          color: design.palette.mutedText,
+          align: 'center',
+        }
+      : {
+          ...styles.quote,
+          borderLeftColor: design.palette.accent,
+          bgColor: design.palette.surfaceTint,
+          color: design.palette.mutedText,
+        };
   styles.callout = {
     ...styles.callout,
     fontFamily: theme.bodyFont,
@@ -141,6 +157,225 @@ function buildCoverFromDesign(
     coverType: 'paperback',
     extraElements: [],
   };
+}
+
+function resolveCalloutIconName(variant: string): string | undefined {
+  switch (variant) {
+    case 'objectif':
+    case 'competence':
+      return 'Target';
+    case 'definition':
+    case 'vocabulaire':
+      return 'BookOpen';
+    case 'retenir':
+    case 'memo':
+    case 'synthese':
+    case 'resume':
+      return 'Bookmark';
+    case 'attention':
+    case 'important':
+    case 'erreur':
+      return 'AlertTriangle';
+    case 'astuce':
+    case 'conseil-examen':
+      return 'Lightbulb';
+    case 'exemple':
+    case 'etude-de-cas':
+      return 'Sparkles';
+    case 'exercice':
+    case 'qcm':
+    case 'checklist':
+      return 'CheckSquare';
+    case 'methode':
+    case 'plan-seance':
+      return 'ListChecks';
+    case 'citation':
+      return 'Quote';
+    default:
+      return undefined;
+  }
+}
+
+function resolveSeparatorText(style: BookDesign['components']['separatorStyle']): string {
+  switch (style) {
+    case 'ornament':
+      return '✦   ◆   ✦';
+    case 'dots':
+      return '•   •   •';
+    case 'double':
+      return '══════════════';
+    case 'line':
+    default:
+      return '──────────';
+  }
+}
+
+function pushPageBreakIfNeeded(flow: FlowBlock[], sectionId: string, chapterId?: string): void {
+  if (flow.length === 0) return;
+  const last = flow[flow.length - 1];
+  if (last.type === 'page-break' || last.type === 'column-break' || last.type === 'section-break') {
+    return;
+  }
+  flow.push({
+    id: createId('blk'),
+    sectionId,
+    chapterId,
+    type: 'page-break',
+    styleId: 'body',
+    runs: [{ text: '' }],
+    breakKind: 'page',
+  });
+}
+
+function appendChapterOpenerFlow(params: {
+  flow: FlowBlock[];
+  sectionId: string;
+  chapId: string;
+  chap: GeneratedChapterState;
+  objective?: string;
+  design: BookDesign;
+  theme: ThemeDefinition;
+  allowObjectiveCard: boolean;
+}): { startBlockId: string } {
+  const { flow, sectionId, chapId, chap, objective, design, theme, allowObjectiveCard } = params;
+  const opening = design.components.chapterOpening;
+  const isCentered = opening === 'academic' || opening === 'editorial' || opening === 'illustrated';
+  const align = isCentered ? 'center' : 'left';
+
+  const kickerId = createId('blk');
+  const headingBlockId = createId('blk');
+
+  const kickerLabel = chap.partTitle?.trim()
+    ? chap.number
+      ? `${chap.partTitle.trim()} · Chapitre ${chap.number}`
+      : chap.partTitle.trim()
+    : chap.number
+    ? `Chapitre ${chap.number}`
+    : '';
+
+  let startBlockId = headingBlockId;
+
+  if (kickerLabel) {
+    startBlockId = kickerId;
+    const isPilledKicker = opening === 'illustrated' || opening === 'colorful';
+    flow.push({
+      id: kickerId,
+      sectionId,
+      chapterId: chapId,
+      type: 'paragraph',
+      styleId: 'caption',
+      align,
+      paragraphBg: isPilledKicker ? design.palette.surfaceTint : undefined,
+      spaceBeforeMm: 1,
+      spaceAfterMm: 1.2,
+      keepWithNext: true,
+      runs: [
+        {
+          text: kickerLabel,
+          bold: true,
+          fontFamily: theme.headingFont,
+          fontSizePt: opening === 'minimal' ? 8.5 : 9,
+          color:
+            opening === 'modern' || opening === 'colorful'
+              ? design.palette.accent
+              : opening === 'minimal'
+              ? design.palette.mutedText
+              : design.palette.secondary,
+          textCase: opening === 'modern' || opening === 'colorful' || opening === 'minimal' ? 'upper' : undefined,
+          smallCaps: opening === 'academic' || opening === 'editorial',
+          letterSpacingPt: 1.4,
+        },
+      ],
+    });
+  }
+
+  const headingTitle = chap.number && !chap.partTitle ? `${chap.number}. ${chap.title}` : chap.title;
+
+  flow.push({
+    id: headingBlockId,
+    sectionId,
+    chapterId: chapId,
+    type: 'heading',
+    level: 1,
+    styleId: 'heading-1',
+    align,
+    spaceBeforeMm: 0.5,
+    spaceAfterMm: 1.5,
+    keepWithNext: true,
+    runs: [
+      {
+        text: headingTitle,
+        color: opening === 'colorful' ? design.palette.primary : design.palette.heading,
+      },
+    ],
+  });
+
+  if (opening !== 'minimal' || design.components.separatorStyle !== 'line') {
+    flow.push({
+      id: createId('blk'),
+      sectionId,
+      chapterId: chapId,
+      type: 'paragraph',
+      styleId: 'caption',
+      align,
+      spaceBeforeMm: 0.5,
+      spaceAfterMm: 3,
+      keepWithNext: true,
+      runs: [
+        {
+          text: resolveSeparatorText(design.components.separatorStyle),
+          color: design.components.separatorStyle === 'line' ? design.palette.border : design.palette.accent,
+          fontSizePt: design.components.separatorStyle === 'double' ? 8.5 : 10,
+          letterSpacingPt: 0.5,
+        },
+      ],
+    });
+  }
+
+  const firstBlockIsObjective =
+    chap.blocks[0]?.type === 'callout' && chap.blocks[0].variant === 'objectif';
+
+  if (
+    allowObjectiveCard &&
+    opening !== 'minimal' &&
+    !firstBlockIsObjective &&
+    objective?.trim() &&
+    objective.trim().toLowerCase() !== chap.title.trim().toLowerCase()
+  ) {
+    flow.push({
+      id: createId('blk'),
+      sectionId,
+      chapterId: chapId,
+      type: 'callout',
+      styleId: 'callout',
+      keepWithNext: true,
+      runs: [{ text: objective.trim() }],
+      callout: {
+        variant: 'objectif',
+        title: 'Fil conducteur du chapitre',
+        stylePreset: design.components.calloutStyle,
+        color: design.palette.primary,
+        fontFamily: theme.bodyFont,
+        fontSizePt: Math.max(9.5, design.typography.bodySizePt - 0.6),
+        layoutVariant: 'standard',
+        styleOverrides: {
+          primaryColor: design.palette.primary,
+          secondaryColor: design.palette.secondary,
+          accentColor: design.palette.accent,
+          bgColor: design.palette.surfaceTint,
+          textColor: design.palette.text,
+          titleFont: theme.headingFont,
+          bodyFont: theme.bodyFont,
+          shapeVariant: opening === 'modern' || opening === 'colorful' ? 'banner' : 'asymmetric',
+          borderVariant: 'left',
+          shadowVariant: 'light',
+          iconName: 'Compass',
+        },
+      },
+    });
+  }
+
+  return { startBlockId };
 }
 
 interface PendingChartPlacement {
@@ -224,38 +459,33 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
   const flow: FlowBlock[] = [];
   const pendingCharts: PendingChartPlacement[] = [];
 
+  const figureWidthPct =
+    design.pageRules.columns === 2
+      ? 100
+      : design.pageRules.format === 'POCHE' || design.pageRules.format === 'ROMAN'
+      ? 100
+      : design.pageRules.format === 'A5'
+      ? 98
+      : 92;
+
   chapters.forEach((chap, idx) => {
     const chapId = chap.chapterId || createId('chap');
-    const headingBlockId = createId('blk');
 
     if (idx > 0) {
-      flow.push({
-        id: createId('blk'),
-        sectionId: section.id,
-        chapterId: chapId,
-        type: 'page-break',
-        styleId: 'body',
-        runs: [{ text: '' }],
-        breakKind: 'page',
-      });
+      pushPageBreakIfNeeded(flow, section.id, chapId);
     }
 
-    const chapterHeadingText = chap.number
-      ? `Chapitre ${chap.number} — ${chap.title}`
-      : chap.title;
-
-    flow.push({
-      id: headingBlockId,
-      sectionId: section.id,
-      chapterId: chapId,
-      type: 'heading',
-      level: 1,
-      styleId: 'heading-1',
-      runs: [{ text: chapterHeadingText }],
-      keepWithNext: true,
-    });
-
     const outlineChap = outline.chapters.find((c) => c.id === chap.chapterId);
+    const { startBlockId } = appendChapterOpenerFlow({
+      flow,
+      sectionId: section.id,
+      chapId,
+      chap,
+      objective: outlineChap?.objective,
+      design,
+      theme,
+      allowObjectiveCard: config.visualMode !== 'text-only',
+    });
 
     bookChapters.push({
       id: chapId,
@@ -265,13 +495,20 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
       objective: outlineChap?.objective,
       color: design.palette.primary,
       sectionId: section.id,
-      startBlockId: headingBlockId,
+      startBlockId,
     });
 
     for (const eb of chap.blocks) {
+      // Ignorer tout saut de page arbitraire dans le flux du chapitre
+      if (eb.type === 'pageBreak') {
+        continue;
+      }
+
       if (eb.type === 'heading') {
+        const cleanHeading = eb.content.trim();
+        if (!cleanHeading) continue;
         // Évite un double titre 1 identique en ouverture
-        if (eb.level === 1 && eb.content.trim().toLowerCase() === chap.title.trim().toLowerCase()) {
+        if (eb.level === 1 && cleanHeading.toLowerCase() === chap.title.trim().toLowerCase()) {
           continue;
         }
         const styleId = eb.level === 1 ? 'heading-1' : eb.level === 2 ? 'heading-2' : 'heading-3';
@@ -282,26 +519,30 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
           type: 'heading',
           level: eb.level,
           styleId,
-          runs: [{ text: eb.content }],
+          runs: [{ text: cleanHeading }],
           keepWithNext: true,
         });
         continue;
       }
 
       if (eb.type === 'paragraph') {
+        const cleanText = eb.content.trim();
+        if (!cleanText) continue;
         flow.push({
           id: createId('blk'),
           sectionId: section.id,
           chapterId: chapId,
           type: 'paragraph',
           styleId: eb.styleId && styles[eb.styleId] ? eb.styleId : 'body',
-          runs: [{ text: eb.content }],
+          runs: [{ text: cleanText }],
         });
         continue;
       }
 
       if (eb.type === 'list') {
         for (const item of eb.items) {
+          const cleanItem = item.trim();
+          if (!cleanItem) continue;
           flow.push({
             id: createId('blk'),
             sectionId: section.id,
@@ -309,27 +550,65 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
             type: 'list-item',
             styleId: 'body',
             listType: eb.ordered ? 'decimal' : 'bullet',
-            runs: [{ text: item }],
+            runs: [{ text: cleanItem }],
           });
         }
         continue;
       }
 
       if (eb.type === 'quote') {
-        const quoteText = eb.attribution ? `« ${eb.content} »\n— ${eb.attribution}` : `« ${eb.content} »`;
+        const cleanQuote = eb.content.trim();
+        if (!cleanQuote) continue;
+        const quoteStyle = design.components.quoteStyle;
+
+        if (quoteStyle === 'pull-quote' || quoteStyle === 'framed-tint') {
+          const isPull = quoteStyle === 'pull-quote';
+          flow.push({
+            id: createId('blk'),
+            sectionId: section.id,
+            chapterId: chapId,
+            type: 'callout',
+            styleId: 'callout',
+            runs: [{ text: `« ${cleanQuote} »`, italic: true }],
+            callout: {
+              variant: 'citation',
+              title: eb.attribution?.trim() || (isPull ? 'Extrait clé' : 'Citation'),
+              stylePreset: isPull ? 'minimal-shadow' : 'accent-left',
+              color: isPull ? design.palette.accent : design.palette.primary,
+              fontFamily: theme.bodyFont,
+              fontSizePt: design.typography.bodySizePt,
+              layoutVariant: isPull ? 'pull-quote' : 'standard',
+              styleOverrides: {
+                primaryColor: isPull ? design.palette.accent : design.palette.primary,
+                secondaryColor: design.palette.secondary,
+                accentColor: design.palette.accent,
+                bgColor: design.palette.surfaceTint,
+                textColor: isPull ? design.palette.heading : design.palette.text,
+                titleColor: isPull ? design.palette.accent : design.palette.primary,
+                titleFont: theme.headingFont,
+                bodyFont: theme.bodyFont,
+                borderVariant: isPull ? 'top' : 'left',
+                shapeVariant: isPull ? 'rounded-rect' : 'card',
+                shadowVariant: isPull ? 'light' : 'none',
+                iconName: 'Quote',
+              },
+            },
+          });
+          continue;
+        }
+
+        const quoteText = eb.attribution?.trim()
+          ? `« ${cleanQuote} »\n— ${eb.attribution.trim()}`
+          : `« ${cleanQuote} »`;
         flow.push({
           id: createId('blk'),
           sectionId: section.id,
           chapterId: chapId,
           type: 'paragraph',
           styleId: 'quote',
+          align: quoteStyle === 'minimal-italic' ? 'center' : 'left',
           runs: [{ text: quoteText, italic: true }],
-          paragraphBg: design.palette.surfaceTint,
-          paragraphBorder: {
-            color: design.palette.accent,
-            widthPt: 2,
-            style: 'solid',
-          },
+          paragraphBg: quoteStyle === 'minimal-italic' ? 'transparent' : design.palette.surfaceTint,
         });
         continue;
       }
@@ -383,6 +662,14 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
       if (eb.type === 'callout') {
         const presetMeta = CALLOUT_PRESETS[eb.variant] ?? CALLOUT_PRESETS.retenir;
         const calloutColor = design.palette.primary || presetMeta.defaultColor;
+        const iconName = resolveCalloutIconName(eb.variant);
+        const shapeVariant: EditorialStyleOverrides['shapeVariant'] =
+          design.components.chapterOpening === 'modern' ||
+          design.components.chapterOpening === 'colorful' ||
+          design.components.chapterOpening === 'illustrated'
+            ? 'rounded-rect'
+            : 'card';
+
         flow.push({
           id: createId('blk'),
           sectionId: section.id,
@@ -412,6 +699,9 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
               textColor: design.palette.text,
               titleFont: theme.headingFont,
               bodyFont: theme.bodyFont,
+              shapeVariant,
+              shadowVariant: 'light',
+              iconName,
             },
           },
         });
@@ -469,7 +759,7 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
             src: svgDataUrl,
             alt: eb.alt,
             caption: eb.caption || eb.title,
-            widthPct: 92,
+            widthPct: figureWidthPct,
             frame: 'rounded',
           },
         });
@@ -477,8 +767,6 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
       }
 
       if (eb.type === 'chart') {
-        // Place un bloc légende d'ancrage dans le flux ; le graphique natif CanvasElement
-        // sera ancré précisément après le premier calcul de pagination.
         const anchorId = createId('blk');
         flow.push({
           id: anchorId,
@@ -486,44 +774,29 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
           chapterId: chapId,
           type: 'paragraph',
           styleId: 'caption',
-          runs: [{ text: eb.caption ? `Graphique — ${eb.title} : ${eb.caption}` : `Graphique — ${eb.title}`, italic: true }],
+          keepWithNext: true,
+          runs: [
+            {
+              text: eb.caption ? `Graphique — ${eb.title} : ${eb.caption}` : `Graphique — ${eb.title}`,
+              italic: true,
+            },
+          ],
         });
         pendingCharts.push({
           anchorBlockId: anchorId,
           chapterId: chapId,
           block: eb,
         });
-        continue;
-      }
-
-      if (eb.type === 'pageBreak') {
-        flow.push({
-          id: createId('blk'),
-          sectionId: section.id,
-          chapterId: chapId,
-          type: 'page-break',
-          styleId: 'body',
-          runs: [{ text: '' }],
-          breakKind: 'page',
-        });
       }
     }
   });
 
-  // Page de conclusion si fournie dans le plan
+  // Page de conclusion uniquement si rédigée dans le plan
   if (outline.conclusionDraft?.trim()) {
     const conclChapId = createId('chap');
     const conclHeadId = createId('blk');
+    pushPageBreakIfNeeded(flow, section.id, conclChapId);
     flow.push(
-      {
-        id: createId('blk'),
-        sectionId: section.id,
-        chapterId: conclChapId,
-        type: 'page-break',
-        styleId: 'body',
-        runs: [{ text: '' }],
-        breakKind: 'page',
-      },
       {
         id: conclHeadId,
         sectionId: section.id,
@@ -553,7 +826,7 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
     });
   }
 
-  const bibEntries: BibliographyEntry[] = bibliography.map((b, idx) => ({
+  const rawBibEntries: BibliographyEntry[] = bibliography.map((b, idx) => ({
     id: createId('bib'),
     key: b.key || `REF${idx + 1}`,
     author: b.author,
@@ -561,17 +834,11 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
     year: b.year,
     publisher: b.publisher,
   }));
+  const bibEntries = config.includeBibliography ? rawBibEntries : [];
 
   if (bibEntries.length > 0) {
+    pushPageBreakIfNeeded(flow, section.id);
     flow.push(
-      {
-        id: createId('blk'),
-        sectionId: section.id,
-        type: 'page-break',
-        styleId: 'body',
-        runs: [{ text: '' }],
-        breakKind: 'page',
-      },
       {
         id: createId('blk'),
         sectionId: section.id,
@@ -598,6 +865,9 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
   }));
 
   if (glossEntries.length > 0) {
+    if (bibEntries.length === 0) {
+      pushPageBreakIfNeeded(flow, section.id);
+    }
     flow.push(
       {
         id: createId('blk'),
@@ -662,13 +932,14 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
     wordGoal: config.targetWords,
   };
 
-  // Structure éditoriale : Sommaire + Avant-propos + Mode d'utilisation + Index
+  // Structure éditoriale : activer uniquement les pages véritablement justifiées
   const baseStruct = createDefaultBookStructure(baseDoc);
   const fwPreset =
     config.bookType === 'livres-scolaires' || config.bookType === 'manuels-pedagogiques'
       ? FOREWORD_PRESETS[1]
       : FOREWORD_PRESETS[0];
   const htuPreset = HOWTOUSE_PRESETS[0];
+  const forewordBody = outline.forewordDraft?.trim() || outline.globalSummary?.trim() || '';
 
   baseDoc.bookStructure = {
     ...baseStruct,
@@ -680,11 +951,11 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
     },
     foreword: {
       ...baseStruct.foreword,
-      enabled: Boolean(outline.forewordDraft?.trim() || outline.globalSummary),
+      enabled: Boolean(forewordBody),
       presetId: fwPreset.id,
       title: fwPreset.title,
       subtitle: outline.subtitle || fwPreset.subtitle,
-      body: outline.forewordDraft?.trim() || outline.globalSummary,
+      body: forewordBody,
       signature: config.author?.trim() || '',
     },
     howToUse: {
@@ -693,44 +964,67 @@ export function convertGeneratedBookToBookDocument(input: ConvertInput): BookDoc
         config.bookType === 'livres-scolaires' ||
         config.bookType === 'manuels-pedagogiques' ||
         config.bookType === 'cahiers-exercices' ||
-        config.bookType === 'formation',
+        (config.bookType === 'formation' && config.targetPages >= 24),
       presetId: htuPreset.id,
     },
     index: {
       ...baseStruct.index,
-      enabled: chapters.length >= 3,
+      // N'activer l'index alphabétique que s'il existe de vrais termes (évite un doublon du Sommaire)
+      enabled: glossEntries.length >= 3,
     },
   };
 
-  // Placement intelligent des graphiques natifs CanvasElement sans chevauchement
+  // Placement co-localisé des graphiques natifs CanvasElement + légende sans orphelin ni débordement
   if (pendingCharts.length > 0) {
     const paletteColors = [design.palette.primary, design.palette.secondary, design.palette.accent, '#0D9488'];
-    const { widthMm, heightMm } = getSectionDimensionsMm(section);
-    const chartWidthMm = Math.max(80, widthMm - section.margins.inner - section.margins.outer - section.margins.gutter);
-    const chartHeightMm = 66;
+    const { heightMm } = getSectionDimensionsMm(section);
+    const bodyTopReserve = Math.max(section.margins.top + 11, 16);
+    const bottomReserve = Math.max(section.margins.bottom + 11, 16);
+    const usableBodyH = Math.max(60, heightMm - bodyTopReserve - bottomReserve);
+    const chartHeightMm = Math.min(72, Math.max(44, Math.round(usableBodyH * 0.34)));
+    const bottomLimit = heightMm - bottomReserve;
 
     for (const pending of pendingCharts) {
-      const currentLayout = paginateDocument(baseDoc);
-      const anchorPageIndex = currentLayout.blockPageMap[pending.anchorBlockId] ?? 0;
-      const anchorPage = currentLayout.pages[anchorPageIndex];
-      const anchorSlice = anchorPage?.flowSlices.find((s) => s.block.id === pending.anchorBlockId);
+      let currentLayout = paginateDocument(baseDoc);
+      let anchorPageIndex = currentLayout.blockPageMap[pending.anchorBlockId] ?? 0;
+      let anchorPage = currentLayout.pages[anchorPageIndex];
+      let anchorSlice = anchorPage?.flowSlices.find((s) => s.block.id === pending.anchorBlockId);
+      let targetYMm = anchorSlice ? anchorSlice.yMm + anchorSlice.heightMm + 2.5 : bodyTopReserve;
 
-      let targetPageIndex = anchorPageIndex;
-      let targetYMm = anchorSlice ? anchorSlice.yMm + anchorSlice.heightMm + 3 : section.margins.top + 18;
-      if (targetYMm + chartHeightMm > heightMm - section.margins.bottom - 14) {
-        targetPageIndex = anchorPageIndex + 1;
-        targetYMm = section.margins.top + 16;
+      // Si le graphique ne tient pas sous sa légende sur la page courante, déplacer légende + graphique ensemble
+      if (targetYMm + chartHeightMm > bottomLimit && (!anchorSlice || anchorSlice.yMm > bodyTopReserve + 4)) {
+        const anchorIdx = baseDoc.flow.findIndex((b) => b.id === pending.anchorBlockId);
+        if (anchorIdx > 0 && baseDoc.flow[anchorIdx - 1].type !== 'page-break') {
+          baseDoc.flow.splice(anchorIdx, 0, {
+            id: createId('blk'),
+            sectionId: section.id,
+            chapterId: pending.chapterId,
+            type: 'page-break',
+            styleId: 'body',
+            runs: [{ text: '' }],
+            breakKind: 'page',
+          });
+          currentLayout = paginateDocument(baseDoc);
+          anchorPageIndex = currentLayout.blockPageMap[pending.anchorBlockId] ?? 0;
+          anchorPage = currentLayout.pages[anchorPageIndex];
+          anchorSlice = anchorPage?.flowSlices.find((s) => s.block.id === pending.anchorBlockId);
+          targetYMm = anchorSlice ? anchorSlice.yMm + anchorSlice.heightMm + 2.5 : bodyTopReserve;
+        }
       }
 
-      const targetPage = currentLayout.pages[targetPageIndex];
+      const xMm = anchorPage ? anchorPage.leftMarginMm : section.margins.inner + section.margins.gutter;
+      const chartWidthMm = anchorPage
+        ? Math.max(60, anchorPage.widthMm - anchorPage.leftMarginMm - anchorPage.rightMarginMm)
+        : 120;
+
       const chartEl: CanvasElement = {
         id: createId('chart'),
-        pageIndex: targetPageIndex,
-        pageId: targetPage?.id ?? `page-${targetPageIndex + 1}`,
+        pageIndex: anchorPageIndex,
+        pageId: anchorPage?.id ?? `page-${anchorPageIndex + 1}`,
         type: 'chart',
         layerName: pending.block.title,
-        xMm: section.margins.inner + section.margins.gutter,
-        yMm: targetYMm,
+        xMm,
+        yMm: Math.min(targetYMm, Math.max(bodyTopReserve, bottomLimit - chartHeightMm)),
         widthMm: chartWidthMm,
         heightMm: chartHeightMm,
         rotationDeg: 0,

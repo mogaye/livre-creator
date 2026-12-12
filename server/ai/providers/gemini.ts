@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getModelSpec, SERVER_MODELS } from '../models.ts';
 import {
   AIProviderError,
@@ -6,7 +6,22 @@ import {
   type AIProviderStatus,
   type AIStructuredRequest,
   type AIStructuredResponse,
+  type AIThinkingLevel,
 } from './AIProvider.ts';
+
+function toGeminiThinkingLevel(level?: AIThinkingLevel): ThinkingLevel {
+  switch (level) {
+    case 'LOW':
+      return ThinkingLevel.LOW;
+    case 'HIGH':
+      return ThinkingLevel.HIGH;
+    case 'XHIGH':
+      return ThinkingLevel.HIGH;
+    case 'MEDIUM':
+    default:
+      return ThinkingLevel.MEDIUM;
+  }
+}
 
 const TRANSIENT_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 
@@ -127,7 +142,18 @@ export class GeminiAIProvider implements AIProvider {
 
     const maxRetries = 3;
     let lastError: unknown = null;
-    let currentMaxOutputTokens = request.maxOutputTokens;
+    const requestedThinkingLevel = request.thinkingLevel;
+    const minThinkingCap =
+      spec.supportsThinkingLevel && requestedThinkingLevel
+        ? requestedThinkingLevel === 'HIGH' || requestedThinkingLevel === 'XHIGH'
+          ? 12288
+          : 8192
+        : 0;
+    let currentMaxOutputTokens = request.maxOutputTokens
+      ? Math.max(request.maxOutputTokens, minThinkingCap)
+      : minThinkingCap > 0
+      ? minThinkingCap
+      : undefined;
     let jsonRetryUsed = false;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -141,6 +167,11 @@ export class GeminiAIProvider implements AIProvider {
         }
         if (request.responseJsonSchema) {
           config.responseJsonSchema = request.responseJsonSchema;
+        }
+        if (spec.supportsThinkingLevel && requestedThinkingLevel) {
+          config.thinkingConfig = {
+            thinkingLevel: toGeminiThinkingLevel(requestedThinkingLevel),
+          };
         }
         if (spec.supportsSamplingTuning) {
           config.temperature = 0.55;
